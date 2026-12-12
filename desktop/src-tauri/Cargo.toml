@@ -1,0 +1,25 @@
+[package]
+name = "reader3-desktop"
+version = "0.1.0"
+description = "Reader3 desktop shell"
+authors = ["chenxiaotao"]
+edition = "2024"
+
+[lib]
+# The `_lib` suffix avoids a name conflict with the binary on Windows.
+name = "reader3_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+
+# Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true

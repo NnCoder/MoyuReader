@@ -14,6 +14,7 @@ This project uses [uv](https://docs.astral.sh/uv/) (Python 3.10, pinned in `.pyt
 uv sync                          # install dependencies from pyproject.toml / uv.lock
 uv run reader3.py <file.epub>    # process one EPUB into <name>_data/ (registers it to the library)
 uv run server.py                 # start the web server at http://127.0.0.1:8123
+pnpm --dir desktop run tauri dev # optional desktop shell (server must already be running)
 ```
 
 There is no test suite, linter, or formatter configured. To delete a book from the library, delete its `<name>_data/` directory.
@@ -58,6 +59,15 @@ The whole `Book` is serialized with `pickle` to `<name>_data/book.pkl`. `server.
 `reader.html` does the TOC→spine index resolution in client-side JavaScript: Jinja renders a `spineMap` (`{href: order}`) and `findAndGo()` maps a TOC filename to a `/read/{book_id}/{index}` route. Linear Prev/Next navigation is computed server-side from `chapter_index`. Keep both in mind when changing TOC or navigation behavior.
 
 Reading position is remembered in `localStorage["reader3-last-position:<book_id>"]` as `{chapter, ratio, at}`. `reader.html` saves it on scroll (debounced), `pagehide`, and tab hide; on open it restores the saved `ratio` for the current chapter — but only after the companion init (`reader3-ready`) and `load`, and it keeps re-aligning while the content height shifts (novel-mode highlights/panel change the scrollable height, and scroll anchoring would otherwise distort the ratio), suppressing saves until layout is stable. `library.html` reads the same key to rewrite each card's link to the saved chapter ("继续阅读") and show the last-read line.
+
+### Desktop shell (`desktop/`, Tauri 2)
+
+`desktop/` is an optional thin Tauri 2 shell, not a second frontend: the main window loads the running server directly (`app.windows[0].url` in `desktop/src-tauri/tauri.conf.json`), so routing, templates, reading position, and novel mode all stay in `server.py` + `templates/`. There is no IPC and no bundled frontend beyond a stub `desktop/src/index.html`.
+
+- `pnpm --dir desktop install`, then `pnpm --dir desktop run tauri dev` (start `uv run server.py` first).
+- `pnpm --dir desktop run tauri build` produces a desktop installer.
+- `desktop/src-tauri/.cargo/config.toml` is git-ignored and may hold a crates.io mirror for slow networks.
+- Changing the server host/port also requires updating the window URL there.
 
 ## Porting / replication
 

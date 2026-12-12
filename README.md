@@ -22,6 +22,20 @@ uv run server.py
 
 And visit [localhost:8123](http://localhost:8123/) to see your current Library. You can easily add more books, or delete them from your library by deleting the folder. It's not supposed to be complicated or complex.
 
+## Desktop app (optional)
+
+A thin [Tauri 2](https://tauri.app/) shell opens the same web UI in a desktop
+window. It bundles no separate frontend: start the server first, then run:
+
+```bash
+pnpm --dir desktop install        # first time only
+pnpm --dir desktop run tauri dev
+```
+
+The window loads `http://127.0.0.1:8123` (configured in
+`desktop/src-tauri/tauri.conf.json`). To build an installer, run
+`pnpm --dir desktop run tauri build`.
+
 ## License
 
 MIT
