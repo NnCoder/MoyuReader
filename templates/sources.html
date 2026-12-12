@@ -200,11 +200,12 @@
     <section class="panel">
         <div class="panel-head">
             <h2>导入书源</h2>
-            <span class="hint">支持 Legado（阅读）书源 JSON 列表，例如 xiu2/yuedu</span>
+            <span class="hint">支持 Legado（阅读）书源 JSON 列表，默认使用 XIU2/Yuedu 镜像列表</span>
         </div>
         <div class="row">
             <input id="source-url" class="input" type="url" spellcheck="false"
-                   placeholder="https://bitbucket.org/xiu2/yuedu/raw/master/shuyuan">
+                   value="https://ghfast.top/https://raw.githubusercontent.com/XIU2/Yuedu/master/shuyuan"
+                   placeholder="https://ghfast.top/https://raw.githubusercontent.com/XIU2/Yuedu/master/shuyuan">
             <button id="import-btn" class="primary-btn" type="button">导入书源</button>
         </div>
         <p id="source-status" class="status-line">正在读取书源…</p>

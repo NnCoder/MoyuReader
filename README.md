@@ -41,10 +41,10 @@ While reading, a translucent top bar shows the book/chapter title, chapter/book 
 
 ## Remote book sources (optional)
 
-Open [localhost:8123/sources](http://localhost:8123/sources) (also linked from the library) to import a [Legado / 阅读](https://github.com/gedoor/legado) book-source JSON list, search across the usable sources, favorite books, and download them into the local library as `<title>_data` folders. For example, the xiu2/yuedu list works:
+Open [localhost:8123/sources](http://localhost:8123/sources) (also linked from the library) to import a [Legado / 阅读](https://github.com/gedoor/legado) book-source JSON list, search across the usable sources, favorite books, and download them into the local library as `<title>_data` folders. The import box is prefilled with the XIU2/Yuedu mirror list:
 
 ```
-https://bitbucket.org/xiu2/yuedu/raw/master/shuyuan
+https://ghfast.top/https://raw.githubusercontent.com/XIU2/Yuedu/master/shuyuan
 ```
 
 The source rules supported are a practical subset: CSS selectors and Legado shorthand (`class.x.0@tag.a.0@text`), XPath, JSONPath, `{{key}}` / `{{page}}` / `{{$.field}}` templates, `&&` / `||`, and `##regex##replacement`. Rules that require JavaScript (`@js:` or `<js>`) are not executed; a source whose search URL or core rules are JS-only is shown as unavailable and skipped. Sources that share a domain are kept separate (matched by name), so importing lists like the one above is safe.
