@@ -201,13 +201,9 @@
         .tl-group { margin-bottom: 16px; }
         .tl-chapter { font-weight: bold; font-family: -apple-system, sans-serif; font-size: 0.9em; color: #333; margin-bottom: 6px; }
         .tl-event { font-size: 0.85em; margin-bottom: 6px; padding-left: 8px; border-left: 2px solid #eee; line-height: 1.5; }
-        .tl-char-tag { font-size: 0.75em; color: #d63384; margin-right: 6px; cursor: pointer; }
-        .tl-filter { position: sticky; top: -16px; z-index: 5; display: flex; gap: 6px; overflow-x: auto; background: #fff; padding: 8px 16px; margin: -16px -16px 10px; border-bottom: 1px solid #f0f0f0; font-family: -apple-system, sans-serif; scrollbar-width: thin; }
-        .tl-filter::-webkit-scrollbar { height: 4px; }
-        .tl-filter::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 2px; }
-        html[data-theme="night"] .tl-filter::-webkit-scrollbar-thumb { background: #37404a; }
-        .tl-chip { flex: 0 0 auto; padding: 4px 10px; border: 1px solid #e5e7eb; border-radius: 999px; background: #fff; color: #64748B; font-size: 0.76em; cursor: pointer; white-space: nowrap; font-family: inherit; }
-        .tl-chip:hover { border-color: #d63384; color: #d63384; }
+        .tl-head { position: sticky; top: -16px; z-index: 5; display: flex; align-items: center; gap: 6px; overflow: hidden; background: #fff; padding: 8px 16px; margin: -16px -16px 10px; border-bottom: 1px solid #f0f0f0; font-family: -apple-system, sans-serif; }
+        .tl-head .role-badge { flex: 0 0 auto; white-space: nowrap; }
+        .tl-chip { flex: 0 0 auto; padding: 4px 10px; border: 1px solid #e5e7eb; border-radius: 999px; background: #fff; color: #64748B; font-size: 0.76em; white-space: nowrap; font-family: inherit; cursor: default; }
         .tl-chip.active { background: #fff0f6; border-color: #d63384; color: #d63384; font-weight: bold; }
         .tl-group.is-current .tl-chapter { color: #d63384; }
         .tl-now { font-size: 0.7em; font-weight: normal; color: #fff; background: #d63384; border-radius: 8px; padding: 1px 6px; margin-left: 6px; vertical-align: middle; }
@@ -275,7 +271,7 @@
         html[data-theme="night"] .char-desc { color: #9aa4b0; }
         html[data-theme="night"] .tl-chapter { color: #d7dee6; }
         html[data-theme="night"] .tl-event { border-left-color: #2a3138; }
-        html[data-theme="night"] .tl-filter { background: #161a1f; border-bottom-color: #262b31; }
+        html[data-theme="night"] .tl-head { background: #161a1f; border-bottom-color: #262b31; }
         html[data-theme="night"] .tl-chip { background: #161a1f; border-color: #37404a; color: #9aa4b0; }
         html[data-theme="night"] .tl-chip.active { background: #2a1b22; border-color: #d63384; color: #f472b6; }
         html[data-theme="night"] .tl-group.is-current .tl-chapter { color: #f472b6; }
@@ -1291,12 +1287,10 @@
   const BOOK_ID = "{{ book_id }}";
   const CURRENT_CHAPTER = {{ chapter_index }};
   const ROLE_LABELS = { protagonist: "主角", supporting: "配角", antagonist: "反派", minor: "次要" };
-  const ROLE_ORDER = { protagonist: 0, antagonist: 1, supporting: 2, minor: 3 };
 
   let companionState = null;
   let selectedChar = null;
   let activeTab = "chars";
-  let tlFilter = null; // 角色时间线的角色筛选：null = 全部角色
   let graphHistory = [];
   let graphPos = -1;
   let lastPopupPos = null;
@@ -1891,7 +1885,7 @@
       bodyEl.innerHTML = '<div class="cp-empty">还没有角色。AI 模式会随阅读自动整理；'
         + '也可以到 ' + settingsLink() + ' 手动添加角色和关系。</div>';
     } else if (!getCenter()) {
-      bodyEl.innerHTML = '<div class="cp-empty">点击正文中高亮的角色名，或「时间线」里的角色标签，查看 TA 的关系图。'
+      bodyEl.innerHTML = '<div class="cp-empty">点击正文中高亮的角色名，查看 TA 的关系图。'
         + '<br><span style="font-size:0.9em">角色与关系可在 ' + settingsLink() + ' 管理。</span></div>';
     } else {
       bodyEl.innerHTML = graphHtml();
@@ -1900,33 +1894,33 @@
     updateBackButtons();
   }
 
-  // 角色时间线：只展示有角色归属的事件（忽略全局剧情事件），可按角色筛选，
-  // 打开/切换后自动滚动到「当前阅读进度」对应的章节。
+  // 角色时间线：只展示「当前选中角色」的事件（忽略全局剧情事件）。
+  // 选中角色来自正文高亮点击 / 关系图节点；切换角色后同步刷新并定位到当前阅读进度。
   function renderTimelineTab() {
-    const all = (companionState && companionState.timeline ? companionState.timeline : []).filter(t => t.character);
-    if (!all.length) {
+    if (!companionState) {
+      bodyEl.innerHTML = '<div class="cp-empty">正在加载角色时间线…</div>';
+      return;
+    }
+    const name = selectedChar;
+    if (!name) {
       bodyEl.innerHTML = '<div class="cp-empty">暂无角色时间线。（AI 模式会随阅读自动生成角色事件）</div>';
       return;
     }
-    const chars = (companionState.characters || []).slice()
-      .sort((a, b) => (ROLE_ORDER[a.role] ?? 9) - (ROLE_ORDER[b.role] ?? 9) || a.name.localeCompare(b.name));
-    const withEvents = new Set(all.map(t => t.character));
-    const chipChars = chars.filter(c => withEvents.has(c.name));
-    for (const name of withEvents) {
-      if (!chipChars.some(c => c.name === name)) chipChars.push({ name, role: "minor" });
-    }
-    if (tlFilter && !withEvents.has(tlFilter)) tlFilter = null;
-
-    let html = '<div class="tl-filter">'
-      + '<button type="button" class="tl-chip' + (tlFilter ? "" : " active") + '" data-filter="">全部角色</button>';
-    for (const c of chipChars) {
-      html += '<button type="button" class="tl-chip' + (tlFilter === c.name ? " active" : "") + '" data-filter="' + esc(c.name) + '">'
-        + esc(c.name) + '</button>';
-    }
-    html += '</div>';
-
-    const shown = (tlFilter ? all.filter(t => t.character === tlFilter) : all)
+    const ch = (companionState.characters || []).find(c => c.name === name);
+    const shown = (companionState.timeline || [])
+      .filter(t => t.character === name)
       .sort((a, b) => a.chapter_index - b.chapter_index);
+
+    let html = '<div class="tl-head"><span class="tl-chip active">' + esc(name) + '</span>'
+      + (ch ? '<span class="role-badge role-' + esc(ch.role) + '">' + (ROLE_LABELS[ch.role] || "次要") + '</span>' : "")
+      + '</div>';
+
+    if (!shown.length) {
+      html += '<div class="cp-empty">「' + esc(name) + '」暂无时间线事件。（AI 模式会随阅读自动生成角色事件）</div>';
+      bodyEl.innerHTML = html;
+      return;
+    }
+
     let lastIdx = null;
     for (const t of shown) {
       if (t.chapter_index !== lastIdx) {
@@ -1935,24 +1929,10 @@
           + (t.chapter_index + 1) + ' 节 ' + esc(t.chapter_title) + '</div>';
         lastIdx = t.chapter_index;
       }
-      html += '<div class="tl-event"><span class="tl-char-tag" data-char="' + esc(t.character) + '">'
-        + esc(t.character) + '</span>' + esc(t.event) + '</div>';
+      html += '<div class="tl-event">' + esc(t.event) + '</div>';
     }
     if (lastIdx !== null) html += '</div>';
     bodyEl.innerHTML = html;
-
-    bodyEl.querySelectorAll(".tl-char-tag[data-char]").forEach(tag => {
-      tag.addEventListener("click", () => {
-        tlFilter = tag.dataset.char;
-        selectCharacter(tag.dataset.char, false);
-      });
-    });
-    bodyEl.querySelectorAll(".tl-chip").forEach(chip => {
-      chip.addEventListener("click", () => {
-        tlFilter = chip.dataset.filter || null;
-        renderTimelineTab();
-      });
-    });
 
     // 定位「当前阅读进度」：取最后一个 chapter_index <= 当前章的章节组
     let target = null;
@@ -1968,7 +1948,7 @@
       head.appendChild(now);
     }
     requestAnimationFrame(() => {
-      const sticky = bodyEl.querySelector(".tl-filter");
+      const sticky = bodyEl.querySelector(".tl-head");
       const stickyH = sticky ? sticky.offsetHeight : 0;
       const top = target
         ? bodyEl.scrollTop + target.getBoundingClientRect().top - bodyEl.getBoundingClientRect().top - stickyH - 8
