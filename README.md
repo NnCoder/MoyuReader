@@ -88,12 +88,15 @@ book card's `⋯` menu ("角色与关系") or the novel-mode panel's ⚙ link. I
 add, update, and delete characters and relationships per book and per volume.
 The novel-mode relationship graph starts empty and only appears after you click
 a character name in the text or a character tag in the timeline; the reading
-panel itself has no editing controls. Ambiguous titles such as 教父 can refer to
-different people in different chapters: the AI records the referent per chapter,
-and when it cannot, clicking the highlighted word asks which character you mean
-(the choice is remembered for that chapter in your browser; tick 本卷都这样 to
-apply it to the whole volume). If a mention still jumps to the wrong person,
-use "指错了？换一个角色…" in the character popup to re-point it. To avoid
+panel itself has no editing controls. Generic titles and honorifics such as
+国王 or 教父 are not highlighted at all: they can refer to different people even
+within one chapter, and readers can tell from the surrounding context. Only
+canonical names and distinctive aliases (nicknames, codenames) are clickable.
+A non-generic alias shared by several characters is still resolved per chapter:
+clicking an unresolved mention asks which character you mean (the choice is
+remembered for that chapter in your browser; tick 本卷都这样 to apply it to the
+whole volume), and "指错了？换一个角色…" in the character popup re-points a
+mention that resolved to the wrong person. To avoid
 spoilers, the character timeline hides events from chapters after the one you
 are reading; a button at the bottom reveals them with a warning. If the AI has
 already analyzed past your current position (for example after jumping back
