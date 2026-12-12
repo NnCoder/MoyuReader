@@ -1026,14 +1026,14 @@
         svg += '<text y="' + (fits ? Math.round(CENTER_R * 0.56) : CENTER_R + 16) + '" font-size="' + F_NAME + '" font-weight="600" fill="#334155" text-anchor="middle"' + (fits ? '' : ' class="graph-center-name" stroke="#fff" stroke-width="3" paint-order="stroke"') + '>' + esc(nd.name) + '</text>';
       } else if (inside.get(nd.name)) {
         const y = SAT_R * 0.56 + F_NAME * 0.4;
-        svg += '<text y="' + y.toFixed(1) + '" font-size="' + F_NAME + '" font-weight="500" fill="#475569" text-anchor="middle">' + esc(shownName.get(nd.name)) + '</text>';
+        svg += '<text class="graph-name" data-full="' + esc(nd.name) + '" data-short="' + esc(shownName.get(nd.name)) + '" y="' + y.toFixed(1) + '" font-size="' + F_NAME + '" font-weight="500" fill="#475569" text-anchor="middle">' + esc(shownName.get(nd.name)) + '</text>';
       } else {
         // 长名字沿半径向外放，避开连线上的胶囊；左右居中对齐各自外侧
         const ux = (nd.x - cx) / R, uy = (nd.y - cy) / R;
         const lx = ux * (SAT_R + 8);
         const ly = uy * (SAT_R + 8) + (Math.abs(ux) > 0.35 ? 4 : (uy > 0 ? 4 : -2));
         const anchor = ux > 0.35 ? "start" : (ux < -0.35 ? "end" : "middle");
-        svg += '<text x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) + '" font-size="' + F_NAME + '" font-weight="500" fill="#475569" text-anchor="' + anchor + '">' + esc(shownName.get(nd.name)) + '</text>';
+        svg += '<text class="graph-name" data-full="' + esc(nd.name) + '" data-short="' + esc(shownName.get(nd.name)) + '" x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) + '" font-size="' + F_NAME + '" font-weight="500" fill="#475569" text-anchor="' + anchor + '">' + esc(shownName.get(nd.name)) + '</text>';
       }
       svg += '</g>';
     }
@@ -1122,6 +1122,14 @@
     function apply() {
       view.setAttribute("transform", "translate(" + tx + "," + ty + ") scale(" + scale + ")");
     }
+    // 放大后名字有空间了：省略号换回完整角色名；缩回原尺寸时恢复简写
+    function syncNameLabels() {
+      const showFull = scale > 1.05;
+      svgEl.querySelectorAll(".graph-name").forEach(t => {
+        const want = showFull ? t.getAttribute("data-full") : t.getAttribute("data-short");
+        if (want && t.textContent !== want) t.textContent = want;
+      });
+    }
     svgEl.addEventListener("pointerdown", (e) => {
       if (e.target.closest(".graph-node")) return;
       const p = toViewBox(e);
@@ -1149,6 +1157,7 @@
       ty = p.y - (p.y - ty) * (ns / scale);
       scale = ns;
       apply();
+      syncNameLabels();
     }, { passive: false });
   }
 
