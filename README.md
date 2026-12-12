@@ -91,7 +91,9 @@ a character name in the text or a character tag in the timeline; the reading
 panel itself has no editing controls. Ambiguous titles such as 教父 can refer to
 different people in different chapters: the AI records the referent per chapter,
 and when it cannot, clicking the highlighted word asks which character you mean
-(the choice is remembered for that chapter in your browser).
+(the choice is remembered for that chapter in your browser). If a mention still
+jumps to the wrong person, use "指错了？换一个角色…" in the character popup to
+re-point it for the current chapter.
 
 ## License
 

@@ -1308,6 +1308,7 @@
   let graphHistory = [];
   let graphPos = -1;
   let lastPopupPos = null;
+  let popupAlias = null;   // 当前浮窗来自正文里的哪个称谓（用于「指错了？」换角色）
   let pollTimer = null;
   let apiConfigured = false;
   const CATCHUP_GAP = 1;
@@ -1368,14 +1369,29 @@
     all[ch][alias] = name;
     try { localStorage.setItem(BINDINGS_KEY, JSON.stringify(all)); } catch (e) { /* 配额/隐私模式下忽略 */ }
   }
+  function charExists(name) {
+    return !!(companionState && (companionState.characters || []).some(c => c.name === name));
+  }
   function resolveAlias(alias, candidates) {
     if (!candidates || !candidates.length) return null;
+    // 按章指向优先，且允许指向「别名列表里没有这个词」的角色（教父/老板等称谓很常见）。
     const local = (loadBindings()[String(CURRENT_CHAPTER)] || {})[alias];
-    if (local && candidates.includes(local)) return local;
+    if (local && charExists(local)) return local;
     const perChapter = ((companionState && companionState.chapter_aliases) || {})[String(CURRENT_CHAPTER)] || {};
     const bound = perChapter[alias];
-    if (bound && candidates.includes(bound)) return bound;
+    if (bound && charExists(bound)) return bound;
     return candidates.length === 1 ? candidates[0] : null;
+  }
+  // 「指错了？」的候选：优先本章正文里出现过的角色，没有则退回全部角色。
+  function chapterCandidates(exclude) {
+    const text = (document.querySelector(".book-content") || {}).textContent || "";
+    const chars = ((companionState && companionState.characters) || []).filter(c => c.name !== exclude);
+    const mentioned = chars.filter(c =>
+      [c.name, ...(c.aliases || [])].some(n => n && n.length >= 2 && text.includes(n)));
+    const rank = { protagonist: 0, supporting: 1, antagonist: 2, minor: 3 };
+    const pool = (mentioned.length ? mentioned : chars).slice().sort(
+      (a, b) => (rank[a.role] == null ? 9 : rank[a.role]) - (rank[b.role] == null ? 9 : rank[b.role]));
+    return pool.slice(0, 12).map(c => c.name);
   }
 
   function unwrapHighlights() {
@@ -1425,7 +1441,7 @@
           span.setAttribute("data-char", canonical);
           span.addEventListener("click", (e) => {
             e.stopPropagation();
-            showCharPopup(canonical, span);
+            showCharPopup(canonical, span, alias);
             selectCharacter(canonical, false);
           });
         } else {
@@ -1469,11 +1485,18 @@
     popupEl.innerHTML = head
       + (svg ? '<div class="cp-graph" id="popup-graph">' + svg + '</div>'
              : '<div class="cp-empty" style="font-size:0.8em;margin-top:8px">暂无关系。</div>')
-      + '<div><span class="cp-more" id="popup-more">放大关系图 →</span></div>';
+      + '<div><span class="cp-more" id="popup-more">放大关系图 →</span></div>'
+      + (popupAlias ? '<div><span class="cp-more" id="popup-wrong">指错了？换一个角色…</span></div>' : '');
     document.getElementById("popup-more").addEventListener("click", () => {
       hideCharPopup();
       selectCharacter(name, true);
       openGraphOverlay();
+    });
+    const wrongEl = document.getElementById("popup-wrong");
+    if (wrongEl) wrongEl.addEventListener("click", () => {
+      const pos = lastPopupPos || { x: 120, y: 120 };
+      const candidates = chapterCandidates(name);
+      if (candidates.length) showAliasChooser(popupAlias, candidates, null, pos.x, pos.y + 12);
     });
     const g = document.getElementById("popup-graph");
     if (g) {
@@ -1495,19 +1518,21 @@
     popupEl.style.top = top + "px";
   }
 
-  function showCharPopupAt(name, x, y) {
+  function showCharPopupAt(name, x, y, alias) {
+    popupAlias = alias || null;
     if (!buildPopup(name)) { hideCharPopup(); return; }
     lastPopupPos = { x, y };
     placePopupAt(x, y);
   }
 
-  function showCharPopup(name, anchorEl) {
+  function showCharPopup(name, anchorEl, alias) {
     const r = anchorEl.getBoundingClientRect();
-    showCharPopupAt(name, r.left + r.width / 2, r.bottom);
+    showCharPopupAt(name, r.left + r.width / 2, r.bottom, alias);
   }
 
   // 同一个称谓可能指多个角色时，先让用户在本章选定，之后本章的提及都指向 ta。
-  function showAliasChooser(alias, candidates, anchorEl) {
+  function showAliasChooser(alias, candidates, anchorEl, atX, atY) {
+    if (!candidates || !candidates.length) return;
     const chars = (companionState && companionState.characters) || [];
     const rows = candidates.map(name => {
       const ch = chars.find(c => c.name === name) || { role: "minor" };
@@ -1519,8 +1544,12 @@
     popupEl.innerHTML = '<span class="char-name">「' + esc(alias) + '」可能指</span>'
       + '<div class="alias-list">' + rows + '</div>'
       + '<div class="alias-hint">选择后记住本章，其它章节会单独判断。</div>';
-    const r = anchorEl.getBoundingClientRect();
-    const x = r.left + r.width / 2, y = r.bottom;
+    let x = atX, y = atY;
+    if (anchorEl) {
+      const r = anchorEl.getBoundingClientRect();
+      x = r.left + r.width / 2;
+      y = r.bottom;
+    }
     lastPopupPos = { x, y };
     placePopupAt(x, y);
     popupEl.querySelectorAll(".alias-pick").forEach(btn => {
@@ -1528,7 +1557,7 @@
         const name = btn.dataset.name;
         saveBinding(alias, name);
         highlightCharacters(companionState.characters);
-        showCharPopupAt(name, x, y);
+        showCharPopupAt(name, x, y, alias);
         selectCharacter(name, false);
       });
     });
@@ -1546,7 +1575,7 @@
     placePopupAt(x, y);
   }
 
-  function hideCharPopup() { popupEl.style.display = "none"; }
+  function hideCharPopup() { popupEl.style.display = "none"; popupAlias = null; }
 
   // ---------- 关系图（SVG 星形 ego-graph，可放大） ----------
   // 关系图默认留空：只有用户点了某个角色（正文高亮、时间线标签或关系图节点）才展示。
