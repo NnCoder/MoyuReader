@@ -2141,7 +2141,7 @@
         setStatus("已跟上进度（已读完第 " + (companionState.analyzed_through + 1) + " 节）");
       }
     } else {
-      setStatus("未配置 AI Key，使用手动模式（角色和关系在 <a href=\"" + companionSettingsHref + "\" target=\"_blank\" rel=\"noopener\">设置页</a> 维护，或去配置 Key）");
+      setStatus("未配置 AI Key，使用手动模式（角色和关系在 <a href=\"" + companionSettingsHref + "\" target=\"_blank\" rel=\"noopener\">角色与关系页</a> 维护，或去配置 Key）");
     }
     if (localStorage.getItem("reader3-novel-mode") === "1") setNovelMode(true);
   }
