@@ -5,8 +5,21 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{ book.metadata.title }}</title>
     <style>
+        /* 阅读主题变量：字号/行距由「阅读设置」动态设置，主题切换只改变量 */
+        :root {
+            --reader-font-size: 18px;
+            --reader-line-height: 1.8;
+            --page-bg: #fff;
+            --page-text: #212529;
+            --graph-canvas: #F8FAFC;
+            --graph-dot: #E2E8F0;
+        }
+        html[data-theme="sepia"] { --page-bg: #f6efe2; --page-text: #3f3628; }
+        html[data-theme="green"] { --page-bg: #e8f2e4; --page-text: #2f3a2b; }
+        html[data-theme="night"] { --page-bg: #121417; --page-text: #c9d1d9; --graph-canvas: #0f1216; --graph-dot: #2b333d; }
+
         /* Layout */
-        body { margin: 0; padding: 0; display: flex; height: 100vh; overflow: hidden; font-family: "Georgia", serif; background: #fff; }
+        body { margin: 0; padding: 0; display: flex; height: 100vh; overflow: hidden; font-family: "Georgia", serif; background: var(--page-bg); color: var(--page-text); }
 
         /* Sidebar */
         #sidebar { width: 300px; background: #f8f9fa; border-right: 1px solid #e9ecef; overflow-y: auto; padding: 20px; flex-shrink: 0; }
@@ -22,8 +35,14 @@
         a.toc-link.active { color: #d63384; font-weight: bold; }
 
         /* Main Content */
-        #main { flex-grow: 1; overflow-y: auto; position: relative; scroll-behavior: smooth; }
-        .content-container { max-width: 700px; margin: 0 auto; padding: 60px 40px; line-height: 1.8; font-size: 1.15em; color: #212529; }
+        #main { flex-grow: 1; overflow-y: auto; position: relative; scroll-behavior: smooth; transition: padding-right 0.25s ease; }
+        /* 小说模式面板是 fixed 浮层，给 #main 让出同宽右侧内边距，让正文在「侧栏~面板」之间居中 */
+        body.novel-mode #main { padding-right: 360px; }
+        /* 窄屏（侧栏 + 面板占去太多宽度）时退回浮层覆盖，避免正文被挤成一条细线 */
+        @media (max-width: 1199px) {
+            body.novel-mode #main { padding-right: 0; }
+        }
+        .content-container { max-width: 700px; margin: 0 auto; padding: 60px 40px; line-height: var(--reader-line-height); font-size: var(--reader-font-size); color: var(--page-text); }
 
         /* Content Styling (Basic normalization for the book HTML) */
         .book-content img { max-width: 100%; height: auto; display: block; margin: 20px auto; }
@@ -36,7 +55,196 @@
         .nav-btn:hover { background: #3498db; color: white; }
         .nav-btn.disabled { opacity: 0.5; pointer-events: none; border-color: #ccc; color: #ccc; }
 
+
+        /* ===== 小说模式（AI 伴读） ===== */
+        #novel-toggle { position: fixed; top: 16px; right: 64px; z-index: 100; background: #3498db; color: #fff; border: none; padding: 8px 14px; border-radius: 4px; cursor: pointer; font-size: 0.9em; font-family: -apple-system, sans-serif; box-shadow: 0 2px 6px rgba(0,0,0,0.15); }
+        #novel-toggle.active { background: #d63384; }
+        body.novel-mode #novel-toggle { display: none; }
+
+        /* 阅读设置（主题 / 字号 / 行距） */
+        #reading-settings-toggle { position: fixed; top: 16px; right: 16px; z-index: 120; width: 40px; height: 34px; border: 1px solid #e5e7eb; border-radius: 6px; background: #fff; color: #444; cursor: pointer; font-family: -apple-system, sans-serif; font-weight: 700; font-size: 0.95em; box-shadow: 0 2px 6px rgba(0,0,0,0.15); }
+        #reading-settings-toggle:hover { color: #d63384; border-color: #d63384; }
+        body.novel-mode #reading-settings-toggle { right: 376px; }
+        #reading-settings { position: fixed; top: 60px; right: 16px; z-index: 121; width: 238px; background: #fff; border: 1px solid #e9ecef; border-radius: 12px; box-shadow: 0 8px 30px rgba(0,0,0,0.18); padding: 14px; font-family: -apple-system, sans-serif; display: none; }
+        #reading-settings.open { display: block; }
+        body.novel-mode #reading-settings { right: 376px; }
+        .rs-head { display: flex; align-items: center; justify-content: space-between; font-size: 0.9em; color: #333; }
+        .rs-head .rs-close { cursor: pointer; color: #94A3B8; }
+        .rs-head .rs-close:hover { color: #d63384; }
+        .rs-label { font-size: 0.72em; color: #94A3B8; margin: 12px 0 6px; }
+        .rs-themes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+        .rs-theme { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 2px; border: 1px solid #e5e7eb; border-radius: 8px; background: #fff; cursor: pointer; font-size: 0.68em; color: #64748B; }
+        .rs-theme i { width: 18px; height: 18px; border-radius: 50%; border: 1px solid rgba(0,0,0,0.08); }
+        .rs-theme.active { border-color: #d63384; color: #d63384; box-shadow: inset 0 0 0 1px #d63384; }
+        .rs-size-row { display: flex; align-items: center; gap: 8px; }
+        .rs-btn { flex: 0 0 34px; height: 28px; padding: 0; border: 1px solid #d1d5db; background: #fff; border-radius: 6px; cursor: pointer; font-size: 0.85em; color: #333; font-family: inherit; white-space: nowrap; }
+        .rs-btn:hover { border-color: #d63384; color: #d63384; }
+        #rs-font-val { flex: 1; text-align: center; font-size: 0.82em; color: #475569; }
+        .rs-lines { display: flex; gap: 6px; }
+        .rs-line { flex: 1; height: 28px; border: 1px solid #d1d5db; background: #fff; border-radius: 6px; cursor: pointer; font-size: 0.72em; color: #475569; font-family: inherit; }
+        .rs-line.active { border-color: #d63384; color: #d63384; background: #fff5f8; }
+        @media (max-width: 560px) {
+            body.novel-mode #reading-settings-toggle { right: 16px; top: 60px; }
+            body.novel-mode #reading-settings { right: 16px; top: 104px; }
+        }
+
+        .char-mention { cursor: pointer; }
+        body.novel-mode .char-mention { background: #fff3cd; border-radius: 3px; padding: 0 1px; }
+        body.novel-mode .char-mention[data-role="protagonist"] { background: #fbdcdc; font-weight: bold; }
+        body.novel-mode .char-mention:hover { outline: 1px solid #d63384; }
+        html[data-theme="night"] body.novel-mode .char-mention { background: rgba(255, 193, 7, 0.18); color: #ffd54f; }
+        html[data-theme="night"] body.novel-mode .char-mention[data-role="protagonist"] { background: rgba(214, 51, 132, 0.26); color: #ff9ec4; }
+
+        #companion-panel { position: fixed; top: 0; right: 0; width: 360px; height: 100vh; background: #fff; box-shadow: -2px 0 10px rgba(0,0,0,0.15); transform: translateX(100%); transition: transform 0.25s; z-index: 99; display: flex; flex-direction: column; overflow: hidden; }
+        body.novel-mode #companion-panel { transform: translateX(0); }
+
+        .cp-header { padding: 14px 16px; border-bottom: 1px solid #eee; display: flex; align-items: center; justify-content: space-between; font-family: -apple-system, sans-serif; }
+        .cp-header .close { cursor: pointer; color: #999; font-size: 1.1em; }
+        .cp-status { padding: 8px 16px; font-size: 0.78em; color: #999; font-family: -apple-system, sans-serif; min-height: 1.2em; }
+
+        .cp-tabs { display: flex; border-bottom: 1px solid #eee; font-family: -apple-system, sans-serif; }
+        .cp-tab { flex: 1; text-align: center; padding: 10px; cursor: pointer; font-size: 0.9em; color: #666; }
+        .cp-tab.active { color: #d63384; border-bottom: 2px solid #d63384; font-weight: bold; }
+        .cp-body { flex: 1; overflow-y: auto; padding: 16px; }
+
+        .cp-empty { color: #999; font-size: 0.9em; text-align: center; padding: 30px 10px; font-family: -apple-system, sans-serif; }
+        .cp-subtitle { font-family: -apple-system, sans-serif; font-weight: bold; font-size: 0.85em; margin: 16px 0 8px; color: #555; }
+        .cp-hr { border: none; border-top: 1px solid #eee; margin: 16px 0; }
+
+        .char-card { position: relative; padding: 10px 12px; border: 1px solid #eee; border-radius: 6px; margin-bottom: 8px; cursor: pointer; font-family: -apple-system, sans-serif; background: #fff; }
+        .char-card:hover { border-color: #d63384; }
+        .char-card.selected { border-color: #d63384; background: #fff5f8; }
+        .char-name { font-weight: bold; }
+        .char-del { position: absolute; top: 8px; right: 10px; color: #ccc; cursor: pointer; font-size: 0.85em; }
+        .char-del:hover { color: #e74c3c; }
+        .role-badge { font-size: 0.7em; padding: 2px 6px; border-radius: 10px; margin-left: 6px; color: #fff; }
+        .role-protagonist { background: #d63384; }
+        .role-supporting { background: #3498db; }
+        .role-antagonist { background: #e67e22; }
+        .role-minor { background: #95a5a6; }
+        .char-desc { font-size: 0.85em; color: #555; margin-top: 4px; }
+
+        .tl-group { margin-bottom: 16px; }
+        .tl-chapter { font-weight: bold; font-family: -apple-system, sans-serif; font-size: 0.9em; color: #333; margin-bottom: 6px; }
+        .tl-event { font-size: 0.85em; margin-bottom: 6px; padding-left: 8px; border-left: 2px solid #eee; line-height: 1.5; }
+        .tl-char-tag { font-size: 0.75em; color: #d63384; margin-right: 6px; cursor: pointer; }
+        .tl-filter { position: sticky; top: -16px; z-index: 5; display: flex; gap: 6px; overflow-x: auto; background: #fff; padding: 8px 16px; margin: -16px -16px 10px; border-bottom: 1px solid #f0f0f0; font-family: -apple-system, sans-serif; scrollbar-width: thin; }
+        .tl-filter::-webkit-scrollbar { height: 4px; }
+        .tl-filter::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 2px; }
+        html[data-theme="night"] .tl-filter::-webkit-scrollbar-thumb { background: #37404a; }
+        .tl-chip { flex: 0 0 auto; padding: 4px 10px; border: 1px solid #e5e7eb; border-radius: 999px; background: #fff; color: #64748B; font-size: 0.76em; cursor: pointer; white-space: nowrap; font-family: inherit; }
+        .tl-chip:hover { border-color: #d63384; color: #d63384; }
+        .tl-chip.active { background: #fff0f6; border-color: #d63384; color: #d63384; font-weight: bold; }
+        .tl-group.is-current .tl-chapter { color: #d63384; }
+        .tl-now { font-size: 0.7em; font-weight: normal; color: #fff; background: #d63384; border-radius: 8px; padding: 1px 6px; margin-left: 6px; vertical-align: middle; }
+
+        .graph-box { margin-top: 10px; border: 1px solid #E2E8F0; border-radius: 12px; padding: 8px; cursor: zoom-in; background-color: var(--graph-canvas); background-image: radial-gradient(var(--graph-dot) 1.25px, transparent 1.25px); background-size: 20px 20px; }
+        .graph-box svg { width: 100%; height: auto; display: block; }
+        .graph-svg { cursor: grab; touch-action: none; user-select: none; }
+        .graph-svg:active { cursor: grabbing; }
+        .graph-svg .graph-node circle { transition: transform .2s cubic-bezier(0.34, 1.56, 0.64, 1), filter .2s ease; transform-box: fill-box; transform-origin: center; }
+        .graph-svg .graph-node:hover circle { transform: scale(1.08); filter: drop-shadow(0 5px 10px rgba(15,23,42,0.10)); }
+        .graph-zoom-hint { text-align: right; font-size: 0.72em; color: #999; margin-top: 4px; font-family: -apple-system, sans-serif; cursor: pointer; }
+        .graph-zoom-hint:hover { color: #d63384; }
+        .graph-toolbar { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; }
+        .graph-back { background: #fff; border: 1px solid #ccc; color: #555; padding: 4px 10px; border-radius: 4px; cursor: pointer; font-size: 0.8em; font-family: -apple-system, sans-serif; }
+        .graph-back:hover:not(:disabled) { border-color: #d63384; color: #d63384; }
+        .graph-back:disabled { opacity: 0.4; cursor: default; }
+
+        /* 角色浮窗 */
+        #char-popup { position: fixed; z-index: 400; max-width: 300px; background: #fff; border: 1px solid #e9ecef; border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,0.2); padding: 12px 14px; font-family: -apple-system, sans-serif; display: none; }
+        #char-popup .cp-more { display: inline-block; margin-top: 8px; font-size: 0.8em; color: #d63384; cursor: pointer; }
+        #char-popup .cp-graph { margin-top: 8px; border: 1px solid #E2E8F0; border-radius: 10px; padding: 4px; background-color: var(--graph-canvas); background-image: radial-gradient(var(--graph-dot) 1.25px, transparent 1.25px); background-size: 18px 18px; }
+        #char-popup .cp-graph svg { width: 100%; height: auto; display: block; }
+
+        /* 关系图放大浮层 */
+        #graph-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 300; display: none; align-items: center; justify-content: center; }
+        #graph-overlay .go-box { background: #fff; border-radius: 16px; padding: 18px 20px; width: min(92vw, 900px); height: min(90vh, 720px); display: flex; flex-direction: column; }
+        #graph-overlay .go-head { display: flex; justify-content: space-between; align-items: center; font-family: -apple-system, sans-serif; margin-bottom: 10px; }
+        #graph-overlay .go-head strong { font-size: 15px; color: #0F172A; }
+        #graph-overlay .go-head .close { cursor: pointer; color: #94A3B8; font-size: 1.3em; }
+        #graph-overlay .go-head .close:hover { color: #0F172A; }
+        #graph-overlay .go-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-family: -apple-system, sans-serif; font-size: 10.5px; color: #64748B; margin-bottom: 8px; }
+        #graph-overlay .go-legend .lg-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
+        #graph-overlay .go-legend .lg-line { display: inline-block; width: 14px; height: 2px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
+        #graph-overlay .go-legend .lg-dash { height: 0; background: none; border-top: 2px dashed; }
+        #graph-overlay .go-legend .lg-sep { width: 1px; height: 12px; background: #E2E8F0; }
+        #graph-overlay #go-body { flex: 1; min-height: 0; overflow: auto; border-radius: 12px; background-color: var(--graph-canvas); background-image: radial-gradient(var(--graph-dot) 1.25px, transparent 1.25px); background-size: 24px 24px; }
+        #graph-overlay .graph-svg { width: 100%; height: auto; display: block; }
+
+        .cp-manual { margin: 12px 0; }
+        .cp-add-btn { background: #fff; border: 1px dashed #ccc; color: #555; padding: 6px 10px; border-radius: 4px; cursor: pointer; font-size: 0.82em; margin-right: 6px; font-family: -apple-system, sans-serif; }
+        .cp-add-btn:hover { border-color: #d63384; color: #d63384; }
+        .cp-form { margin-top: 8px; padding: 10px; background: #fafafa; border-radius: 6px; }
+        .cp-form input, .cp-form select { display: block; width: 100%; box-sizing: border-box; margin-bottom: 8px; padding: 6px 8px; border: 1px solid #ddd; border-radius: 4px; font-size: 0.85em; }
+        .cp-save { background: #d63384; color: #fff; border: none; padding: 6px 14px; border-radius: 4px; cursor: pointer; font-size: 0.85em; }
+
+        .spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid #ccc; border-top-color: #d63384; border-radius: 50%; animation: spin 0.8s linear infinite; vertical-align: middle; margin-right: 6px; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* ===== 夜间模式 ===== */
+        html[data-theme="night"] #sidebar { background: #171a1f; border-right-color: #262b31; }
+        html[data-theme="night"] .nav-header { color: #aeb6bf; border-bottom-color: #262b31; }
+        html[data-theme="night"] .nav-home { color: #6cb6ff; }
+        html[data-theme="night"] a.toc-link { color: #aeb6bf; }
+        html[data-theme="night"] a.toc-link:hover { color: #e6edf3; }
+        html[data-theme="night"] .book-content h1, html[data-theme="night"] .book-content h2, html[data-theme="night"] .book-content h3 { color: #d7dee6; }
+        html[data-theme="night"] .book-content a { color: #6cb6ff; }
+        html[data-theme="night"] .chapter-nav { border-top-color: #262b31; }
+        html[data-theme="night"] .nav-btn { color: #6cb6ff; border-color: #6cb6ff; }
+        html[data-theme="night"] .nav-btn:hover { background: #6cb6ff; color: #0d1117; }
+        html[data-theme="night"] .nav-btn.disabled { color: #4b5563; border-color: #2a3138; }
+        html[data-theme="night"] #reading-settings-toggle { background: #1c222a; border-color: #2a3138; color: #d7dee6; }
+        html[data-theme="night"] #companion-panel { background: #161a1f; box-shadow: -2px 0 10px rgba(0,0,0,0.5); }
+        html[data-theme="night"] .cp-header, html[data-theme="night"] .cp-tabs, html[data-theme="night"] .cp-hr { border-color: #262b31; }
+        html[data-theme="night"] .cp-tab { color: #8b949e; }
+        html[data-theme="night"] .cp-subtitle { color: #9aa4b0; }
+        html[data-theme="night"] .char-card { background: #1a1f25; border-color: #2a3138; }
+        html[data-theme="night"] .char-card.selected { background: #2a1b22; }
+        html[data-theme="night"] .char-desc { color: #9aa4b0; }
+        html[data-theme="night"] .tl-chapter { color: #d7dee6; }
+        html[data-theme="night"] .tl-event { border-left-color: #2a3138; }
+        html[data-theme="night"] .tl-filter { background: #161a1f; border-bottom-color: #262b31; }
+        html[data-theme="night"] .tl-chip { background: #161a1f; border-color: #37404a; color: #9aa4b0; }
+        html[data-theme="night"] .tl-chip.active { background: #2a1b22; border-color: #d63384; color: #f472b6; }
+        html[data-theme="night"] .tl-group.is-current .tl-chapter { color: #f472b6; }
+        html[data-theme="night"] .graph-back { background: #1c222a; border-color: #37404a; color: #b6c0cb; }
+        html[data-theme="night"] .cp-add-btn { background: #1a1f25; border-color: #37404a; color: #b6c0cb; }
+        html[data-theme="night"] .cp-form { background: #1a1f25; }
+        html[data-theme="night"] .cp-form input, html[data-theme="night"] .cp-form select { background: #12161b; border-color: #37404a; color: #d7dee6; }
+        html[data-theme="night"] #char-popup { background: #1a1f25; border-color: #2a3138; }
+        html[data-theme="night"] #graph-overlay .go-box { background: #161a1f; }
+        html[data-theme="night"] #graph-overlay .go-head strong { color: #e6edf3; }
+        html[data-theme="night"] #graph-overlay .go-legend { color: #9aa4b0; }
+        html[data-theme="night"] #graph-overlay .go-legend .lg-sep { background: #2a3138; }
+        html[data-theme="night"] #reading-settings { background: #1a1f25; border-color: #2a3138; }
+        html[data-theme="night"] .rs-head { color: #d7dee6; }
+        html[data-theme="night"] .rs-theme, html[data-theme="night"] .rs-btn, html[data-theme="night"] .rs-line { background: #161a1f; border-color: #37404a; color: #b6c0cb; }
+        html[data-theme="night"] .rs-theme.active { border-color: #d63384; color: #f472b6; }
+        html[data-theme="night"] .rs-line.active { background: #2a1b22; }
+        html[data-theme="night"] #rs-font-val { color: #9aa4b0; }
+        /* 关系图配色（夜间把白底圆/胶囊换成深色，文字提亮；语义色描边保持不变） */
+        html[data-theme="night"] .graph-svg .node-disc { fill: #171d24; }
+        html[data-theme="night"] .graph-svg .graph-node text { fill: #c9d1d9; }
+        html[data-theme="night"] .graph-svg .edge-pill { fill: #1b222a; stroke: #33404d; }
+        html[data-theme="night"] .graph-svg .graph-orbit { stroke: #2b333d; }
+        html[data-theme="night"] .graph-svg .graph-center-name { stroke: #121417; }
     </style>
+    <script>
+        // 尽早应用阅读设置，避免夜间模式/字号在首屏闪一下默认样式
+        (function () {
+            try {
+                var s = JSON.parse(localStorage.getItem("reader3-reading-settings") || "{}");
+                var themes = ["day", "sepia", "green", "night"];
+                var font = Math.min(26, Math.max(14, parseInt(s.font, 10) || 18));
+                var line = [1.6, 1.8, 2.1].indexOf(Number(s.line)) >= 0 ? Number(s.line) : 1.8;
+                var root = document.documentElement;
+                root.setAttribute("data-theme", themes.indexOf(s.theme) >= 0 ? s.theme : "day");
+                root.style.setProperty("--reader-font-size", font + "px");
+                root.style.setProperty("--reader-line-height", String(line));
+            } catch (e) { /* localStorage 不可用时用默认样式 */ }
+        })();
+    </script>
 </head>
 <body>
 
@@ -150,5 +358,986 @@
             }
         }
     </script>
+<button id="novel-toggle">📖 小说模式</button>
+<button id="reading-settings-toggle" title="阅读设置" aria-label="阅读设置">Aa</button>
+<div id="reading-settings">
+  <div class="rs-head"><strong>阅读设置</strong><span class="rs-close" id="rs-close">✕</span></div>
+  <div class="rs-label">主题</div>
+  <div class="rs-themes">
+    <button class="rs-theme" data-theme="day" type="button"><i style="background:#ffffff"></i>日间</button>
+    <button class="rs-theme" data-theme="sepia" type="button"><i style="background:#f6efe2"></i>纸张</button>
+    <button class="rs-theme" data-theme="green" type="button"><i style="background:#e8f2e4"></i>护眼</button>
+    <button class="rs-theme" data-theme="night" type="button"><i style="background:#121417"></i>夜间</button>
+  </div>
+  <div class="rs-label">字号</div>
+  <div class="rs-size-row">
+    <button class="rs-btn" id="rs-font-down" type="button">A−</button>
+    <span id="rs-font-val">18px</span>
+    <button class="rs-btn" id="rs-font-up" type="button">A＋</button>
+  </div>
+  <div class="rs-label">行距</div>
+  <div class="rs-lines">
+    <button class="rs-line" data-line="1.6" type="button">紧凑</button>
+    <button class="rs-line" data-line="1.8" type="button">标准</button>
+    <button class="rs-line" data-line="2.1" type="button">宽松</button>
+  </div>
+</div>
+<div id="companion-panel">
+  <div class="cp-header">
+    <strong>小说模式 · 角色关系 <span id="cp-volume" style="font-weight:normal;color:#999"></span></strong>
+    <span class="close" id="cp-close">✕</span>
+  </div>
+  <div class="cp-status" id="cp-status"></div>
+  <div class="cp-tabs">
+    <div class="cp-tab active" data-tab="chars">角色关系</div>
+    <div class="cp-tab" data-tab="timeline">角色时间线</div>
+  </div>
+  <div class="cp-body" id="cp-body"></div>
+</div>
+
+<div id="char-popup"></div>
+<div id="graph-overlay">
+  <div class="go-box">
+    <div class="go-head"><div style="display:flex;align-items:center;gap:8px"><button class="graph-back" id="go-back" disabled>← 后退</button><strong id="go-title">角色关系图</strong></div><span class="close" id="go-close">✕</span></div>
+    <div class="go-legend">
+      <span><i class="lg-dot" style="background:#2563EB"></i>主角</span>
+      <span><i class="lg-dot" style="background:#059669"></i>配角</span>
+      <span><i class="lg-dot" style="background:#E11D48"></i>反派</span>
+      <span><i class="lg-dot" style="background:#D97706"></i>次要</span>
+      <span class="lg-sep"></span>
+      <span><i class="lg-line" style="background:#E11D48"></i>亲情/爱情/仇怨</span>
+      <span><i class="lg-line" style="background:#2563EB"></i>盟友/师徒/主仆</span>
+      <span><i class="lg-line" style="background:#D97706"></i>利益/交易</span>
+      <span><i class="lg-line lg-dash" style="border-color:#7C3AED"></i>暗中/隐秘</span>
+    </div>
+    <div id="go-body"></div>
+  </div>
+</div>
+
+<script>
+// 阅读设置：主题（日间/纸张/护眼/夜间）、字号、行距，保存在 localStorage
+(function () {
+  const KEY = "reader3-reading-settings";
+  const THEMES = ["day", "sepia", "green", "night"];
+  const LINES = [1.6, 1.8, 2.1];
+  const FONT_MIN = 14, FONT_MAX = 26, FONT_DEFAULT = 18;
+
+  function readSettings() {
+    let raw = {};
+    try { raw = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { raw = {}; }
+    return {
+      theme: THEMES.indexOf(raw.theme) >= 0 ? raw.theme : "day",
+      font: Math.min(FONT_MAX, Math.max(FONT_MIN, parseInt(raw.font, 10) || FONT_DEFAULT)),
+      line: LINES.indexOf(Number(raw.line)) >= 0 ? Number(raw.line) : 1.8,
+    };
+  }
+
+  let settings = readSettings();
+  const toggleBtn = document.getElementById("reading-settings-toggle");
+  const panel = document.getElementById("reading-settings");
+
+  function apply() {
+    const root = document.documentElement;
+    root.setAttribute("data-theme", settings.theme);
+    root.style.setProperty("--reader-font-size", settings.font + "px");
+    root.style.setProperty("--reader-line-height", String(settings.line));
+    document.querySelectorAll(".rs-theme").forEach(b => b.classList.toggle("active", b.dataset.theme === settings.theme));
+    document.querySelectorAll(".rs-line").forEach(b => b.classList.toggle("active", Number(b.dataset.line) === settings.line));
+    document.getElementById("rs-font-val").textContent = settings.font + "px";
+  }
+
+  function persist() {
+    try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch (e) { /* 隐私模式下忽略 */ }
+  }
+
+  function setOpen(open) {
+    panel.classList.toggle("open", open);
+    toggleBtn.setAttribute("aria-expanded", open ? "true" : "false");
+  }
+
+  apply();
+
+  toggleBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    setOpen(!panel.classList.contains("open"));
+  });
+  document.getElementById("rs-close").addEventListener("click", () => setOpen(false));
+  document.addEventListener("click", (e) => {
+    if (!panel.contains(e.target) && e.target !== toggleBtn) setOpen(false);
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") setOpen(false); });
+
+  panel.querySelectorAll(".rs-theme").forEach(btn => {
+    btn.addEventListener("click", () => {
+      settings = Object.assign({}, settings, { theme: btn.dataset.theme });
+      apply(); persist();
+    });
+  });
+  panel.querySelectorAll(".rs-line").forEach(btn => {
+    btn.addEventListener("click", () => {
+      settings = Object.assign({}, settings, { line: Number(btn.dataset.line) });
+      apply(); persist();
+    });
+  });
+  document.getElementById("rs-font-down").addEventListener("click", () => {
+    settings = Object.assign({}, settings, { font: Math.max(FONT_MIN, settings.font - 1) });
+    apply(); persist();
+  });
+  document.getElementById("rs-font-up").addEventListener("click", () => {
+    settings = Object.assign({}, settings, { font: Math.min(FONT_MAX, settings.font + 1) });
+    apply(); persist();
+  });
+})();
+</script>
+
+<script>
+(function () {
+  const BOOK_ID = "{{ book_id }}";
+  const CURRENT_CHAPTER = {{ chapter_index }};
+  const ROLE_LABELS = { protagonist: "主角", supporting: "配角", antagonist: "反派", minor: "次要" };
+  const ROLE_ORDER = { protagonist: 0, antagonist: 1, supporting: 2, minor: 3 };
+
+  let companionState = null;
+  let selectedChar = null;
+  let activeTab = "chars";
+  let tlFilter = null; // 角色时间线的角色筛选：null = 全部角色
+  let showAllChars = false;
+  let graphHistory = [];
+  let graphPos = -1;
+  let lastPopupPos = null;
+  let pollTimer = null;
+  let apiConfigured = false;
+  const CATCHUP_GAP = 1;
+
+  const bodyEl = document.getElementById("cp-body");
+  const statusEl = document.getElementById("cp-status");
+  const toggle = document.getElementById("novel-toggle");
+
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+  function escRe(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
+  function setStatus(html) { statusEl.innerHTML = html; }
+
+  function apiUrl(path) {
+    const sep = path.includes("?") ? "&" : "?";
+    return path + sep + "chapter=" + CURRENT_CHAPTER;
+  }
+
+  function setVolumeLabel(data) {
+    const el = document.getElementById("cp-volume");
+    if (el) el.textContent = (data && data.volume) ? ("· " + data.volume.title) : "";
+  }
+
+  async function fetchState() {
+    const res = await fetch(apiUrl("/api/companion/" + BOOK_ID));
+    return res.json();
+  }
+
+  // ---------- 角色名高亮 ----------
+  function buildNameMap(chars) {
+    const map = {}; const names = [];
+    for (const c of chars) {
+      for (const n of [c.name, ...(c.aliases || [])]) {
+        const k = (n || "").trim();
+        if (k.length < 2) continue;
+        map[k] = c.name;
+        names.push(k);
+      }
+    }
+    return { map, names: [...new Set(names)].sort((a, b) => b.length - a.length) };
+  }
+
+  function unwrapHighlights() {
+    document.querySelectorAll(".char-mention").forEach(el => {
+      const parent = el.parentNode;
+      while (el.firstChild) parent.insertBefore(el.firstChild, el);
+      parent.removeChild(el);
+    });
+  }
+
+  function highlightCharacters(chars) {
+    unwrapHighlights();
+    if (!chars || !chars.length) return;
+    const { map, names } = buildNameMap(chars);
+    if (!names.length) return;
+    const re = new RegExp(names.map(escRe).join("|"), "g");
+    const container = document.querySelector(".book-content");
+    if (!container) return;
+
+    const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, {
+      acceptNode(node) {
+        return node.parentElement && node.parentElement.classList.contains("char-mention")
+          ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
+      }
+    });
+    const nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+
+    for (const node of nodes) {
+      const text = node.nodeValue;
+      re.lastIndex = 0;
+      if (!re.test(text)) continue;
+      re.lastIndex = 0;
+      const frag = document.createDocumentFragment();
+      let last = 0, m;
+      while ((m = re.exec(text)) !== null) {
+        if (m.index > last) frag.appendChild(document.createTextNode(text.slice(last, m.index)));
+        const canonical = map[m[0]];
+        const ch = chars.find(c => c.name === canonical);
+        const span = document.createElement("span");
+        span.className = "char-mention";
+        span.setAttribute("data-char", canonical);
+        span.setAttribute("data-role", ch ? ch.role : "minor");
+        span.textContent = m[0];
+        span.addEventListener("click", (e) => {
+          e.stopPropagation();
+          showCharPopup(canonical, span);
+          selectCharacter(canonical, false);
+        });
+        frag.appendChild(span);
+        last = m.index + m[0].length;
+        if (m.index === re.lastIndex) re.lastIndex++;
+      }
+      if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
+      node.parentNode.replaceChild(frag, node);
+    }
+  }
+
+  function selectCharacter(name, open) {
+    setCenter(name);
+    if (open && !document.body.classList.contains("novel-mode")) setNovelMode(true);
+    else renderPanel();
+  }
+
+  // ---------- 角色浮窗 ----------
+  const popupEl = document.getElementById("char-popup");
+  const overlayEl = document.getElementById("graph-overlay");
+
+  function buildPopup(name, simple) {
+    const ch = (companionState.characters || []).find(c => c.name === name);
+    if (!ch) return false;
+    const head = '<span class="char-name">' + esc(ch.name) + '</span>'
+      + '<span class="role-badge role-' + esc(ch.role) + '">' + (ROLE_LABELS[ch.role] || "次要") + '</span>'
+      + '<div class="char-desc">' + esc(ch.description || "（暂无简介）") + '</div>';
+    if (simple) {
+      popupEl.innerHTML = head;
+      return true;
+    }
+    const svg = graphSvg(ch, 260, 200, { compact: true, maxNeighbors: 6, maxNameChars: 5, maxTypeChars: 6 });
+    popupEl.innerHTML = head
+      + (svg ? '<div class="cp-graph" id="popup-graph">' + svg + '</div>'
+             : '<div class="cp-empty" style="font-size:0.8em;margin-top:8px">暂无关系。</div>')
+      + '<div><span class="cp-more" id="popup-more">放大关系图 →</span></div>';
+    document.getElementById("popup-more").addEventListener("click", () => {
+      hideCharPopup();
+      selectCharacter(name, true);
+      openGraphOverlay();
+    });
+    const g = document.getElementById("popup-graph");
+    if (g) {
+      const s = g.querySelector(".graph-svg");
+      // 浮窗里也支持滚轮缩放/拖动；但不绑定悬停提示，以免悬停节点时把浮窗内容替换成 tooltip
+      if (s) makeGraphInteractive(s, { hover: false });
+    }
+    return true;
+  }
+
+  function placePopupAt(x, y) {
+    popupEl.style.display = "block";
+    const pw = popupEl.offsetWidth, ph = popupEl.offsetHeight;
+    let left = x - pw / 2, top = y + 8;
+    left = Math.max(8, Math.min(left, window.innerWidth - pw - 8));
+    if (top + ph > window.innerHeight - 8) top = y - ph - 8;
+    if (top < 8) top = 8;
+    popupEl.style.left = left + "px";
+    popupEl.style.top = top + "px";
+  }
+
+  function showCharPopup(name, anchorEl) {
+    if (!buildPopup(name)) return;
+    const r = anchorEl.getBoundingClientRect();
+    const x = r.left + r.width / 2, y = r.bottom;
+    lastPopupPos = { x, y };
+    placePopupAt(x, y);
+  }
+
+  function refreshPopup() {
+    const c = getCenter();
+    if (!c || !lastPopupPos) { hideCharPopup(); return; }
+    buildPopup(c.name);
+    placePopupAt(lastPopupPos.x, lastPopupPos.y);
+  }
+
+  function showCharTip(name, x, y) {
+    if (!buildPopup(name, true)) return;
+    placePopupAt(x, y);
+  }
+
+  function hideCharPopup() { popupEl.style.display = "none"; }
+
+  // ---------- 关系图（SVG 星形 ego-graph，可放大） ----------
+  function getCenter() {
+    const chars = companionState.characters || [];
+    if (!chars.length) return null;
+    const name = selectedChar && chars.some(c => c.name === selectedChar)
+      ? selectedChar
+      : (chars.find(c => c.role === "protagonist") || chars[0]).name;
+    return { name, center: chars.find(c => c.name === name) };
+  }
+
+  function currentCenterName() {
+    const c = getCenter();
+    return c ? c.name : null;
+  }
+
+  function ensureHistorySeeded() {
+    if (!graphHistory.length) {
+      const n = currentCenterName();
+      if (n) { graphHistory = [n]; graphPos = 0; }
+    }
+  }
+
+  function setCenter(name) {
+    ensureHistorySeeded();
+    if (currentCenterName() !== name) {
+      graphHistory = graphHistory.slice(0, graphPos + 1);
+      graphHistory.push(name);
+      graphPos = graphHistory.length - 1;
+    }
+    selectedChar = name;
+  }
+
+  function jumpTo(name) {
+    setCenter(name);
+    refreshGraphViews();
+  }
+
+  function goBack() {
+    if (graphPos <= 0) return;
+    graphPos--;
+    selectedChar = graphHistory[graphPos];
+    refreshGraphViews();
+  }
+
+  function refreshGraphViews() {
+    renderPanel();
+    if (overlayEl.style.display === "flex") renderOverlay();
+    if (popupEl.style.display === "block") refreshPopup();
+    updateBackButtons();
+  }
+
+  function updateBackButtons() {
+    document.querySelectorAll(".graph-back").forEach(b => { b.disabled = graphPos <= 0; });
+  }
+
+  function centerCard(center) {
+    return '<div class="char-card selected" style="cursor:default">'
+      + '<span class="char-name">' + esc(center.name) + '</span>'
+      + '<span class="role-badge role-' + esc(center.role) + '">' + (ROLE_LABELS[center.role] || "次要") + '</span>'
+      + '<div class="char-desc">' + esc(center.description) + '</div></div>';
+  }
+
+  // 估算文本宽度（设计单位）：中日韩字符按字号宽度算，西文/数字按 0.56 字号
+  // 关系图配色（参考 ui.html 的极简小说人物图谱：白底 + 语义彩色描边）
+  const GRAPH_ROLE_META = {
+    protagonist: { stroke: "#2563EB", text: "#1D4ED8", halo: "rgba(37,99,235,0.12)" },
+    supporting: { stroke: "#059669", text: "#047857", halo: "rgba(5,150,105,0.12)" },
+    antagonist: { stroke: "#E11D48", text: "#BE123C", halo: "rgba(225,29,72,0.12)" },
+    minor: { stroke: "#D97706", text: "#B45309", halo: "rgba(217,119,6,0.12)" },
+  };
+  const GRAPH_LINK_META = {
+    emotion: { color: "#E11D48", dash: false },
+    ally: { color: "#2563EB", dash: false },
+    interest: { color: "#D97706", dash: false },
+    secret: { color: "#7C3AED", dash: true },
+  };
+
+  // 关系类型文本 → 语义分类（决定连线颜色与线型）
+  function relCategory(type) {
+    const t = String(type || "");
+    if (/暗|秘|隐|谍|卧底|操控|身世/.test(t)) return "secret";
+    if (/情报|契|交易|雇佣|生意|合作|买卖|利|钱|商|财/.test(t)) return "interest";
+    if (/仇|敌|恨|杀|父|母|子|女|妻|夫|兄|弟|姐|妹|恋|爱|婚|亲|情/.test(t)) return "emotion";
+    return "ally";
+  }
+
+  // 估算文本宽度（设计单位）：中日韩字符按字号宽度算，西文/数字按 0.56 字号
+  function estTextW(s, fs) {
+    let w = 0;
+    for (const ch of s) w += /[⺀-鿿＀-￯]/.test(ch) ? fs : fs * 0.56;
+    return w;
+  }
+
+  function shortName(name, maxChars) {
+    return (!maxChars || name.length <= maxChars) ? name : name.slice(0, maxChars) + "…";
+  }
+
+  function graphSvg(center, width, height, opts) {
+    opts = opts || {};
+    const compact = !!opts.compact;   // 侧栏 / 浮窗用小尺寸样式，放大浮层用设计稿尺寸
+    const maxNeighbors = opts.maxNeighbors || (compact ? 8 : 30);
+    const maxNameChars = opts.maxNameChars || 0;
+    const maxTypeChars = opts.maxTypeChars || (compact ? 8 : 16);
+    const chars = companionState.characters || [];
+    const rels = (companionState.relationships || []).filter(r => r.source === center.name || r.target === center.name);
+
+    // 同一对角色只画一条线，关系类型合并成一个标签，避免多条标签叠在一起
+    const info = new Map();
+    for (const r of rels) {
+      const other = r.source === center.name ? r.target : r.source;
+      if (!other || other === center.name) continue;
+      if (!info.has(other)) {
+        const c = chars.find(x => x.name === other);
+        info.set(other, { types: [], count: 0, role: c ? c.role : "minor" });
+      }
+      const item = info.get(other);
+      item.count++;
+      const t = (r.type || "").trim();
+      if (t && !item.types.includes(t)) item.types.push(t);
+    }
+    if (!info.size) return "";
+
+    // 小图只放最相关的角色：关系多者优先，其次按角色重要度、名字
+    const ROLE_RANK = { protagonist: 0, supporting: 1, antagonist: 2, minor: 3 };
+    const ranked = [...info.keys()].sort((a, b) => {
+      const ia = info.get(a), ib = info.get(b);
+      return (ib.count - ia.count)
+        || ((ROLE_RANK[ia.role] ?? 3) - (ROLE_RANK[ib.role] ?? 3))
+        || a.localeCompare(b);
+    });
+    const totalN = ranked.length;
+    const neighbors = ranked.slice(0, maxNeighbors);
+    const hidden = totalN - neighbors.length;
+    const n = neighbors.length;
+
+    const F_NAME = compact ? 9.5 : 10.5;
+    const F_EDGE = compact ? 9 : 10;
+    const F_CENTER_INIT = compact ? 13 : 20;
+    const F_SAT_INIT = compact ? 10 : 14;
+    const CENTER_R = compact ? 22 : 38;
+    const SAT_R = compact ? 15 : 25;
+    const PILL_H = compact ? 18 : 20;
+    const GAP = compact ? 10 : 16;
+    const R0 = compact ? 72 : 170;
+
+    const shownName = new Map(neighbors.map(nb => [nb, shortName(nb, maxNameChars)]));
+    // 名字能放进圆圈就放圈内（设计稿样式），否则沿半径放到圆圈外侧
+    const inside = new Map();
+    let maxOutsideW = 0;
+    for (const nb of neighbors) {
+      const w = estTextW(shownName.get(nb), F_NAME);
+      const fits = w <= 2 * (SAT_R - 4);
+      inside.set(nb, fits);
+      if (!fits) maxOutsideW = Math.max(maxOutsideW, w);
+    }
+    // 环半径：相邻节点/外侧名字不碰撞所需的弧长，节点少时保底 R0
+    const need = Math.max(2 * SAT_R, maxOutsideW) + GAP;
+    const R = Math.max(R0, (n * need) / (2 * Math.PI));
+
+    // 视口随布局扩展（宽高各自不小于调用方传入值），外侧名字不会被裁掉
+    const halfW = R + SAT_R + 10 + maxOutsideW + 14;
+    // 有「仅显示最相关 N/M」脚注时，底部多留一行，避免脚注压到最下方节点名字
+    const halfH = R + SAT_R + 30 + (hidden > 0 ? 14 : 0);
+    const vbW = Math.max(width, Math.ceil(halfW * 2));
+    const vbH = Math.max(height, Math.ceil(halfH * 2));
+    const cx = vbW / 2, cy = vbH / 2;
+
+    const nodes = [{ name: center.name, x: cx, y: cy, role: center.role }];
+    neighbors.forEach((name, i) => {
+      const ang = -Math.PI / 2 + (2 * Math.PI * i) / n;
+      nodes.push({ name, x: cx + R * Math.cos(ang), y: cy + R * Math.sin(ang), role: info.get(name).role });
+    });
+
+    let svg = '<svg class="graph-svg" viewBox="0 0 ' + vbW + ' ' + vbH + '" xmlns="http://www.w3.org/2000/svg"><g class="graph-view">';
+    // 同心圆辅助轨道
+    svg += '<circle class="graph-orbit" cx="' + cx + '" cy="' + cy + '" r="' + R.toFixed(1) + '" fill="none" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="4,6"/>';
+    // 连线：起止落在两圆边缘；关系标签用白色胶囊
+    for (let i = 0; i < neighbors.length; i++) {
+      const nd = nodes[i + 1];
+      const item = info.get(neighbors[i]);
+      const dx = nd.x - cx, dy = nd.y - cy;
+      const len = Math.hypot(dx, dy) || 1;
+      const ux = dx / len, uy = dy / len;
+      const sx = cx + ux * CENTER_R, sy = cy + uy * CENTER_R;
+      const ex = nd.x - ux * SAT_R, ey = nd.y - uy * SAT_R;
+      const cat = GRAPH_LINK_META[item.types.length ? relCategory(item.types[0]) : "ally"] || GRAPH_LINK_META.ally;
+      svg += '<line x1="' + sx.toFixed(1) + '" y1="' + sy.toFixed(1) + '" x2="' + ex.toFixed(1) + '" y2="' + ey.toFixed(1) + '" stroke="' + cat.color + '" stroke-width="' + (compact ? 1.2 : 1.5) + '"' + (cat.dash ? ' stroke-dasharray="5,4"' : '') + '/>';
+
+      // 小图空间有限，只保留语义色连线；胶囊关系标签只在放大图里显示
+      if (!compact && item.types.length) {
+        let label = item.types.join("、");
+        if (label.length > maxTypeChars) label = label.slice(0, maxTypeChars) + "…";
+        // 胶囊沿「圆心→节点」整条线分远近两层 + 法向错开，避免互相遮挡；靠节点一侧要留出圆圈。
+        // 节点数为奇数时，最后一个节点与第一个节点相邻，需强行换到另一层，否则会叠在一起。
+        const oddWrap = n % 2 === 1 && i === n - 1;
+        const band = (i % 2 === 0) !== oddWrap ? 0 : 1;
+        const t = band === 0 ? 0.58 : 0.78;
+        const side = band === 0 ? 1 : -1;
+        const px = cx + dx * t - uy * 9 * side;
+        const py = cy + dy * t + ux * 9 * side;
+        const pillW = Math.max(46, estTextW(label, F_EDGE) + 14);
+        svg += '<rect class="edge-pill" x="' + (px - pillW / 2).toFixed(1) + '" y="' + (py - PILL_H / 2).toFixed(1) + '" width="' + pillW.toFixed(1) + '" height="' + PILL_H + '" rx="' + (PILL_H / 2) + '" fill="#fff" stroke="#E2E8F0" stroke-width="1"/>';
+        svg += '<text x="' + px.toFixed(1) + '" y="' + (py + F_EDGE * 0.35).toFixed(1) + '" font-size="' + F_EDGE + '" font-weight="500" fill="' + cat.color + '" text-anchor="middle">' + esc(label) + '</text>';
+      }
+    }
+    // 节点：纯白底 + 语义彩色描边，圆内大号首字
+    for (const nd of nodes) {
+      const isCenter = nd.name === center.name;
+      const rr = isCenter ? CENTER_R : SAT_R;
+      const meta = GRAPH_ROLE_META[nd.role] || GRAPH_ROLE_META.minor;
+      svg += '<g class="graph-node" data-name="' + esc(nd.name) + '" style="cursor:pointer" transform="translate(' + nd.x.toFixed(1) + ',' + nd.y.toFixed(1) + ')">';
+      if (isCenter) svg += '<circle class="node-halo" r="' + (rr + 8) + '" fill="' + meta.halo + '"/>';
+      svg += '<circle class="node-disc" r="' + rr + '" fill="#fff" stroke="' + meta.stroke + '" stroke-width="' + (isCenter ? 2.5 : 2) + '"/>';
+      svg += '<text y="' + (isCenter ? F_CENTER_INIT * 0.36 : F_SAT_INIT * 0.36).toFixed(1) + '" font-size="' + (isCenter ? F_CENTER_INIT : F_SAT_INIT) + '" font-weight="700" fill="' + meta.text + '" text-anchor="middle">' + esc(nd.name.slice(0, 1)) + '</text>';
+      if (isCenter) {
+        const fits = estTextW(nd.name, F_NAME) <= 2 * (CENTER_R - 6);
+        svg += '<text y="' + (fits ? Math.round(CENTER_R * 0.56) : CENTER_R + 16) + '" font-size="' + F_NAME + '" font-weight="600" fill="#334155" text-anchor="middle"' + (fits ? '' : ' class="graph-center-name" stroke="#fff" stroke-width="3" paint-order="stroke"') + '>' + esc(nd.name) + '</text>';
+      } else if (inside.get(nd.name)) {
+        const y = SAT_R * 0.56 + F_NAME * 0.4;
+        svg += '<text y="' + y.toFixed(1) + '" font-size="' + F_NAME + '" font-weight="500" fill="#475569" text-anchor="middle">' + esc(shownName.get(nd.name)) + '</text>';
+      } else {
+        // 长名字沿半径向外放，避开连线上的胶囊；左右居中对齐各自外侧
+        const ux = (nd.x - cx) / R, uy = (nd.y - cy) / R;
+        const lx = ux * (SAT_R + 8);
+        const ly = uy * (SAT_R + 8) + (Math.abs(ux) > 0.35 ? 4 : (uy > 0 ? 4 : -2));
+        const anchor = ux > 0.35 ? "start" : (ux < -0.35 ? "end" : "middle");
+        svg += '<text x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) + '" font-size="' + F_NAME + '" font-weight="500" fill="#475569" text-anchor="' + anchor + '">' + esc(shownName.get(nd.name)) + '</text>';
+      }
+      svg += '</g>';
+    }
+    svg += '</g>';
+    if (hidden > 0) {
+      svg += '<text x="' + cx + '" y="' + (vbH - 7) + '" font-size="9" fill="#94A3B8" text-anchor="middle">'
+        + '仅显示最相关的 ' + n + '/' + totalN + ' 个角色</text>';
+    }
+    svg += '</svg>';
+    return svg;
+  }
+
+  function graphHtml() {
+    const c = getCenter();
+    if (!c) return "";
+    let html = centerCard(c.center);
+    const svg = graphSvg(c.center, 360, 300, { compact: true, maxNeighbors: 8, maxNameChars: 6, maxTypeChars: 8 });
+    if (!svg) {
+      html += '<div class="cp-empty">该角色暂无关系，可在下方手动添加。</div>';
+    } else {
+      html += '<div class="graph-toolbar">'
+        + '<button class="graph-back" id="panel-graph-back">← 后退</button>'
+        + '<span class="graph-zoom-hint" id="graph-zoom">⤢ 点击放大</span>'
+        + '</div>'
+        + '<div class="graph-box" id="panel-graph">' + svg + '</div>';
+    }
+    return html;
+  }
+
+  function renderOverlay() {
+    const c = getCenter();
+    if (!c) return;
+    let inner = centerCard(c.center);
+    inner += graphSvg(c.center, 820, 560, { compact: false, maxNeighbors: 30, maxTypeChars: 16 }) || '<div class="cp-empty">该角色暂无关系。</div>';
+    document.getElementById("go-title").textContent = c.center.name + " · 关系图";
+    document.getElementById("go-body").innerHTML = inner;
+    const svgEl = document.querySelector("#go-body .graph-svg");
+    if (svgEl) makeGraphInteractive(svgEl);
+    updateBackButtons();
+  }
+
+  function openGraphOverlay() {
+    ensureHistorySeeded();
+    overlayEl.style.display = "flex";
+    renderOverlay();
+  }
+
+  function closeGraphOverlay() { overlayEl.style.display = "none"; }
+
+  function bindGraphNodeClicks(svgEl) {
+    svgEl.querySelectorAll(".graph-node").forEach(node => {
+      node.addEventListener("click", (e) => {
+        e.stopPropagation();
+        jumpTo(node.getAttribute("data-name"));
+      });
+    });
+  }
+
+  function bindGraphNodeHover(svgEl) {
+    svgEl.querySelectorAll(".graph-node").forEach(node => {
+      node.addEventListener("mouseenter", (e) => {
+        showCharTip(node.getAttribute("data-name"), e.clientX, e.clientY);
+      });
+      node.addEventListener("mouseleave", () => hideCharPopup());
+    });
+  }
+
+  function makeGraphInteractive(svgEl, opts) {
+    opts = opts || {};
+    bindGraphNodeClicks(svgEl);
+    if (opts.hover !== false) bindGraphNodeHover(svgEl);
+    const view = svgEl.querySelector(".graph-view");
+    if (!view) return;
+    let tx = 0, ty = 0, scale = 1, dragging = false;
+    let startX = 0, startY = 0, baseTx = 0, baseTy = 0;
+
+    // 屏幕坐标 → viewBox 坐标（不含 graph-view 自身的 translate/scale），
+    // 这样缩放锚点和拖动距离在不同尺寸的图里都准确
+    function toViewBox(e) {
+      const m = svgEl.getScreenCTM();
+      if (!m) return { x: e.clientX, y: e.clientY };
+      const pt = svgEl.createSVGPoint();
+      pt.x = e.clientX; pt.y = e.clientY;
+      return pt.matrixTransform(m.inverse());
+    }
+    function apply() {
+      view.setAttribute("transform", "translate(" + tx + "," + ty + ") scale(" + scale + ")");
+    }
+    svgEl.addEventListener("pointerdown", (e) => {
+      if (e.target.closest(".graph-node")) return;
+      const p = toViewBox(e);
+      dragging = true;
+      startX = p.x; startY = p.y; baseTx = tx; baseTy = ty;
+      svgEl.setPointerCapture(e.pointerId);
+    });
+    svgEl.addEventListener("pointermove", (e) => {
+      if (!dragging) return;
+      const p = toViewBox(e);
+      tx = baseTx + (p.x - startX);
+      ty = baseTy + (p.y - startY);
+      apply();
+    });
+    const end = () => { dragging = false; };
+    svgEl.addEventListener("pointerup", end);
+    svgEl.addEventListener("pointercancel", end);
+    svgEl.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      const factor = e.deltaY < 0 ? 1.1 : 1 / 1.1;
+      const ns = Math.min(4, Math.max(0.4, scale * factor));
+      const p = toViewBox(e);
+      // 以鼠标位置为锚点缩放
+      tx = p.x - (p.x - tx) * (ns / scale);
+      ty = p.y - (p.y - ty) * (ns / scale);
+      scale = ns;
+      apply();
+    }, { passive: false });
+  }
+
+  // ---------- 渲染 ----------
+  function roleOptions(sel) {
+    return [["protagonist", "主角"], ["supporting", "配角"], ["antagonist", "反派"], ["minor", "次要"]]
+      .map(([v, l]) => '<option value="' + v + '"' + (sel === v ? " selected" : "") + '>' + l + '</option>').join("");
+  }
+  function charOptions() {
+    const chars = [...(companionState.characters || [])].sort((a, b) => a.name.localeCompare(b.name));
+    return chars.map(c => '<option value="' + esc(c.name) + '">' + esc(c.name) + '</option>').join("");
+  }
+
+  function renderCharsTab() {
+    if (!companionState || !companionState.characters.length) {
+      bodyEl.innerHTML = '<div class="cp-empty">还没有角色。AI 模式会随阅读自动整理，或点下方按钮手动添加。</div>'
+        + '<div class="cp-manual"><button class="cp-add-btn" id="btn-add-char">＋ 添加角色</button></div>'
+        + '<div class="cp-form" id="form-char" style="display:none"></div>';
+    } else {
+      let html = graphHtml();
+      html += '<hr class="cp-hr"/>';
+      html += '<div class="cp-manual"><button class="cp-add-btn" id="btn-add-char">＋ 添加角色</button>'
+        + '<button class="cp-add-btn" id="btn-add-rel">＋ 添加关系</button></div>'
+        + '<div class="cp-form" id="form-char" style="display:none"></div>'
+        + '<div class="cp-form" id="form-rel" style="display:none"></div>';
+      html += '<button class="cp-add-btn" id="btn-toggle-list" style="width:100%;margin:12px 0 4px">'
+        + (showAllChars ? '▾ 收起全部角色' : '▸ 查看全部角色（' + companionState.characters.length + '）') + '</button>';
+      if (showAllChars) {
+        const chars = [...companionState.characters].sort((a, b) => (ROLE_ORDER[a.role] ?? 9) - (ROLE_ORDER[b.role] ?? 9) || a.name.localeCompare(b.name));
+        for (const c of chars) {
+          html += '<div class="char-card' + (c.name === selectedChar ? " selected" : "") + '" data-char="' + esc(c.name) + '">'
+            + '<span class="char-name">' + esc(c.name) + '</span>'
+            + '<span class="role-badge role-' + esc(c.role) + '">' + (ROLE_LABELS[c.role] || "次要") + '</span>'
+            + '<span class="char-del" data-del="' + esc(c.name) + '">✕</span>'
+            + '<div class="char-desc">' + esc(c.description) + '</div></div>';
+        }
+      }
+      bodyEl.innerHTML = html;
+    }
+    bindCharTab();
+    updateBackButtons();
+  }
+
+  // 角色时间线：只展示有角色归属的事件（忽略全局剧情事件），可按角色筛选，
+  // 打开/切换后自动滚动到「当前阅读进度」对应的章节。
+  function renderTimelineTab() {
+    const all = (companionState && companionState.timeline ? companionState.timeline : []).filter(t => t.character);
+    if (!all.length) {
+      bodyEl.innerHTML = '<div class="cp-empty">暂无角色时间线。（AI 模式会随阅读自动生成角色事件）</div>';
+      return;
+    }
+    const chars = (companionState.characters || []).slice()
+      .sort((a, b) => (ROLE_ORDER[a.role] ?? 9) - (ROLE_ORDER[b.role] ?? 9) || a.name.localeCompare(b.name));
+    const withEvents = new Set(all.map(t => t.character));
+    const chipChars = chars.filter(c => withEvents.has(c.name));
+    for (const name of withEvents) {
+      if (!chipChars.some(c => c.name === name)) chipChars.push({ name, role: "minor" });
+    }
+    if (tlFilter && !withEvents.has(tlFilter)) tlFilter = null;
+
+    let html = '<div class="tl-filter">'
+      + '<button type="button" class="tl-chip' + (tlFilter ? "" : " active") + '" data-filter="">全部角色</button>';
+    for (const c of chipChars) {
+      html += '<button type="button" class="tl-chip' + (tlFilter === c.name ? " active" : "") + '" data-filter="' + esc(c.name) + '">'
+        + esc(c.name) + '</button>';
+    }
+    html += '</div>';
+
+    const shown = (tlFilter ? all.filter(t => t.character === tlFilter) : all)
+      .sort((a, b) => a.chapter_index - b.chapter_index);
+    let lastIdx = null;
+    for (const t of shown) {
+      if (t.chapter_index !== lastIdx) {
+        if (lastIdx !== null) html += '</div>';
+        html += '<div class="tl-group" data-chapter="' + t.chapter_index + '"><div class="tl-chapter">第 '
+          + (t.chapter_index + 1) + ' 节 ' + esc(t.chapter_title) + '</div>';
+        lastIdx = t.chapter_index;
+      }
+      html += '<div class="tl-event"><span class="tl-char-tag" data-char="' + esc(t.character) + '">'
+        + esc(t.character) + '</span>' + esc(t.event) + '</div>';
+    }
+    if (lastIdx !== null) html += '</div>';
+    bodyEl.innerHTML = html;
+
+    bodyEl.querySelectorAll(".tl-char-tag[data-char]").forEach(tag => {
+      tag.addEventListener("click", () => {
+        tlFilter = tag.dataset.char;
+        selectCharacter(tag.dataset.char, false);
+      });
+    });
+    bodyEl.querySelectorAll(".tl-chip").forEach(chip => {
+      chip.addEventListener("click", () => {
+        tlFilter = chip.dataset.filter || null;
+        renderTimelineTab();
+      });
+    });
+
+    // 定位「当前阅读进度」：取最后一个 chapter_index <= 当前章的章节组
+    let target = null;
+    bodyEl.querySelectorAll(".tl-group").forEach(g => {
+      if (Number(g.dataset.chapter) <= CURRENT_CHAPTER) target = g;
+    });
+    if (target) {
+      target.classList.add("is-current");
+      const head = target.querySelector(".tl-chapter");
+      const now = document.createElement("span");
+      now.className = "tl-now";
+      now.textContent = "当前";
+      head.appendChild(now);
+    }
+    requestAnimationFrame(() => {
+      const sticky = bodyEl.querySelector(".tl-filter");
+      const stickyH = sticky ? sticky.offsetHeight : 0;
+      const top = target
+        ? bodyEl.scrollTop + target.getBoundingClientRect().top - bodyEl.getBoundingClientRect().top - stickyH - 8
+        : 0;
+      bodyEl.scrollTop = Math.max(0, top);
+    });
+  }
+
+  function renderCatchupPlaceholder() {
+    const cur = companionState ? companionState.analyzed_through + 1 : 0;
+    bodyEl.innerHTML = '<div class="cp-empty"><span class="spinner"></span>AI 正在阅读前面的章节，慢慢跟上你的进度……'
+      + '<br><span style="font-size:0.85em">已读 ' + cur + ' / ' + (CURRENT_CHAPTER + 1) + ' 节</span></div>';
+  }
+
+  function renderPanel() {
+    if (!caughtUp()) { renderCatchupPlaceholder(); return; }
+    if (activeTab === "chars") renderCharsTab(); else renderTimelineTab();
+  }
+
+  function bindCharTab() {
+    const btnChar = document.getElementById("btn-add-char");
+    const btnRel = document.getElementById("btn-add-rel");
+    if (btnChar) btnChar.addEventListener("click", () => showCharForm());
+    if (btnRel) btnRel.addEventListener("click", () => showRelForm());
+    bodyEl.querySelectorAll(".char-card[data-char]").forEach(card => {
+      card.addEventListener("click", (e) => {
+        if (e.target.classList.contains("char-del")) return;
+        selectCharacter(card.dataset.char, false);
+      });
+    });
+    bodyEl.querySelectorAll(".char-del").forEach(d => {
+      d.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        await fetch(apiUrl("/api/companion/" + BOOK_ID + "/characters/" + encodeURIComponent(d.dataset.del)), { method: "DELETE" });
+        await refresh();
+      });
+    });
+
+    const zoom = document.getElementById("graph-zoom");
+    if (zoom) zoom.addEventListener("click", openGraphOverlay);
+    const pg = document.getElementById("panel-graph");
+    if (pg) pg.addEventListener("click", openGraphOverlay);
+    const backBtn = document.getElementById("panel-graph-back");
+    if (backBtn) backBtn.addEventListener("click", goBack);
+    const panelSvg = document.querySelector("#panel-graph .graph-svg");
+    if (panelSvg) bindGraphNodeClicks(panelSvg);
+    const toggleList = document.getElementById("btn-toggle-list");
+    if (toggleList) toggleList.addEventListener("click", () => {
+      showAllChars = !showAllChars;
+      renderCharsTab();
+    });
+  }
+
+  function showCharForm() {
+    const f = document.getElementById("form-char");
+    if (f.style.display !== "none") { f.style.display = "none"; f.innerHTML = ""; return; }
+    f.style.display = "block";
+    f.innerHTML = '<input id="f-name" placeholder="角色名（必填）">'
+      + '<select id="f-role">' + roleOptions("minor") + '</select>'
+      + '<input id="f-aliases" placeholder="别名，用逗号分隔">'
+      + '<input id="f-desc" placeholder="一句话简介">'
+      + '<button class="cp-save" id="f-save">保存</button>';
+    document.getElementById("f-save").addEventListener("click", async () => {
+      const name = document.getElementById("f-name").value.trim();
+      if (!name) { alert("角色名不能为空"); return; }
+      const aliases = document.getElementById("f-aliases").value.split(/[,，]/).map(s => s.trim()).filter(Boolean);
+      const payload = { name, role: document.getElementById("f-role").value, aliases, description: document.getElementById("f-desc").value };
+      await fetch(apiUrl("/api/companion/" + BOOK_ID + "/characters"), {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload)
+      });
+      selectedChar = name;
+      await refresh();
+    });
+  }
+
+  function showRelForm() {
+    const f = document.getElementById("form-rel");
+    if (f.style.display !== "none") { f.style.display = "none"; f.innerHTML = ""; return; }
+    f.style.display = "block";
+    f.innerHTML = '<select id="r-source">' + charOptions() + '</select>'
+      + '<select id="r-target">' + charOptions() + '</select>'
+      + '<input id="r-type" placeholder="关系类型（如 朋友 / 敌人）">'
+      + '<input id="r-desc" placeholder="一句话说明">'
+      + '<button class="cp-save" id="r-save">保存</button>';
+    document.getElementById("r-save").addEventListener("click", async () => {
+      const source = document.getElementById("r-source").value;
+      const target = document.getElementById("r-target").value;
+      if (!source || !target) { alert("请选择两个角色"); return; }
+      const payload = { source, target, type: document.getElementById("r-type").value, description: document.getElementById("r-desc").value };
+      await fetch(apiUrl("/api/companion/" + BOOK_ID + "/relationships"), {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload)
+      });
+      await refresh();
+    });
+  }
+
+  async function refresh() {
+    const data = await fetchState();
+    companionState = data.state;
+    setVolumeLabel(data);
+    applyState();
+  }
+
+  function caughtUp() {
+    if (!apiConfigured) return true;
+    if (!companionState) return false;
+    return companionState.analyzed_through >= CURRENT_CHAPTER - CATCHUP_GAP;
+  }
+
+  function applyState() {
+    if (caughtUp()) {
+      if (companionState && companionState.characters) highlightCharacters(companionState.characters);
+    } else {
+      unwrapHighlights();
+    }
+    renderPanel();
+  }
+
+  // ---------- AI 分析 ----------
+  async function ensureAnalyzed(through) {
+    if (!apiConfigured) return;
+    if (!companionState || companionState.analyzed_through < through) await startAnalysis(through);
+  }
+
+  async function startAnalysis(through) {
+    setStatus('<span class="spinner"></span>AI 正在跟上你的进度...');
+    try {
+      const res = await fetch("/api/companion/" + BOOK_ID + "/analyze?through=" + through, { method: "POST" });
+      if (res.ok) await pollAnalysis(through);
+      else {
+        const err = await res.json().catch(() => ({ detail: "请求失败" }));
+        setStatus(esc(err.detail || "分析请求失败"));
+      }
+    } catch (e) { setStatus("分析失败: " + esc(e.message)); }
+  }
+
+  async function pollAnalysis(through) {
+    if (pollTimer) clearTimeout(pollTimer);
+    const data = await fetchState();
+    companionState = data.state;
+    applyState();
+    const done = companionState && companionState.analyzed_through >= through;
+    if (data.analysis.status === "error") {
+      setStatus("分析出错: " + esc(data.analysis.message || ""));
+      return;
+    }
+    if (done && data.analysis.status !== "running") {
+      setStatus("已跟上进度（已读完第 " + (companionState.analyzed_through + 1) + " 节）");
+      return;
+    }
+    const cur = companionState ? companionState.analyzed_through + 1 : 0;
+    setStatus('<span class="spinner"></span>AI 正在阅读前面章节、跟上进度（已读 ' + cur + ' / ' + (through + 1) + ' 节）');
+    pollTimer = setTimeout(() => pollAnalysis(through), 2500);
+  }
+
+  // ---------- 模式切换 ----------
+  function setNovelMode(on) {
+    if (on) {
+      document.body.classList.add("novel-mode");
+      toggle.classList.add("active");
+      localStorage.setItem("reader3-novel-mode", "1");
+      if (companionState) applyState();
+      ensureAnalyzed(CURRENT_CHAPTER);
+    } else {
+      document.body.classList.remove("novel-mode");
+      toggle.classList.remove("active");
+      localStorage.removeItem("reader3-novel-mode");
+    }
+  }
+
+  // ---------- 初始化 ----------
+  async function init() {
+    const data = await fetchState();
+    companionState = data.state;
+    apiConfigured = !!data.api_configured;
+    setVolumeLabel(data);
+    if (apiConfigured) {
+      if (companionState && companionState.characters && companionState.characters.length) {
+        setStatus("已跟上进度（已读完第 " + (companionState.analyzed_through + 1) + " 节）");
+      }
+    } else {
+      setStatus("未配置 DEEPSEEK_API_KEY，使用手动模式（可手动添加角色和关系）");
+    }
+    if (localStorage.getItem("reader3-novel-mode") === "1") setNovelMode(true);
+  }
+
+  toggle.addEventListener("click", () => setNovelMode(!document.body.classList.contains("novel-mode")));
+  document.getElementById("cp-close").addEventListener("click", () => setNovelMode(false));
+  document.querySelectorAll(".cp-tab").forEach(tab => {
+    tab.addEventListener("click", () => {
+      activeTab = tab.dataset.tab;
+      document.querySelectorAll(".cp-tab").forEach(t => t.classList.remove("active"));
+      tab.classList.add("active");
+      renderPanel();
+    });
+  });
+
+  document.getElementById("go-close").addEventListener("click", closeGraphOverlay);
+  document.getElementById("go-back").addEventListener("click", goBack);
+  overlayEl.addEventListener("click", (e) => { if (e.target === overlayEl) closeGraphOverlay(); });
+  document.addEventListener("click", (e) => {
+    if (!popupEl.contains(e.target) && !e.target.closest(".char-mention")) hideCharPopup();
+  });
+  document.addEventListener("scroll", hideCharPopup, true);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { hideCharPopup(); closeGraphOverlay(); }
+  });
+
+  init();
+})();
+</script>
 </body>
 </html>

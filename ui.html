@@ -1,0 +1,1211 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>角色局部关系视图 · 极简小说人物图谱 UI</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #F8FAFC;
+      color: #0F172A;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    /* 极简浅灰白点阵画布背景（支持跟随平移偏移） */
+    .dot-grid-bg {
+      background-color: #F8FAFC;
+      background-image: radial-gradient(#E2E8F0 1.25px, transparent 1.25px);
+      background-size: 24px 24px;
+      background-position: 0px 0px;
+    }
+
+    /* 画布抓手光标状态 */
+    #canvas-area {
+      cursor: grab;
+      touch-action: none;
+    }
+    #canvas-area.is-panning {
+      cursor: grabbing;
+    }
+
+    /* 松手越界回弹与居中重置平滑过渡 */
+    .pan-snapping {
+      transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+    }
+    .bg-snapping {
+      transition: background-position 260ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+    }
+
+    /* 细滚动条 */
+    ::-webkit-scrollbar {
+      width: 4px;
+      height: 4px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #CBD5E1;
+      border-radius: 9999px;
+    }
+
+    /* 视图切换平滑过渡 */
+    #viewport {
+      transition: opacity 250ms ease, transform 250ms ease;
+    }
+    #viewport.is-panning-viewport {
+      transition: opacity 250ms ease !important;
+    }
+    #viewport.switching {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+
+    /* 外圈节点交互过渡 */
+    .satellite-node {
+      cursor: pointer;
+    }
+    .satellite-circle {
+      transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), stroke-width 0.2s ease, filter 0.2s ease;
+    }
+    .satellite-node:hover .satellite-circle {
+      transform: scale(1.08);
+      filter: drop-shadow(0 6px 14px rgba(15, 23, 42, 0.08));
+    }
+
+    /* 连线与标签高亮过渡 */
+    .ego-link-group {
+      transition: opacity 0.2s ease;
+    }
+    .ego-link-path {
+      transition: stroke-width 0.2s ease, opacity 0.2s ease;
+    }
+  </style>
+</head>
+<body class="w-screen h-screen relative dot-grid-bg overflow-hidden">
+
+  <!-- 顶部极简导航与控制栏 -->
+  <header class="fixed top-4 left-4 right-4 z-20 flex flex-wrap items-center justify-between gap-2.5 pointer-events-none">
+    <!-- 左侧：视图标题 + 视角历史面包屑 -->
+    <div class="flex items-center gap-2.5 bg-white/95 backdrop-blur-md border border-slate-200/90 shadow-xs rounded-2xl px-3.5 py-2 pointer-events-auto max-w-full overflow-x-auto">
+      <div class="flex items-center gap-2 shrink-0">
+        <span class="w-2 h-2 rounded-full bg-slate-900"></span>
+        <span class="text-xs sm:text-sm font-semibold tracking-tight text-slate-900">角色局部关系视图</span>
+      </div>
+      <div class="w-[1px] h-4 bg-slate-200 shrink-0"></div>
+      <!-- 返回上一视角按钮 & 面包屑轨迹 -->
+      <div class="flex items-center gap-1.5 text-xs shrink-0">
+        <button id="btn-back-history" disabled class="px-2 py-1 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 disabled:opacity-35 disabled:pointer-events-none transition flex items-center gap-1 font-medium" title="返回上一位角色视角">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+          返回
+        </button>
+        <nav id="breadcrumb-trail" class="flex items-center gap-1 text-slate-500 pl-1">
+          <!-- 动态生成面包屑 -->
+        </nav>
+      </div>
+    </div>
+
+    <!-- 中间：当前主角快速切换胶囊栏 -->
+    <div id="character-switcher" class="flex items-center gap-1 bg-white/95 backdrop-blur-md border border-slate-200/90 shadow-xs rounded-2xl p-1.5 pointer-events-auto overflow-x-auto max-w-full">
+      <!-- 动态生成角色切换按钮 -->
+    </div>
+
+    <!-- 右侧：公开/隐秘过滤 & 添加关联人 -->
+    <div class="flex items-center gap-2 bg-white/95 backdrop-blur-md border border-slate-200/90 shadow-xs rounded-2xl px-2.5 py-1.5 pointer-events-auto">
+      <div id="visibility-filter" class="flex items-center gap-1 text-xs">
+        <button data-vis="all" class="vis-btn active px-2.5 py-1 rounded-xl font-medium bg-slate-900 text-white transition">全部</button>
+        <button data-vis="public" class="vis-btn px-2.5 py-1 rounded-xl font-medium text-slate-600 hover:bg-slate-100 transition flex items-center gap-1.5">
+          <span class="w-3 h-[1.5px] bg-slate-600 inline-block"></span>公开实线
+        </button>
+        <button data-vis="secret" class="vis-btn px-2.5 py-1 rounded-xl font-medium text-slate-600 hover:bg-slate-100 transition flex items-center gap-1.5">
+          <span class="w-3 h-0 border-t-[1.5px] border-dashed border-slate-600 inline-block"></span>隐秘虚线
+        </button>
+      </div>
+
+      <div class="w-[1px] h-4 bg-slate-200"></div>
+
+      <button id="btn-center-view" class="px-2.5 py-1 rounded-xl text-xs font-medium text-slate-600 hover:bg-slate-100 border border-slate-200 transition flex items-center gap-1 shrink-0" title="将画布平移归零回正">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v3m0 12v3m9-9h-3M6 12H3m9-4a4 4 0 100 8 4 4 0 000-8z"/></svg>
+        居中重置
+      </button>
+
+      <button id="btn-open-add-rel" class="px-2.5 py-1 rounded-xl text-xs font-medium text-slate-700 hover:bg-slate-100 border border-slate-200 transition flex items-center gap-1 shrink-0">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+        添加关联人
+      </button>
+    </div>
+  </header>
+
+  <!-- 主画布：纯圆圈 + 辐射细线 SVG -->
+  <main id="canvas-area" class="w-full h-full relative">
+    <!-- 越界阻尼时的极淡边界呼吸提示框 -->
+    <div id="boundary-hint" class="pointer-events-none fixed inset-3 rounded-3xl border border-slate-300/60 opacity-0 transition-opacity duration-200"></div>
+
+    <svg id="ego-svg" class="w-full h-full block">
+      <defs>
+        <!-- 各语义颜色终点箭头 (refX 精准对齐外圈半径 28px 边缘) -->
+        <marker id="arrow-end-emotion" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#E11D48" />
+        </marker>
+        <marker id="arrow-start-emotion" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 10 1.5 L 1 5 L 10 8.5 z" fill="#E11D48" />
+        </marker>
+
+        <marker id="arrow-end-ally" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#2563EB" />
+        </marker>
+        <marker id="arrow-start-ally" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 10 1.5 L 1 5 L 10 8.5 z" fill="#2563EB" />
+        </marker>
+
+        <marker id="arrow-end-interest" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#D97706" />
+        </marker>
+        <marker id="arrow-start-interest" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 10 1.5 L 1 5 L 10 8.5 z" fill="#D97706" />
+        </marker>
+
+        <marker id="arrow-end-secret" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#7C3AED" />
+        </marker>
+        <marker id="arrow-start-secret" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 10 1.5 L 1 5 L 10 8.5 z" fill="#7C3AED" />
+        </marker>
+      </defs>
+
+      <!-- 中心辐射图形容器 -->
+      <g id="viewport">
+        <!-- 同心圆参考辅助轨道（极淡虚线圆环） -->
+        <circle id="orbit-guide" cx="0" cy="0" r="225" fill="none" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="4,6" />
+        <g id="links-layer"></g>
+        <g id="nodes-layer"></g>
+      </g>
+    </svg>
+  </main>
+
+  <!-- 右侧轻量信息面板（可折叠，展示当前中心角色摘要与辐射圈清单） -->
+  <aside id="side-panel" class="fixed top-20 right-4 bottom-16 w-80 max-w-[calc(100vw-2rem)] bg-white/95 backdrop-blur-md border border-slate-200/90 shadow-sm rounded-2xl z-20 flex flex-col transition-transform duration-300 ease-out">
+    <!-- 面板收起/展开耳标按钮 -->
+    <button id="btn-toggle-panel" class="absolute -left-9 top-5 w-8 h-8 bg-white/95 border border-slate-200/90 rounded-xl shadow-xs flex items-center justify-center text-slate-500 hover:text-slate-900 transition" title="收起/展开侧边栏">
+      <svg id="toggle-panel-icon" class="w-4 h-4 transition-transform duration-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+    </button>
+
+    <!-- 当前中心角色摘要 -->
+    <div class="p-4 border-b border-slate-100">
+      <div class="flex items-center gap-3">
+        <div id="panel-center-avatar" class="w-11 h-11 rounded-full bg-white flex items-center justify-center text-base font-bold border-2 shrink-0">
+          林
+        </div>
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-2">
+            <h2 id="panel-center-name" class="text-base font-semibold text-slate-900 truncate">林默</h2>
+            <span id="panel-center-faction" class="text-[11px] font-medium px-2 py-0.5 rounded-full border shrink-0">主角阵营</span>
+          </div>
+          <p id="panel-center-tagline" class="text-xs text-slate-500 truncate mt-0.5">主角 · 落魄世家子</p>
+        </div>
+      </div>
+
+      <!-- 统计指标小条 -->
+      <div class="mt-3.5 grid grid-cols-3 gap-2 bg-slate-50/90 border border-slate-100 rounded-xl p-2 text-center">
+        <div>
+          <div id="stat-total" class="text-sm font-semibold text-slate-900">0</div>
+          <div class="text-[10px] text-slate-400">直接关系</div>
+        </div>
+        <div class="border-x border-slate-200/70">
+          <div id="stat-public" class="text-sm font-semibold text-slate-700">0</div>
+          <div class="text-[10px] text-slate-400">公开实线</div>
+        </div>
+        <div>
+          <div id="stat-secret" class="text-sm font-semibold text-violet-600">0</div>
+          <div class="text-[10px] text-slate-400">隐秘虚线</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 当前辐射圈关系清单 -->
+    <div class="p-4 flex-1 overflow-y-auto space-y-2">
+      <div class="flex items-center justify-between mb-1">
+        <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">直接关联角色清单</span>
+        <button id="btn-reset-orbit" class="text-[11px] text-slate-500 hover:text-slate-900 transition">重置圆环布局</button>
+      </div>
+      <div id="panel-relation-list" class="space-y-2">
+        <!-- 动态生成关联角色列表 -->
+      </div>
+    </div>
+
+    <!-- 底部快捷操作 -->
+    <div class="p-3 border-t border-slate-100">
+      <button id="btn-panel-add-rel" class="w-full py-2 rounded-xl bg-slate-900 text-white hover:bg-slate-800 text-xs font-medium transition flex items-center justify-center gap-1.5">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+        为当前角色新增直接关系
+      </button>
+    </div>
+  </aside>
+
+  <!-- 底部悬浮极简图例胶囊 -->
+  <footer class="fixed bottom-4 left-4 z-10 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-full px-4 py-2 shadow-xs flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-600">
+    <!-- 线型含义 -->
+    <div class="flex items-center gap-3 pr-3 border-r border-slate-200">
+      <span class="flex items-center gap-1.5">
+        <span class="w-4 h-[1.5px] bg-slate-700 inline-block"></span>公开实线
+      </span>
+      <span class="flex items-center gap-1.5">
+        <span class="w-4 h-0 border-t-[1.5px] border-dashed border-slate-700 inline-block"></span>隐秘虚线
+      </span>
+    </div>
+    <!-- 颜色语义 -->
+    <div class="flex items-center gap-3">
+      <span class="flex items-center gap-1">
+        <span class="w-2 h-2 rounded-full bg-[#E11D48]"></span>亲情/爱情/宿仇
+      </span>
+      <span class="flex items-center gap-1">
+        <span class="w-2 h-2 rounded-full bg-[#2563EB]"></span>盟友/师徒/效忠
+      </span>
+      <span class="flex items-center gap-1">
+        <span class="w-2 h-2 rounded-full bg-[#D97706]"></span>利益/情报/契约
+      </span>
+      <span class="flex items-center gap-1">
+        <span class="w-2 h-2 rounded-full bg-[#7C3AED]"></span>暗中操控/隐秘身世
+      </span>
+    </div>
+  </footer>
+
+  <!-- 模态框：为当前角色添加关联人 -->
+  <div id="modal-add-relation" class="fixed inset-0 z-30 bg-slate-900/20 backdrop-blur-[2px] hidden items-center justify-center p-4">
+    <div class="bg-white border border-slate-200 rounded-2xl shadow-xl w-full max-w-sm p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-semibold text-slate-900">添加与「<span id="modal-center-name">林默</span>」的直接关系</h3>
+        <button id="btn-close-modal" class="text-slate-400 hover:text-slate-700 p-1 rounded-lg">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="space-y-3 text-xs">
+        <!-- 选择已有角色或新建 -->
+        <div>
+          <label class="block font-medium text-slate-700 mb-1">关联人物</label>
+          <select id="select-target-char" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-slate-900">
+            <!-- 动态填充已有角色 + 新建选项 -->
+          </select>
+        </div>
+
+        <!-- 新建角色附加字段（仅当选择新建时显示） -->
+        <div id="new-char-fields" class="hidden space-y-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block font-medium text-slate-600 mb-1">新人物姓名</label>
+              <input id="input-new-char-name" type="text" placeholder="如：沈月" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-slate-900" />
+            </div>
+            <div>
+              <label class="block font-medium text-slate-600 mb-1">所属阵营</label>
+              <select id="input-new-char-faction" class="w-full px-2 py-1.5 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-slate-900">
+                <option value="protagonist">主角阵营</option>
+                <option value="ally">同盟势力</option>
+                <option value="antagonist">反派阵营</option>
+                <option value="neutral">中立隐世</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="block font-medium text-slate-600 mb-1">身份短签</label>
+            <input id="input-new-char-tagline" type="text" placeholder="如：隐世 · 听雨楼楼主" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-slate-900" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">关系方向</label>
+            <select id="select-rel-direction" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-slate-900">
+              <option value="outgoing">中心 → 对方</option>
+              <option value="incoming">对方 → 中心</option>
+              <option value="mutual">双向互指 ↔</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">公开性（线型）</label>
+            <select id="select-rel-visibility" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-slate-900">
+              <option value="public">公开 (实线)</option>
+              <option value="secret">隐秘 (虚线)</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block font-medium text-slate-700 mb-1">语义配色</label>
+          <select id="select-rel-category" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-slate-900">
+            <option value="emotion">亲情 / 爱情 / 宿仇 (红色)</option>
+            <option value="ally">盟友 / 师徒 / 效忠 (蓝色)</option>
+            <option value="interest">利益 / 情报 / 契约 (琥珀金)</option>
+            <option value="secret">暗中操控 / 隐秘身世 (紫灰)</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block font-medium text-slate-700 mb-1">关系胶囊短签</label>
+          <input id="input-rel-label" type="text" placeholder="例如：青梅竹马 / 真实生父" class="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:border-slate-900" />
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2">
+        <button id="btn-cancel-modal" class="px-3.5 py-2 rounded-xl text-xs font-medium text-slate-600 hover:bg-slate-100">取消</button>
+        <button id="btn-confirm-add-rel" class="px-4 py-2 rounded-xl text-xs font-medium bg-slate-900 text-white hover:bg-slate-800">确认添加</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 轻提示 Toast -->
+  <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 z-40 bg-slate-900 text-white text-xs font-medium px-4 py-2 rounded-full shadow-md opacity-0 pointer-events-none transition-opacity duration-200">
+    提示信息
+  </div>
+
+  <script>
+    /**
+     * 以「当前角色为中心（Ego-Centric）」的小说人物关系图谱
+     * 核心特性：
+     * 1. 单焦点渲染：仅展示 1 个中心角色 (r=42px) + 1 圈直接关联角色 (r=28px)
+     * 2. 点击跳转视角：点击任意外圈角色，250ms 平滑过渡将其切换为新中心并重排辐射圈
+     * 3. 双向同对人物多关系自动分离为对称微弧线
+     */
+
+    // 1. 阵营边框语义配置（纯白底色 + 细边框）
+    const FACTION_META = {
+      protagonist: {
+        name: '主角阵营',
+        stroke: '#2563EB',
+        text: '#1D4ED8',
+        halo: 'rgba(37, 99, 235, 0.12)',
+        badgeClass: 'bg-blue-50 text-blue-700 border-blue-200'
+      },
+      ally: {
+        name: '同盟势力',
+        stroke: '#059669',
+        text: '#047857',
+        halo: 'rgba(5, 150, 105, 0.12)',
+        badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200'
+      },
+      antagonist: {
+        name: '反派阵营',
+        stroke: '#E11D48',
+        text: '#BE123C',
+        halo: 'rgba(225, 29, 72, 0.12)',
+        badgeClass: 'bg-rose-50 text-rose-700 border-rose-200'
+      },
+      neutral: {
+        name: '中立隐世',
+        stroke: '#D97706',
+        text: '#B45309',
+        halo: 'rgba(217, 119, 6, 0.12)',
+        badgeClass: 'bg-amber-50 text-amber-700 border-amber-200'
+      }
+    };
+
+    // 2. 连线语义配色规范
+    const LINK_CATEGORY_META = {
+      emotion: {
+        label: '亲情/爱情/宿仇',
+        color: '#E11D48',
+        arrowEnd: 'url(#arrow-end-emotion)',
+        arrowStart: 'url(#arrow-start-emotion)'
+      },
+      ally: {
+        label: '盟友/师徒/效忠',
+        color: '#2563EB',
+        arrowEnd: 'url(#arrow-end-ally)',
+        arrowStart: 'url(#arrow-start-ally)'
+      },
+      interest: {
+        label: '利益/情报/契约',
+        color: '#D97706',
+        arrowEnd: 'url(#arrow-end-interest)',
+        arrowStart: 'url(#arrow-start-interest)'
+      },
+      secret: {
+        label: '暗中操控/隐秘身世',
+        color: '#7C3AED',
+        arrowEnd: 'url(#arrow-end-secret)',
+        arrowStart: 'url(#arrow-start-secret)'
+      }
+    };
+
+    // 3. 人物角色库（6位核心人物，覆盖丰富跨视角网络）
+    let characters = [
+      { id: 'linmo', name: '林默', faction: 'protagonist', tagline: '主角 · 落魄世家子' },
+      { id: 'suqing', name: '苏清', faction: 'protagonist', tagline: '女主 · 天工阁少主' },
+      { id: 'zhaogou', name: '赵构', faction: 'antagonist', tagline: '反派 · 枢密院副使' },
+      { id: 'chenfeng', name: '陈锋', faction: 'ally', tagline: '盟友 · 北境巡防统领' },
+      { id: 'laogui', name: '老鬼', faction: 'neutral', tagline: '中立 · 黑市情报贩子' },
+      { id: 'shenyue', name: '沈月', faction: 'antagonist', tagline: '暗线 · 听雨楼双面谍' }
+    ];
+
+    // 4. 人物关系库（双向或单向有向边，支持同对人物多条关系）
+    let relations = [
+      // 林默的直接关系
+      { id: 'r1', from: 'linmo', to: 'suqing', direction: 'mutual', visibility: 'public', category: 'emotion', label: '青梅竹马' },
+      { id: 'r2', from: 'linmo', to: 'suqing', direction: 'outgoing', visibility: 'secret', category: 'interest', label: '暗中托付密卷' },
+      { id: 'r3', from: 'linmo', to: 'zhaogou', direction: 'outgoing', visibility: 'public', category: 'emotion', label: '暗中调查' },
+      { id: 'r4', from: 'zhaogou', to: 'linmo', direction: 'outgoing', visibility: 'secret', category: 'secret', label: '真实生父' },
+      { id: 'r5', from: 'linmo', to: 'chenfeng', direction: 'mutual', visibility: 'public', category: 'ally', label: '生死之交' },
+      { id: 'r6', from: 'laogui', to: 'linmo', direction: 'outgoing', visibility: 'secret', category: 'interest', label: '出售核心情报' },
+      { id: 'r7', from: 'shenyue', to: 'linmo', direction: 'outgoing', visibility: 'secret', category: 'ally', label: '暗中传递假讯' },
+
+      // 其他人物之间的关联（切换至对应中心时展开）
+      { id: 'r8', from: 'chenfeng', to: 'zhaogou', direction: 'outgoing', visibility: 'public', category: 'ally', label: '奉命效忠' },
+      { id: 'r9', from: 'laogui', to: 'zhaogou', direction: 'outgoing', visibility: 'secret', category: 'interest', label: '暗中受雇监视' },
+      { id: 'r10', from: 'zhaogou', to: 'shenyue', direction: 'outgoing', visibility: 'public', category: 'ally', label: '直属上级' },
+      { id: 'r11', from: 'shenyue', to: 'suqing', direction: 'outgoing', visibility: 'secret', category: 'emotion', label: '幼年受恩报答' },
+      { id: 'r12', from: 'suqing', to: 'laogui', direction: 'mutual', visibility: 'public', category: 'interest', label: '器械与情报置换' }
+    ];
+
+    // 5. 应用状态
+    const state = {
+      centerId: 'linmo',
+      history: ['linmo'],        // 视角浏览历史面包屑
+      visibilityFilter: 'all',   // 'all' | 'public' | 'secret'
+      highlightedRelId: null,    // 侧边栏悬停高亮的连线 ID
+      customPositions: {},       // 存储当前中心下外圈节点的拖拽自定义坐标 { [centerId_otherId]: {x, y} }
+      draggingNodeId: null,
+      dragMoved: false,
+      // 有限范围空白画布平移状态 (Bounded Pan)
+      panX: 0,
+      panY: 0,
+      isPanning: false,
+      panStartClientX: 0,
+      panStartClientY: 0,
+      panStartX: 0,
+      panStartY: 0,
+      panMoved: false
+    };
+
+    // 核心尺寸常量
+    const CENTER_RADIUS = 42;    // 中心圆直径 84px
+    const SATELLITE_RADIUS = 28; // 外圈圆直径 56px
+    const ORBIT_RADIUS = 225;    // 同心圆轨道半径
+
+    // DOM 元素引用
+    const canvasArea = document.getElementById('canvas-area');
+    const boundaryHint = document.getElementById('boundary-hint');
+    const svg = document.getElementById('ego-svg');
+    const viewport = document.getElementById('viewport');
+    const linksLayer = document.getElementById('links-layer');
+    const nodesLayer = document.getElementById('nodes-layer');
+    const orbitGuide = document.getElementById('orbit-guide');
+
+    // 动态计算最大安全平移边界，保证核心角色与外圈节点不会完全移出可视区
+    function getMaxPanBounds() {
+      const rect = svg.getBoundingClientRect();
+      const dynamicOrbit = Math.min(235, Math.max(150, Math.min(rect.width, rect.height) * 0.31));
+      const maxX = Math.max(110, Math.min(220, rect.width * 0.5 - dynamicOrbit * 0.45));
+      const maxY = Math.max(95, Math.min(180, rect.height * 0.5 - dynamicOrbit * 0.45));
+      return { maxX, maxY, dynamicOrbit };
+    }
+
+    // 弹性阻尼衰减函数：安全区内 1:1 跟手，超出边界后按 0.25 阻尼系数衰减
+    function applyRubberBand(value, maxBound) {
+      if (Math.abs(value) <= maxBound) return value;
+      const sign = Math.sign(value);
+      const excess = Math.abs(value) - maxBound;
+      // 渐进阻尼上限，避免拉扯过远
+      const dampedExcess = Math.min(90, excess * 0.25);
+      return sign * (maxBound + dampedExcess);
+    }
+
+    // 应用当前平移偏移量到画布图形与点阵背景
+    function applyPanTransform(withSnapAnimation = false) {
+      const rect = svg.getBoundingClientRect();
+      const panelCollapsed = document.getElementById('side-panel').classList.contains('translate-x-[calc(100%+1rem)]');
+      const offsetX = (!panelCollapsed && rect.width > 960) ? -110 : 0;
+      const cx = rect.width / 2 + offsetX + state.panX;
+      const cy = rect.height / 2 + 12 + state.panY;
+
+      if (withSnapAnimation) {
+        viewport.classList.add('pan-snapping');
+        document.body.classList.add('bg-snapping');
+      } else {
+        viewport.classList.remove('pan-snapping');
+        document.body.classList.remove('bg-snapping');
+      }
+
+      viewport.setAttribute('transform', `translate(${cx}, ${cy})`);
+      document.body.style.backgroundPosition = `${state.panX}px ${state.panY}px`;
+    }
+
+    // 初始化画布中心坐标
+    function updateViewportCenter() {
+      const { dynamicOrbit } = getMaxPanBounds();
+      orbitGuide.setAttribute('r', dynamicOrbit);
+      applyPanTransform(false);
+      return dynamicOrbit;
+    }
+
+    // 获取当前中心人物的所有直接关联（经过公开/隐秘过滤）
+    function getFilteredEgoRelations() {
+      return relations.filter(rel => {
+        const involvesCenter = rel.from === state.centerId || rel.to === state.centerId;
+        if (!involvesCenter) return false;
+        if (state.visibilityFilter === 'all') return true;
+        return rel.visibility === state.visibilityFilter;
+      });
+    }
+
+    // 6. 渲染顶部角色切换胶囊 & 面包屑
+    function renderTopControls() {
+      // 渲染角色切换栏
+      const switcher = document.getElementById('character-switcher');
+      switcher.innerHTML = '';
+      characters.forEach(char => {
+        const isActive = char.id === state.centerId;
+        const fMeta = FACTION_META[char.faction] || FACTION_META.neutral;
+        const btn = document.createElement('button');
+        btn.className = `px-2.5 py-1 rounded-xl text-xs font-medium transition flex items-center gap-1.5 shrink-0 ${
+          isActive
+            ? 'bg-slate-900 text-white shadow-2xs'
+            : 'text-slate-600 hover:bg-slate-100'
+        }`;
+        btn.innerHTML = `
+          <span class="w-1.5 h-1.5 rounded-full" style="background:${isActive ? '#FFFFFF' : fMeta.stroke}"></span>
+          <span>${char.name}</span>
+        `;
+        btn.addEventListener('click', () => {
+          if (char.id !== state.centerId) {
+            switchCenterCharacter(char.id, true);
+          }
+        });
+        switcher.appendChild(btn);
+      });
+
+      // 渲染返回按钮与面包屑历史
+      const btnBack = document.getElementById('btn-back-history');
+      btnBack.disabled = state.history.length <= 1;
+
+      const trail = document.getElementById('breadcrumb-trail');
+      trail.innerHTML = '';
+      const recentHistory = state.history.slice(-4); // 最多显示最近4级轨迹
+      recentHistory.forEach((charId, idx) => {
+        const char = characters.find(c => c.id === charId);
+        if (!char) return;
+        const isLast = idx === recentHistory.length - 1;
+
+        const span = document.createElement('button');
+        span.className = `px-1.5 py-0.5 rounded-md transition ${
+          isLast ? 'font-semibold text-slate-900 bg-slate-100' : 'hover:text-slate-900 hover:bg-slate-50'
+        }`;
+        span.textContent = char.name;
+        if (!isLast) {
+          span.addEventListener('click', () => {
+            const fullIdx = state.history.lastIndexOf(charId);
+            state.history = state.history.slice(0, fullIdx + 1);
+            switchCenterCharacter(charId, false);
+          });
+        }
+        trail.appendChild(span);
+
+        if (!isLast) {
+          const sep = document.createElement('span');
+          sep.className = 'text-slate-300';
+          sep.textContent = '/';
+          trail.appendChild(sep);
+        }
+      });
+    }
+
+    // 7. 平滑切换中心人物视角（250ms ease），同时将平移偏移归零回正
+    function switchCenterCharacter(newCenterId, pushHistory = true) {
+      if (pushHistory) {
+        state.history.push(newCenterId);
+      }
+      state.centerId = newCenterId;
+      state.highlightedRelId = null;
+      state.panX = 0;
+      state.panY = 0;
+
+      viewport.classList.add('switching');
+      applyPanTransform(true);
+
+      setTimeout(() => {
+        renderAll();
+        viewport.classList.remove('switching');
+      }, 140);
+    }
+
+    // 8. 渲染辐射图谱、侧边面板及全部 UI
+    function renderGraph() {
+      const dynamicOrbit = updateViewportCenter();
+      linksLayer.innerHTML = '';
+      nodesLayer.innerHTML = '';
+
+      const centerChar = characters.find(c => c.id === state.centerId) || characters[0];
+      const centerMeta = FACTION_META[centerChar.faction] || FACTION_META.neutral;
+      const egoRels = getFilteredEgoRelations();
+
+      // 提取去重后的直接关联外圈人物列表
+      const neighborMap = new Map();
+      egoRels.forEach(rel => {
+        const otherId = rel.from === state.centerId ? rel.to : rel.from;
+        if (otherId === state.centerId) return;
+        if (!neighborMap.has(otherId)) {
+          const otherChar = characters.find(c => c.id === otherId);
+          if (otherChar) {
+            neighborMap.set(otherId, { char: otherChar, rels: [] });
+          }
+        }
+        if (neighborMap.has(otherId)) {
+          neighborMap.get(otherId).rels.push(rel);
+        }
+      });
+
+      const neighbors = Array.from(neighborMap.values());
+      const count = neighbors.length;
+
+      // 计算每个外圈人物在同心圆轨道上的坐标
+      neighbors.forEach((item, index) => {
+        const posKey = `${state.centerId}_${item.char.id}`;
+        if (state.customPositions[posKey]) {
+          item.x = state.customPositions[posKey].x;
+          item.y = state.customPositions[posKey].y;
+        } else {
+          const angle = -Math.PI / 2 + (index * 2 * Math.PI) / Math.max(1, count);
+          item.x = Math.cos(angle) * dynamicOrbit;
+          item.y = Math.sin(angle) * dynamicOrbit;
+        }
+      });
+
+      // 绘制辐射连线与关系短签胶囊
+      neighbors.forEach(item => {
+        const relCount = item.rels.length;
+        item.rels.forEach((rel, idx) => {
+          const catMeta = LINK_CATEGORY_META[rel.category] || LINK_CATEGORY_META.ally;
+          const isHighlighted = state.highlightedRelId === rel.id;
+          const isDimmed = state.highlightedRelId && !isHighlighted;
+
+          // 判断箭头的实际起止方向（始终从 from 指向 to）
+          const isFromCenter = rel.from === state.centerId;
+          const p1 = isFromCenter ? { x: 0, y: 0 } : { x: item.x, y: item.y };
+          const p2 = isFromCenter ? { x: item.x, y: item.y } : { x: 0, y: 0 };
+          const r1 = isFromCenter ? CENTER_RADIUS : SATELLITE_RADIUS;
+          const r2 = isFromCenter ? SATELLITE_RADIUS : CENTER_RADIUS;
+
+          // 同对人物多条关系自动分离为对称微弧线
+          let curveOffset = 0;
+          if (relCount > 1) {
+            const step = 30;
+            curveOffset = (idx - (relCount - 1) / 2) * step;
+          }
+
+          const geom = computeRadialGeometry(p1, p2, r1, r2, curveOffset);
+
+          const linkG = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+          linkG.setAttribute('class', 'ego-link-group');
+          linkG.style.opacity = isDimmed ? '0.2' : '1';
+
+          const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+          path.setAttribute('d', geom.d);
+          path.setAttribute('fill', 'none');
+          path.setAttribute('stroke', catMeta.color);
+          path.setAttribute('stroke-width', isHighlighted ? '2.5' : '1.5');
+          path.setAttribute('class', 'ego-link-path');
+          if (rel.visibility === 'secret') {
+            path.setAttribute('stroke-dasharray', '5,4');
+          }
+
+          // 箭头标记
+          if (rel.direction === 'mutual') {
+            path.setAttribute('marker-start', catMeta.arrowStart);
+            path.setAttribute('marker-end', catMeta.arrowEnd);
+          } else {
+            path.setAttribute('marker-end', catMeta.arrowEnd);
+          }
+          linkG.appendChild(path);
+
+          // 关系短签白色胶囊
+          const textLen = rel.label.length;
+          const pillW = Math.max(46, textLen * 11 + 16);
+          const pillH = 20;
+
+          const pillRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+          pillRect.setAttribute('x', (geom.labelX - pillW / 2).toFixed(1));
+          pillRect.setAttribute('y', (geom.labelY - pillH / 2).toFixed(1));
+          pillRect.setAttribute('width', pillW);
+          pillRect.setAttribute('height', pillH);
+          pillRect.setAttribute('rx', '10');
+          pillRect.setAttribute('fill', '#FFFFFF');
+          pillRect.setAttribute('stroke', isHighlighted ? catMeta.color : '#E2E8F0');
+          pillRect.setAttribute('stroke-width', isHighlighted ? '1.5' : '1');
+          linkG.appendChild(pillRect);
+
+          const pillText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+          pillText.setAttribute('x', geom.labelX.toFixed(1));
+          pillText.setAttribute('y', (geom.labelY + 3.5).toFixed(1));
+          pillText.setAttribute('text-anchor', 'middle');
+          pillText.setAttribute('font-size', '10');
+          pillText.setAttribute('font-weight', '500');
+          pillText.setAttribute('fill', catMeta.color);
+          pillText.textContent = rel.label;
+          linkG.appendChild(pillText);
+
+          linksLayer.appendChild(linkG);
+        });
+      });
+
+      // 绘制外圈关联人物圆圈
+      neighbors.forEach(item => {
+        const satMeta = FACTION_META[item.char.faction] || FACTION_META.neutral;
+        const satG = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        satG.setAttribute('class', 'satellite-node');
+        satG.setAttribute('transform', `translate(${item.x.toFixed(1)}, ${item.y.toFixed(1)})`);
+
+        const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        circle.setAttribute('r', SATELLITE_RADIUS);
+        circle.setAttribute('fill', '#FFFFFF');
+        circle.setAttribute('stroke', satMeta.stroke);
+        circle.setAttribute('stroke-width', '2');
+        circle.setAttribute('class', 'satellite-circle');
+        satG.appendChild(circle);
+
+        const initial = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        initial.setAttribute('text-anchor', 'middle');
+        initial.setAttribute('dy', '-0.05em');
+        initial.setAttribute('font-size', '15');
+        initial.setAttribute('font-weight', '700');
+        initial.setAttribute('fill', satMeta.text);
+        initial.textContent = item.char.name.slice(0, 1);
+        satG.appendChild(initial);
+
+        const nameTxt = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        nameTxt.setAttribute('text-anchor', 'middle');
+        nameTxt.setAttribute('dy', '1.3em');
+        nameTxt.setAttribute('font-size', '9.5');
+        nameTxt.setAttribute('font-weight', '500');
+        nameTxt.setAttribute('fill', '#475569');
+        nameTxt.textContent = item.char.name;
+        satG.appendChild(nameTxt);
+
+        // 支持外圈节点拖拽微调位置 & 轻点切换为新中心焦点
+        satG.addEventListener('pointerdown', e => {
+          e.stopPropagation();
+          state.draggingNodeId = item.char.id;
+          state.dragMoved = false;
+        });
+
+        satG.addEventListener('click', e => {
+          e.stopPropagation();
+          if (!state.dragMoved) {
+            switchCenterCharacter(item.char.id, true);
+          }
+        });
+
+        nodesLayer.appendChild(satG);
+      });
+
+      // 绘制正中央焦点角色圆圈（柔和光晕 + 纯白底色 + 2.5px 细边框）
+      const centerG = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+
+      const haloCircle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      haloCircle.setAttribute('r', CENTER_RADIUS + 8);
+      haloCircle.setAttribute('fill', centerMeta.halo);
+      centerG.appendChild(haloCircle);
+
+      // 中心圆主体：纯白底色 + 2.5px 阵营语义细边框
+      const mainCircle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      mainCircle.setAttribute('r', CENTER_RADIUS);
+      mainCircle.setAttribute('fill', '#FFFFFF');
+      mainCircle.setAttribute('stroke', centerMeta.stroke);
+      mainCircle.setAttribute('stroke-width', '2.5');
+      centerG.appendChild(mainCircle);
+
+      // 中心圆内大号首字
+      const centerInitial = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      centerInitial.setAttribute('text-anchor', 'middle');
+      centerInitial.setAttribute('dy', '-0.12em');
+      centerInitial.setAttribute('font-size', '22');
+      centerInitial.setAttribute('font-weight', '700');
+      centerInitial.setAttribute('fill', centerMeta.text);
+      centerInitial.textContent = centerChar.name.slice(0, 1);
+      centerG.appendChild(centerInitial);
+
+      // 中心圆内角色全名
+      const centerNameTxt = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      centerNameTxt.setAttribute('text-anchor', 'middle');
+      centerNameTxt.setAttribute('dy', '1.35em');
+      centerNameTxt.setAttribute('font-size', '11');
+      centerNameTxt.setAttribute('font-weight', '600');
+      centerNameTxt.setAttribute('fill', '#334155');
+      centerNameTxt.textContent = centerChar.name;
+      centerG.appendChild(centerNameTxt);
+
+      nodesLayer.appendChild(centerG);
+    }
+
+    // 计算两圆边缘之间直线或二次贝塞尔微弧线的几何路径与胶囊标签中点
+    function computeRadialGeometry(p1, p2, r1, r2, curveOffset = 0) {
+      const dx = p2.x - p1.x;
+      const dy = p2.y - p1.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      const ux = dx / dist;
+      const uy = dy / dist;
+      // 法向量（用于平行/对称弧线偏移）
+      const nx = -uy;
+      const ny = ux;
+
+      // 起点与终点均精准落在各自圆周边界上
+      const sx = p1.x + ux * r1;
+      const sy = p1.y + uy * r1;
+      const ex = p2.x - ux * r2;
+      const ey = p2.y - uy * r2;
+
+      const midX = (sx + ex) / 2;
+      const midY = (sy + ey) / 2;
+
+      if (Math.abs(curveOffset) < 0.1) {
+        return {
+          d: `M ${sx.toFixed(1)} ${sy.toFixed(1)} L ${ex.toFixed(1)} ${ey.toFixed(1)}`,
+          labelX: midX,
+          labelY: midY
+        };
+      }
+
+      // 二次贝塞尔曲线控制点及 t=0.5 处的真实弧线中点
+      const ctrlX = midX + nx * curveOffset;
+      const ctrlY = midY + ny * curveOffset;
+      const labelX = 0.25 * sx + 0.5 * ctrlX + 0.25 * ex;
+      const labelY = 0.25 * sy + 0.5 * ctrlY + 0.25 * ey;
+
+      return {
+        d: `M ${sx.toFixed(1)} ${sy.toFixed(1)} Q ${ctrlX.toFixed(1)} ${ctrlY.toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}`,
+        labelX,
+        labelY
+      };
+    }
+
+    // 9. 外圈节点拖拽微调 & 空白画布有限范围平移（Bounded Pan）
+    function getViewportRelativeCoords(clientX, clientY) {
+      const rect = svg.getBoundingClientRect();
+      const panelCollapsed = document.getElementById('side-panel').classList.contains('translate-x-[calc(100%+1rem)]');
+      const offsetX = (!panelCollapsed && rect.width > 960) ? -110 : 0;
+      const cx = rect.width / 2 + offsetX + state.panX;
+      const cy = rect.height / 2 + 12 + state.panY;
+      return {
+        x: clientX - rect.left - cx,
+        y: clientY - rect.top - cy
+      };
+    }
+
+    // 渲染右侧边栏角色摘要与直接关系清单
+    function renderSidePanel() {
+      const centerChar = characters.find(c => c.id === state.centerId) || characters[0];
+      const fMeta = FACTION_META[centerChar.faction] || FACTION_META.neutral;
+
+      const avatar = document.getElementById('panel-center-avatar');
+      avatar.textContent = centerChar.name.slice(0, 1);
+      avatar.style.borderColor = fMeta.stroke;
+      avatar.style.color = fMeta.text;
+
+      document.getElementById('panel-center-name').textContent = centerChar.name;
+      const factionBadge = document.getElementById('panel-center-faction');
+      factionBadge.textContent = fMeta.name;
+      factionBadge.className = `text-[11px] font-medium px-2 py-0.5 rounded-full border shrink-0 ${fMeta.badgeClass}`;
+      document.getElementById('panel-center-tagline').textContent = centerChar.tagline;
+
+      const allCenterRels = relations.filter(r => r.from === state.centerId || r.to === state.centerId);
+      const publicCount = allCenterRels.filter(r => r.visibility === 'public').length;
+      const secretCount = allCenterRels.filter(r => r.visibility === 'secret').length;
+
+      document.getElementById('stat-total').textContent = allCenterRels.length;
+      document.getElementById('stat-public').textContent = publicCount;
+      document.getElementById('stat-secret').textContent = secretCount;
+
+      const listEl = document.getElementById('panel-relation-list');
+      listEl.innerHTML = '';
+
+      const filteredRels = getFilteredEgoRelations();
+      if (filteredRels.length === 0) {
+        listEl.innerHTML = `<div class="text-center py-6 text-xs text-slate-400">当前筛选条件下暂无关联关系</div>`;
+        return;
+      }
+
+      filteredRels.forEach(rel => {
+        const isOutgoing = rel.from === state.centerId;
+        const otherId = isOutgoing ? rel.to : rel.from;
+        const otherChar = characters.find(c => c.id === otherId);
+        if (!otherChar) return;
+
+        const otherMeta = FACTION_META[otherChar.faction] || FACTION_META.neutral;
+        const catMeta = LINK_CATEGORY_META[rel.category] || LINK_CATEGORY_META.ally;
+        const dirSymbol = rel.direction === 'mutual' ? '↔' : (isOutgoing ? '→' : '←');
+
+        const card = document.createElement('div');
+        card.className = 'p-2.5 rounded-xl border border-slate-100 hover:border-slate-300 bg-slate-50/60 hover:bg-white transition cursor-pointer flex items-center justify-between gap-2';
+        card.innerHTML = `
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-8 h-8 rounded-full bg-white border flex items-center justify-center text-xs font-bold shrink-0" style="border-color:${otherMeta.stroke};color:${otherMeta.text}">
+              ${otherChar.name.slice(0, 1)}
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="text-xs font-semibold text-slate-800 truncate">${otherChar.name}</span>
+                <span class="text-[10px] text-slate-400">${dirSymbol}</span>
+                <span class="text-[11px] font-medium truncate" style="color:${catMeta.color}">${rel.label}</span>
+              </div>
+              <div class="text-[10px] text-slate-400 truncate">${otherChar.tagline} · ${rel.visibility === 'secret' ? '隐秘虚线' : '公开实线'}</div>
+            </div>
+          </div>
+          <span class="text-[10px] px-1.5 py-0.5 rounded-md bg-white border border-slate-200 text-slate-500 shrink-0">切换</span>
+        `;
+
+        card.addEventListener('mouseenter', () => {
+          state.highlightedRelId = rel.id;
+          renderGraph();
+        });
+        card.addEventListener('mouseleave', () => {
+          state.highlightedRelId = null;
+          renderGraph();
+        });
+        card.addEventListener('click', () => {
+          switchCenterCharacter(otherChar.id, true);
+        });
+
+        listEl.appendChild(card);
+      });
+    }
+
+    function renderAll() {
+      renderTopControls();
+      renderGraph();
+      renderSidePanel();
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      toast.textContent = msg;
+      toast.classList.remove('opacity-0');
+      clearTimeout(toast._timer);
+      toast._timer = setTimeout(() => {
+        toast.classList.add('opacity-0');
+      }, 2000);
+    }
+
+    // 绑定画布有限范围平移（Bounded Pan）与外圈节点拖拽事件
+    canvasArea.addEventListener('pointerdown', e => {
+      if (state.draggingNodeId) return;
+      state.isPanning = true;
+      state.panMoved = false;
+      state.panStartClientX = e.clientX;
+      state.panStartClientY = e.clientY;
+      state.panStartX = state.panX;
+      state.panStartY = state.panY;
+      canvasArea.classList.add('is-panning');
+      viewport.classList.add('is-panning-viewport');
+    });
+
+    window.addEventListener('pointermove', e => {
+      // 1. 外圈节点拖拽微调
+      if (state.draggingNodeId) {
+        state.dragMoved = true;
+        const coords = getViewportRelativeCoords(e.clientX, e.clientY);
+        const posKey = `${state.centerId}_${state.draggingNodeId}`;
+        state.customPositions[posKey] = { x: coords.x, y: coords.y };
+        renderGraph();
+        return;
+      }
+
+      // 2. 空白画布有限范围平移 + 越界阻尼
+      if (!state.isPanning) return;
+      const dx = e.clientX - state.panStartClientX;
+      const dy = e.clientY - state.panStartClientY;
+      if (Math.hypot(dx, dy) > 4) {
+        state.panMoved = true;
+      }
+
+      const rawX = state.panStartX + dx;
+      const rawY = state.panStartY + dy;
+      const { maxX, maxY } = getMaxPanBounds();
+
+      state.panX = applyRubberBand(rawX, maxX);
+      state.panY = applyRubberBand(rawY, maxY);
+
+      // 超出安全边界时点亮极淡边界呼吸提示框
+      const isOverBound = Math.abs(rawX) > maxX || Math.abs(rawY) > maxY;
+      boundaryHint.style.opacity = isOverBound ? '1' : '0';
+
+      applyPanTransform(false);
+    });
+
+    window.addEventListener('pointerup', () => {
+      if (state.draggingNodeId) {
+        state.draggingNodeId = null;
+        return;
+      }
+
+      if (!state.isPanning) return;
+      state.isPanning = false;
+      canvasArea.classList.remove('is-panning');
+      viewport.classList.remove('is-panning-viewport');
+      boundaryHint.style.opacity = '0';
+
+      // 若越界，松手后平滑回弹至安全可视边界内
+      const { maxX, maxY } = getMaxPanBounds();
+      const clampedX = Math.max(-maxX, Math.min(maxX, state.panX));
+      const clampedY = Math.max(-maxY, Math.min(maxY, state.panY));
+
+      if (clampedX !== state.panX || clampedY !== state.panY) {
+        state.panX = clampedX;
+        state.panY = clampedY;
+        applyPanTransform(true);
+      } else if (!state.panMoved && state.highlightedRelId) {
+        state.highlightedRelId = null;
+        renderGraph();
+      }
+    });
+
+    // 顶部控制栏交互绑定
+    document.getElementById('btn-back-history').addEventListener('click', () => {
+      if (state.history.length > 1) {
+        state.history.pop();
+        const prevId = state.history[state.history.length - 1];
+        switchCenterCharacter(prevId, false);
+      }
+    });
+
+    document.querySelectorAll('.vis-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.vis-btn').forEach(b => {
+          b.classList.remove('active', 'bg-slate-900', 'text-white');
+          b.classList.add('text-slate-600');
+        });
+        btn.classList.add('active', 'bg-slate-900', 'text-white');
+        btn.classList.remove('text-slate-600');
+        state.visibilityFilter = btn.dataset.vis;
+        renderAll();
+      });
+    });
+
+    document.getElementById('btn-center-view').addEventListener('click', () => {
+      state.panX = 0;
+      state.panY = 0;
+      applyPanTransform(true);
+      showToast('画布视角已居中归零');
+    });
+
+    document.getElementById('btn-reset-orbit').addEventListener('click', () => {
+      Object.keys(state.customPositions).forEach(k => {
+        if (k.startsWith(`${state.centerId}_`)) {
+          delete state.customPositions[k];
+        }
+      });
+      renderGraph();
+      showToast('已恢复均匀同心圆排列');
+    });
+
+    // 侧边栏折叠切换
+    document.getElementById('btn-toggle-panel').addEventListener('click', () => {
+      const panel = document.getElementById('side-panel');
+      const icon = document.getElementById('toggle-panel-icon');
+      panel.classList.toggle('translate-x-[calc(100%+1rem)]');
+      icon.classList.toggle('rotate-180');
+      applyPanTransform(true);
+    });
+
+    // 添加关联人模态框逻辑
+    const modal = document.getElementById('modal-add-relation');
+    const selectTarget = document.getElementById('select-target-char');
+    const newCharFields = document.getElementById('new-char-fields');
+
+    function openAddRelationModal() {
+      const centerChar = characters.find(c => c.id === state.centerId);
+      document.getElementById('modal-center-name').textContent = centerChar ? centerChar.name : '';
+
+      selectTarget.innerHTML = '';
+      characters.forEach(c => {
+        if (c.id !== state.centerId) {
+          const opt = document.createElement('option');
+          opt.value = c.id;
+          opt.textContent = `${c.name}（${c.tagline}）`;
+          selectTarget.appendChild(opt);
+        }
+      });
+      const newOpt = document.createElement('option');
+      newOpt.value = '__new__';
+      newOpt.textContent = '+ 新建一位出场角色...';
+      selectTarget.appendChild(newOpt);
+
+      newCharFields.classList.add('hidden');
+      document.getElementById('input-new-char-name').value = '';
+      document.getElementById('input-new-char-tagline').value = '';
+      document.getElementById('input-rel-label').value = '';
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeAddRelationModal() {
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    selectTarget.addEventListener('change', () => {
+      if (selectTarget.value === '__new__') {
+        newCharFields.classList.remove('hidden');
+      } else {
+        newCharFields.classList.add('hidden');
+      }
+    });
+
+    document.getElementById('btn-open-add-rel').addEventListener('click', openAddRelationModal);
+    document.getElementById('btn-panel-add-rel').addEventListener('click', openAddRelationModal);
+    document.getElementById('btn-close-modal').addEventListener('click', closeAddRelationModal);
+    document.getElementById('btn-cancel-modal').addEventListener('click', closeAddRelationModal);
+
+    document.getElementById('btn-confirm-add-rel').addEventListener('click', () => {
+      let targetId = selectTarget.value;
+      if (targetId === '__new__') {
+        const newName = document.getElementById('input-new-char-name').value.trim();
+        if (!newName) {
+          showToast('请输入新人物姓名');
+          return;
+        }
+        const newFaction = document.getElementById('input-new-char-faction').value;
+        const newTagline = document.getElementById('input-new-char-tagline').value.trim() || '新登场角色';
+        targetId = 'char_' + Date.now();
+        characters.push({
+          id: targetId,
+          name: newName,
+          faction: newFaction,
+          tagline: newTagline
+        });
+      }
+
+      const direction = document.getElementById('select-rel-direction').value;
+      const visibility = document.getElementById('select-rel-visibility').value;
+      const category = document.getElementById('select-rel-category').value;
+      const label = document.getElementById('input-rel-label').value.trim() || '直接关联';
+
+      relations.push({
+        id: 'rel_' + Date.now(),
+        from: direction === 'incoming' ? targetId : state.centerId,
+        to: direction === 'incoming' ? state.centerId : targetId,
+        direction: direction === 'mutual' ? 'mutual' : 'outgoing',
+        visibility,
+        category,
+        label
+      });
+
+      closeAddRelationModal();
+      renderAll();
+      showToast('已添加新的直接人物关系');
+    });
+
+    // 窗口尺寸变化自适应
+    window.addEventListener('resize', () => {
+      renderGraph();
+    });
+
+    // 初始化渲染
+    renderAll();
+  </script>
+</body>
+</html>
