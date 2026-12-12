@@ -93,7 +93,12 @@ different people in different chapters: the AI records the referent per chapter,
 and when it cannot, clicking the highlighted word asks which character you mean
 (the choice is remembered for that chapter in your browser; tick 本卷都这样 to
 apply it to the whole volume). If a mention still jumps to the wrong person,
-use "指错了？换一个角色…" in the character popup to re-point it.
+use "指错了？换一个角色…" in the character popup to re-point it. To avoid
+spoilers, the character timeline hides events from chapters after the one you
+are reading; a button at the bottom reveals them with a warning. If the AI has
+already analyzed past your current position (for example after jumping back
+from a later chapter), the panel says so, because character descriptions and
+relationships reflect the latest analyzed state.
 
 ## License
 

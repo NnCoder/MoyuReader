@@ -219,7 +219,14 @@
         .tl-chip { flex: 0 0 auto; padding: 4px 10px; border: 1px solid #e5e7eb; border-radius: 999px; background: #fff; color: #64748B; font-size: 0.76em; white-space: nowrap; font-family: inherit; cursor: default; }
         .tl-chip.active { background: #fff0f6; border-color: #d63384; color: #d63384; font-weight: bold; }
         .tl-group.is-current .tl-chapter { color: #d63384; }
+        .tl-group.is-future { opacity: .72; }
+        .tl-group.is-future .tl-chapter { color: #b26a00; }
         .tl-now { font-size: 0.7em; font-weight: normal; color: #fff; background: #d63384; border-radius: 8px; padding: 1px 6px; margin-left: 6px; vertical-align: middle; }
+        .tl-future-tag { font-size: 0.7em; font-weight: normal; color: #fff; background: #b26a00; border-radius: 8px; padding: 1px 6px; margin-left: 6px; vertical-align: middle; }
+        .tl-spoiler { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; padding: 10px 12px; border: 1px dashed #e5c9a0; border-radius: 8px; background: #fffaf2; font-family: -apple-system, sans-serif; font-size: .8em; color: #8a5a12; }
+        .tl-spoiler button { border: 1px solid #e0b784; background: #fff; color: #8a5a12; border-radius: 999px; padding: 4px 10px; font: inherit; cursor: pointer; }
+        .tl-spoiler button:hover { border-color: #b26a00; color: #b26a00; }
+        .cp-spoiler-note { margin: 0 0 10px; padding: 8px 10px; border-radius: 6px; background: #fff8e8; border: 1px solid #f0d9a8; color: #8a5a12; font-family: -apple-system, sans-serif; font-size: .78em; line-height: 1.5; }
 
         .graph-box { margin-top: 10px; border: 1px solid #E2E8F0; border-radius: 12px; padding: 8px; cursor: zoom-in; background-color: var(--graph-canvas); background-image: radial-gradient(var(--graph-dot) 1.25px, transparent 1.25px); background-size: 20px 20px; }
         .graph-box svg { width: 100%; height: auto; display: block; }
@@ -297,6 +304,10 @@
         html[data-theme="night"] .tl-chip { background: #161a1f; border-color: #37404a; color: #9aa4b0; }
         html[data-theme="night"] .tl-chip.active { background: #2a1b22; border-color: #d63384; color: #f472b6; }
         html[data-theme="night"] .tl-group.is-current .tl-chapter { color: #f472b6; }
+        html[data-theme="night"] .tl-group.is-future .tl-chapter { color: #d8a550; }
+        html[data-theme="night"] .tl-spoiler { background: #221c13; border-color: #5c4a2a; color: #d8b273; }
+        html[data-theme="night"] .tl-spoiler button { background: #2a2116; border-color: #6b5630; color: #d8b273; }
+        html[data-theme="night"] .cp-spoiler-note { background: #221c13; border-color: #5c4a2a; color: #d8b273; }
         html[data-theme="night"] .graph-back { background: #1c222a; border-color: #37404a; color: #b6c0cb; }
         html[data-theme="night"] #char-popup { background: #1a1f25; border-color: #2a3138; }
         html[data-theme="night"] #graph-overlay .go-box { background: #161a1f; }
@@ -1313,6 +1324,7 @@
   let popupAlias = null;   // 当前浮窗来自正文里的哪个称谓（用于「指错了？」换角色）
   let pollTimer = null;
   let apiConfigured = false;
+  let showFutureTimeline = false;   // 时间线默认只显示当前章及之前，防剧透
   const CATCHUP_GAP = 1;
 
   const bodyEl = document.getElementById("cp-body");
@@ -2002,6 +2014,21 @@
     return '<a href="' + companionSettingsHref + '" target="_blank" rel="noopener">角色与关系页</a>';
   }
 
+  // AI 已分析的位置可能领先当前阅读章（例如之前跳到过后文，或另一个标签页读过）。
+  // 此时角色简介/关系图是按「已分析到的最远位置」生成的，可能包含后文信息。
+  function spoilerAhead() {
+    return companionState ? Math.max(0, (companionState.analyzed_through || 0) - CURRENT_CHAPTER) : 0;
+  }
+  function spoilerNote(withTimelineHint) {
+    const ahead = spoilerAhead();
+    if (!ahead) return "";
+    return '<div class="cp-spoiler-note">AI 已分析到第 ' + (companionState.analyzed_through + 1)
+      + ' 节，领先你当前进度 ' + ahead + ' 节；角色简介与关系可能包含后文信息。'
+      + (withTimelineHint
+        ? '时间线中的后文事件' + (showFutureTimeline ? '当前已展开。' : '默认隐藏。')
+        : '') + '</div>';
+  }
+
   function renderCharsTab() {
     if (!companionState || !companionState.characters.length) {
       bodyEl.innerHTML = '<div class="cp-empty">还没有角色。AI 模式会随阅读自动整理；'
@@ -2012,6 +2039,8 @@
     } else {
       bodyEl.innerHTML = graphHtml();
     }
+    const note = spoilerNote();
+    if (note) bodyEl.insertAdjacentHTML("afterbegin", note);
     bindCharTab();
     updateBackButtons();
   }
@@ -2029,15 +2058,18 @@
       return;
     }
     const ch = (companionState.characters || []).find(c => c.name === name);
-    const shown = (companionState.timeline || [])
+    const all = (companionState.timeline || [])
       .filter(t => t.character === name)
       .sort((a, b) => a.chapter_index - b.chapter_index);
+    const futureCount = all.filter(t => t.chapter_index > CURRENT_CHAPTER).length;
+    // 防剧透：默认只展示当前章及之前的事件，后文事件需要手动展开。
+    const shown = showFutureTimeline ? all : all.filter(t => t.chapter_index <= CURRENT_CHAPTER);
 
     let html = '<div class="tl-head"><span class="tl-chip active">' + esc(name) + '</span>'
       + (ch ? '<span class="role-badge role-' + esc(ch.role) + '">' + (ROLE_LABELS[ch.role] || "次要") + '</span>' : "")
-      + '</div>';
+      + '</div>' + spoilerNote(true);
 
-    if (!shown.length) {
+    if (!all.length) {
       html += '<div class="cp-empty">「' + esc(name) + '」暂无时间线事件。（AI 模式会随阅读自动生成角色事件）</div>';
       bodyEl.innerHTML = html;
       return;
@@ -2047,14 +2079,29 @@
     for (const t of shown) {
       if (t.chapter_index !== lastIdx) {
         if (lastIdx !== null) html += '</div>';
-        html += '<div class="tl-group" data-chapter="' + t.chapter_index + '"><div class="tl-chapter">第 '
-          + (t.chapter_index + 1) + ' 节 ' + esc(t.chapter_title) + '</div>';
+        const isFuture = t.chapter_index > CURRENT_CHAPTER;
+        html += '<div class="tl-group' + (isFuture ? ' is-future' : '') + '" data-chapter="' + t.chapter_index + '"><div class="tl-chapter">第 '
+          + (t.chapter_index + 1) + ' 节 ' + esc(t.chapter_title)
+          + (isFuture ? '<span class="tl-future-tag">后文</span>' : '') + '</div>';
         lastIdx = t.chapter_index;
       }
       html += '<div class="tl-event">' + esc(t.event) + '</div>';
     }
     if (lastIdx !== null) html += '</div>';
+    if (futureCount) {
+      html += '<div class="tl-spoiler"><span>已隐藏 ' + futureCount + ' 条后文事件（防剧透）</span>'
+        + '<button type="button" id="tl-toggle-future">'
+        + (showFutureTimeline ? '收起后文' : '显示后文（可能剧透）') + '</button></div>';
+    }
     bodyEl.innerHTML = html;
+
+    const futureToggle = document.getElementById("tl-toggle-future");
+    if (futureToggle) {
+      futureToggle.addEventListener("click", () => {
+        showFutureTimeline = !showFutureTimeline;
+        renderTimelineTab();
+      });
+    }
 
     // 定位「当前阅读进度」：取最后一个 chapter_index <= 当前章的章节组
     let target = null;
@@ -2107,6 +2154,15 @@
     return companionState.analyzed_through >= CURRENT_CHAPTER - CATCHUP_GAP;
   }
 
+  // 状态栏如实说明 AI 分析到了哪里：领先当前进度时提醒后文内容默认隐藏。
+  function progressStatusText() {
+    if (!companionState) return "";
+    const n = (companionState.analyzed_through || 0) + 1;
+    const ahead = spoilerAhead();
+    if (ahead > 0) return "AI 已分析到第 " + n + " 节（领先当前进度 " + ahead + " 节，后文默认隐藏）";
+    return "已跟上进度（已读完第 " + n + " 节）";
+  }
+
   function applyState() {
     if (caughtUp()) {
       if (companionState && companionState.characters) highlightCharacters(companionState.characters);
@@ -2145,7 +2201,7 @@
       return;
     }
     if (done && data.analysis.status !== "running") {
-      setStatus("已跟上进度（已读完第 " + (companionState.analyzed_through + 1) + " 节）");
+      setStatus(progressStatusText());
       return;
     }
     const cur = companionState ? companionState.analyzed_through + 1 : 0;
@@ -2176,7 +2232,7 @@
     setVolumeLabel(data);
     if (apiConfigured) {
       if (companionState && companionState.characters && companionState.characters.length) {
-        setStatus("已跟上进度（已读完第 " + (companionState.analyzed_through + 1) + " 节）");
+        setStatus(progressStatusText());
       }
     } else {
       setStatus("未配置 AI Key，使用手动模式（角色和关系在 <a href=\"" + companionSettingsHref + "\" target=\"_blank\" rel=\"noopener\">角色与关系页</a> 维护，或去配置 Key）");
