@@ -179,7 +179,8 @@
         #companion-panel { position: fixed; top: 0; right: 0; width: var(--panel-w); height: 100vh; background: #fff; box-shadow: -2px 0 10px rgba(0,0,0,0.15); transform: translateX(100%); transition: transform 0.25s; z-index: 99; display: flex; flex-direction: column; overflow: hidden; }
         body.novel-mode #companion-panel { transform: translateX(0); }
 
-        .cp-header { padding: 14px 16px; border-bottom: 1px solid #eee; display: flex; align-items: center; justify-content: space-between; font-family: -apple-system, sans-serif; }
+        .cp-header { padding: 14px 16px; border-bottom: 1px solid #eee; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-family: -apple-system, sans-serif; }
+        .cp-header .cp-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .cp-header .close { cursor: pointer; color: #999; font-size: 1.1em; }
         .cp-actions { display: flex; align-items: center; gap: 12px; }
         .cp-settings { color: #999; text-decoration: none; font-size: 1em; line-height: 1; }
@@ -633,7 +634,7 @@
 <button id="novel-toggle">📖 小说模式</button>
 <div id="companion-panel">
   <div class="cp-header">
-    <strong>小说模式 · 角色关系 <span id="cp-volume" style="font-weight:normal;color:#999"></span></strong>
+    <strong class="cp-title" title="小说模式">小说模式<span id="cp-volume" style="font-weight:normal;color:#999"></span></strong>
     <div class="cp-actions">
       <a class="cp-settings" href="/settings?book={{ book_id | urlencode }}&amp;tab=companion" target="_blank" rel="noopener" title="角色与关系设置" aria-label="角色与关系设置">⚙</a>
       <span class="close" id="cp-close">✕</span>
@@ -1317,7 +1318,11 @@
 
   function setVolumeLabel(data) {
     const el = document.getElementById("cp-volume");
-    if (el) el.textContent = (data && data.volume) ? ("· " + data.volume.title) : "";
+    if (!el) return;
+    const title = (data && data.volume) ? data.volume.title : "";
+    el.textContent = title ? (" · " + title) : "";
+    const head = el.closest("strong");
+    if (head) head.title = title ? ("小说模式 · " + title) : "小说模式";
   }
 
   async function fetchState() {
