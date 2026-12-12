@@ -755,7 +755,7 @@
       popupEl.innerHTML = head;
       return true;
     }
-    const svg = graphSvg(ch, 260, 200, { compact: true, maxNeighbors: 6, maxNameChars: 5, maxTypeChars: 14 });
+    const svg = graphSvg(ch, 260, 200, { compact: true, maxNeighbors: 6, maxNameChars: 5, maxTypeChars: 10 });
     popupEl.innerHTML = head
       + (svg ? '<div class="cp-graph" id="popup-graph">' + svg + '</div>'
              : '<div class="cp-empty" style="font-size:0.8em;margin-top:8px">暂无关系。</div>')
@@ -1082,7 +1082,7 @@
     const c = getCenter();
     if (!c) return;
     let inner = centerCard(c.center);
-    inner += graphSvg(c.center, 820, 560, { compact: false, maxNeighbors: 30, maxTypeChars: 22 }) || '<div class="cp-empty">该角色暂无关系。</div>';
+    inner += graphSvg(c.center, 820, 560, { compact: false, maxNeighbors: 30, maxTypeChars: 12 }) || '<div class="cp-empty">该角色暂无关系。</div>';
     document.getElementById("go-title").textContent = c.center.name + " · 关系图";
     document.getElementById("go-body").innerHTML = inner;
     const svgEl = document.querySelector("#go-body .graph-svg");
