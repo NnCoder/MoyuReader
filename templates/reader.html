@@ -497,6 +497,133 @@
 </script>
 
 <script>
+// 阅读位置记忆：记住本书最后阅读的章节与滚动比例，再次打开时自动跳回
+(function () {
+  const BOOK_ID = "{{ book_id }}";
+  const CURRENT_CHAPTER = {{ chapter_index }};
+  const KEY = "reader3-last-position:" + BOOK_ID;
+  const main = document.getElementById("main");
+  if (!main) return;
+
+  function readPos() {
+    try {
+      const p = JSON.parse(localStorage.getItem(KEY) || "null");
+      return p && typeof p.chapter === "number" ? p : null;
+    } catch (e) { return null; }
+  }
+
+  function savePos() {
+    if (restoring) return; // 排版尚未稳定，别用中间值覆盖已保存的位置
+    const max = main.scrollHeight - main.clientHeight;
+    const ratio = max > 0 ? Math.min(1, Math.max(0, main.scrollTop / max)) : 0;
+    try {
+      localStorage.setItem(KEY, JSON.stringify({ chapter: CURRENT_CHAPTER, ratio: ratio, at: Date.now() }));
+    } catch (e) { /* 隐私模式下忽略 */ }
+  }
+
+  // 防抖保存滚动位置
+  let saveTimer = null;
+  main.addEventListener("scroll", () => {
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(savePos, 150);
+  });
+  window.addEventListener("pagehide", savePos);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") savePos();
+  });
+
+  // 恢复过程的临时状态：伴读高亮、小说模式面板、图片/字体都会在加载后改变
+  // 正文高度（浏览器的滚动锚定还会顺带改动 scrollTop），所以恢复以「比例」为
+  // 准，排版稳定前跟随重排重新对齐，并且不要保存中间值。
+  let targetRatio = null;
+  let restoring = false;
+  let watchTimer = null;
+
+  function clampRatio(v) {
+    return Math.min(1, Math.max(0, typeof v === "number" ? v : 0));
+  }
+
+  function alignToTarget() {
+    const max = main.scrollHeight - main.clientHeight;
+    if (targetRatio === null || userMoved || max <= 0) return;
+    const prevBehavior = main.style.scrollBehavior;
+    main.style.scrollBehavior = "auto"; // 恢复位置不要走平滑滚动动画
+    main.scrollTop = targetRatio * max;
+    requestAnimationFrame(() => { main.style.scrollBehavior = prevBehavior; });
+  }
+
+  function stopWatch() {
+    if (watchTimer) clearInterval(watchTimer);
+    watchTimer = null;
+  }
+
+  function finishRestore() {
+    stopWatch();
+    if (!userMoved && targetRatio !== null) {
+      alignToTarget(); // 按最终排版再对齐一次
+    }
+    restoring = false;
+    targetRatio = null;
+    savePos();
+  }
+
+  function watchLayout() {
+    stopWatch();
+    let lastHeight = main.scrollHeight;
+    let elapsed = 0;
+    watchTimer = setInterval(() => {
+      elapsed += 100;
+      if (userMoved || targetRatio === null) { finishRestore(); return; }
+      const height = main.scrollHeight;
+      if (height !== lastHeight) {
+        lastHeight = height;
+        alignToTarget();
+      }
+      if (elapsed >= 3000) finishRestore();
+    }, 100);
+  }
+
+  // 用户一旦主动操作就不再回跳，避免和手动滚动打架
+  let userMoved = false;
+  ["wheel", "touchstart", "pointerdown", "keydown"].forEach(ev => {
+    window.addEventListener(ev, () => {
+      userMoved = true;
+      restoring = false;
+      targetRatio = null;
+      stopWatch();
+    }, { passive: true, once: true });
+  });
+
+  let restoreApplied = false;
+
+  function applySavedPosition() {
+    if (userMoved || restoreApplied) return;
+    restoreApplied = true;
+    const pos = readPos();
+    const max = main.scrollHeight - main.clientHeight;
+    if (pos && pos.chapter === CURRENT_CHAPTER && max > 0) {
+      targetRatio = clampRatio(pos.ratio);
+      restoring = true;
+      alignToTarget();
+      watchLayout();
+    } else {
+      savePos();
+    }
+  }
+
+  // 伴读模式初始化（可能展开面板/高亮）和图片加载都会改变排版，之后再定位
+  let companionReady = false, pageLoaded = document.readyState === "complete";
+  function maybeApply() {
+    if (companionReady && pageLoaded) applySavedPosition();
+  }
+  window.addEventListener("load", () => { pageLoaded = true; maybeApply(); });
+  window.addEventListener("reader3-ready", () => { companionReady = true; maybeApply(); });
+  // 兜底：图片卡住或伴读初始化失败时也能恢复
+  setTimeout(() => { pageLoaded = true; maybeApply(); }, 2000);
+})();
+</script>
+
+<script>
 (function () {
   const BOOK_ID = "{{ book_id }}";
   const CURRENT_CHAPTER = {{ chapter_index }};
@@ -1342,7 +1469,9 @@
     if (e.key === "Escape") { hideCharPopup(); closeGraphOverlay(); }
   });
 
-  init();
+  init()
+    .catch(() => { /* 伴读初始化失败不影响阅读 */ })
+    .finally(() => window.dispatchEvent(new Event("reader3-ready")));
 })();
 </script>
 </body>

@@ -57,6 +57,8 @@ The whole `Book` is serialized with `pickle` to `<name>_data/book.pkl`. `server.
 
 `reader.html` does the TOC→spine index resolution in client-side JavaScript: Jinja renders a `spineMap` (`{href: order}`) and `findAndGo()` maps a TOC filename to a `/read/{book_id}/{index}` route. Linear Prev/Next navigation is computed server-side from `chapter_index`. Keep both in mind when changing TOC or navigation behavior.
 
+Reading position is remembered in `localStorage["reader3-last-position:<book_id>"]` as `{chapter, ratio, at}`. `reader.html` saves it on scroll (debounced), `pagehide`, and tab hide; on open it restores the saved `ratio` for the current chapter — but only after the companion init (`reader3-ready`) and `load`, and it keeps re-aligning while the content height shifts (novel-mode highlights/panel change the scrollable height, and scroll anchoring would otherwise distort the ratio), suppressing saves until layout is stable. `library.html` reads the same key to rewrite each card's link to the saved chapter ("继续阅读") and show the last-read line.
+
 ## Porting / replication
 
 `docs/IMPLEMENTATION.md` records the design reasoning and processing pipeline in full, aimed at replicating this reader to other platforms. Read it before restructuring the EPUB-parsing logic or porting to another client/framework. Key boundary: the parsing pipeline (`reader3.py`) is platform-agnostic; only serialization (`pickle`) and the serving/UI layer (`server.py` + templates) need to change per platform.
