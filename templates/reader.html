@@ -30,14 +30,23 @@
         body { margin: 0; padding: 0; display: flex; height: 100vh; overflow: hidden; font-family: "Georgia", serif; background: var(--page-bg); color: var(--page-text); }
 
         /* Sidebar */
-        #sidebar { width: var(--sidebar-w); background: #f8f9fa; border-right: 1px solid #e9ecef; overflow-y: auto; padding: 20px; flex-shrink: 0; }
+        #sidebar { width: var(--sidebar-w); background: #f8f9fa; border-right: 1px solid #e9ecef; overflow-y: auto; padding: 0 20px 20px; flex-shrink: 0; }
         @media (max-width: 1024px) {
-            #sidebar { padding: 14px; }
+            #sidebar { padding: 0 14px 14px; }
         }
         .nav-header { font-family: -apple-system, sans-serif; font-weight: bold; color: #495057; margin-bottom: 15px; padding-bottom: 10px; border-bottom: 1px solid #dee2e6; }
+        /* 返回书库浮在目录上方：目录滚动时按钮保持可见 */
+        .sidebar-home {
+            position: sticky; top: 0; z-index: 6;
+            margin: 0; padding: 20px 0 16px;
+            background: #f8f9fa;
+        }
+        @media (max-width: 1024px) {
+            .sidebar-home { padding-top: 14px; }
+        }
         .nav-home {
             display: inline-flex; align-items: center; gap: 6px;
-            margin-bottom: 16px; padding: 6px 12px 6px 10px; border-radius: 8px;
+            padding: 6px 12px 6px 10px; border-radius: 8px;
             background: rgba(52, 152, 219, .08); color: #2f89c5;
             text-decoration: none; font-family: -apple-system, sans-serif;
             font-size: 0.86em; font-weight: 600;
@@ -248,6 +257,7 @@
         /* ===== 夜间模式 ===== */
         html[data-theme="night"] #sidebar { background: #171a1f; border-right-color: #262b31; }
         html[data-theme="night"] .nav-header { color: #aeb6bf; border-bottom-color: #262b31; }
+        html[data-theme="night"] .sidebar-home { background: #171a1f; }
         html[data-theme="night"] .nav-home { color: #6cb6ff; background: rgba(108, 182, 255, .12); }
         html[data-theme="night"] .nav-home:hover { color: #9dccff; background: rgba(108, 182, 255, .2); }
         html[data-theme="night"] a.toc-link { color: #aeb6bf; }
@@ -347,7 +357,7 @@
             font-size: .76em; color: #10b981; opacity: .85;
         }
         .sidebar-close {
-            display: none; position: absolute; top: 10px; right: 10px;
+            display: none; position: absolute; top: 10px; right: 10px; z-index: 7;
             width: 28px; height: 28px; padding: 0; border: none; border-radius: 6px;
             background: transparent; color: #8d97a5; font: inherit; font-size: 14px;
             cursor: pointer; align-items: center; justify-content: center;
@@ -382,8 +392,6 @@
         .qn-progress { display: flex; flex-direction: column; gap: 6px; }
         .qn-meta { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 0 2px; color: #8b949e; font-size: .72em; white-space: nowrap; font-variant-numeric: tabular-nums; }
         .qn-meta b { color: var(--page-text); font-weight: 600; }
-        .qn-home { display: inline-flex; align-items: center; gap: 3px; margin-left: -4px; padding: 2px 6px; border-radius: 6px; color: #2f89c5; font-size: 1.08em; text-decoration: none; white-space: nowrap; transition: background-color .18s ease, color .18s ease; }
-        .qn-home:hover { color: #2176ae; background: rgba(52, 152, 219, .1); }
         .qn-bar { height: 4px; border-radius: 999px; background: rgba(127, 127, 127, .16); overflow: hidden; }
         .qn-bar-fill { display: block; height: 100%; width: 0; border-radius: inherit; background: #3498db; transition: width .12s linear; }
         .qn-row { display: flex; align-items: center; gap: 8px; }
@@ -411,8 +419,6 @@
         html[data-theme="night"] .qn-btn.next:hover { background: #4c9aff; }
         html[data-theme="night"] .qn-btn.disabled { color: #4b5563; border-color: #2a3138; }
         html[data-theme="night"] .qn-bar { background: rgba(255, 255, 255, .1); }
-        html[data-theme="night"] .qn-home { color: #6cb6ff; }
-        html[data-theme="night"] .qn-home:hover { color: #9dccff; background: rgba(108, 182, 255, .14); }
         html[data-theme="night"] #reading-settings-toggle { color: #c9d1d9; border-color: #37404a; }
         html[data-theme="night"] #reading-settings-toggle:hover, html[data-theme="night"] #reading-settings-toggle[aria-expanded="true"] { color: #6cb6ff; border-color: #6cb6ff; background: rgba(108, 182, 255, .12); }
 
@@ -484,9 +490,6 @@
             <span class="rb-chapter" title="{{ current_title }}">{{ current_title }}</span>
         </div>
         <div class="rb-actions">
-            <a class="rb-btn" href="/" title="返回书库" aria-label="返回书库">
-                <span aria-hidden="true">⌂</span><span class="rb-label">书库</span>
-            </a>
             <button type="button" class="rb-btn" id="copy-selection" title="复制选中的文字">
                 <span class="rb-label">复制选中</span><span class="rb-mini" aria-hidden="true">选</span>
             </button>
@@ -500,7 +503,9 @@
     <!-- SIDEBAR -->
     <div id="sidebar">
         <button type="button" id="sidebar-close" class="sidebar-close" aria-label="关闭目录">✕</button>
-        <a href="/" class="nav-home">← 返回书库</a>
+        <div class="sidebar-home">
+            <a href="/" class="nav-home">← 返回书库</a>
+        </div>
         <div class="nav-header">{{ book.metadata.title }}</div>
         <input type="search" id="toc-filter" class="toc-filter"
                placeholder="过滤目录…" autocomplete="off" aria-label="过滤目录">
@@ -663,7 +668,6 @@
 <div id="quick-nav" role="dialog" aria-label="快速翻页" aria-hidden="true">
   <div class="qn-progress">
     <div class="qn-meta">
-      <a class="qn-home" href="/" title="返回书库">⌂ 书库</a>
       <span>第 <b>{{ chapter_index + 1 }}</b> / {{ book.spine|length }} 节</span>
       <span>本章 <b id="qn-chapter-pct">0%</b> · 全书 <b id="qn-book-pct">0%</b></span>
     </div>
