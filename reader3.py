@@ -4,7 +4,6 @@ the book via a web interface.
 """
 
 import os
-import pickle
 import shutil
 from dataclasses import dataclass, field
 from typing import List, Dict, Optional, Any
@@ -56,7 +55,7 @@ class BookMetadata:
 
 @dataclass
 class Book:
-    """The Master Object to be pickled."""
+    """In-memory book produced by the parsers; persisted by :mod:`book_store`."""
     metadata: BookMetadata
     spine: List[ChapterContent]  # The actual content (linear files)
     toc: List[TOCEntry]          # The navigation tree
@@ -65,7 +64,14 @@ class Book:
     # Meta info
     source_file: str
     processed_at: str
-    version: str = "3.0"
+    version: str = "4.0"
+
+    # 与 book_store.StoredBook 保持相同的按章访问接口
+    def chapter_content(self, index: int) -> ChapterContent:
+        return self.spine[index]
+
+    def chapter_text(self, index: int) -> str:
+        return self.spine[index].text or ""
 
 
 # --- Utilities ---
@@ -284,13 +290,6 @@ def process_epub(epub_path: str, output_dir: str) -> Book:
     return final_book
 
 
-def save_to_pickle(book: Book, output_dir: str):
-    p_path = os.path.join(output_dir, 'book.pkl')
-    with open(p_path, 'wb') as f:
-        pickle.dump(book, f)
-    print(f"Saved structured data to {p_path}")
-
-
 # --- CLI ---
 
 if __name__ == "__main__":
@@ -314,7 +313,9 @@ if __name__ == "__main__":
         print("Unsupported format. Use .epub or .txt.")
         sys.exit(1)
 
-    save_to_pickle(book_obj, out_dir)
+    from book_store import save_book
+    manifest = save_book(book_obj, out_dir)
+    print(f"Saved {len(manifest['chapters'])} chapters to {out_dir}")
     print("\n--- Summary ---")
     print(f"Title: {book_obj.metadata.title}")
     print(f"Authors: {', '.join(book_obj.metadata.authors)}")

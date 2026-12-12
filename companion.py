@@ -1,7 +1,7 @@
 """AI 伴读（小说模式）：增量整理小说角色、人物关系与剧情时间线。
 
 结果以 JSON 形式持久化在 ``<book>_data/companion.<卷序号>.json``（每卷一个文件），
-与 reader3.py 生成的 book.pkl 并列。分析是增量的：只把「上次已分析之后」的新章节
+与 book_store.py 生成的 manifest/chapters 并列。分析是增量的：只把「上次已分析之后」的新章节
 发给大模型，并在已有结果上合并，避免重复 token 和人物丢失。
 """
 
@@ -336,7 +336,7 @@ def _collect_segments(book, titles: Dict[int, str], start_idx: int, target: int,
 
     while idx <= target:
         ch = book.spine[idx]
-        text = (ch.text or "").strip()
+        text = (book.chapter_text(idx) or "").strip()
         if _is_skippable(text):
             idx += 1
             offset = 0

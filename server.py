@@ -1,10 +1,12 @@
 import asyncio
 import json
 import os
-import pickle
 import re
+import secrets
 import shutil
 import tempfile
+import threading
+import time
 import zipfile
 import zlib
 from functools import lru_cache
@@ -16,10 +18,13 @@ from fastapi.responses import HTMLResponse, FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
+import book_source
 import companion
 import deepseek
 import settings
-from reader3 import Book, BookMetadata, ChapterContent, TOCEntry, process_epub, save_to_pickle
+import source_download
+from book_store import BookStoreError, load_book, save_book
+from reader3 import Book, process_epub
 from txt_import import process_txt
 
 app = FastAPI()
@@ -28,7 +33,7 @@ templates = Jinja2Templates(directory="templates")
 # Where are the book folders located?
 BOOKS_DIR = "."
 
-# 导入限制与元数据缓存（避免书库页为每本书加载整本 pickle）
+# 导入限制与元数据缓存（避免书库页为每本书加载书籍文件）
 MAX_IMPORT_BYTES = 200 * 1024 * 1024
 MAX_TXT_IMPORT_BYTES = 50 * 1024 * 1024
 ALLOWED_IMPORT_EXTS = {".epub", ".txt"}
@@ -38,6 +43,11 @@ _IMPORT_LOCK = asyncio.Lock()
 
 # AI 伴读（小说模式）后台任务
 _ANALYSIS_JOBS = {}
+
+# 远程书源下载任务
+_SOURCE_JOBS = {}
+_SOURCE_JOBS_LOCK = threading.Lock()
+SOURCE_JOB_TTL = 3600
 
 
 @app.middleware("http")
@@ -61,17 +71,15 @@ async def limit_import_request(request: Request, call_next):
 @lru_cache(maxsize=10)
 def load_book_cached(folder_name: str) -> Optional[Book]:
     """
-    Loads the book from the pickle file.
+    Loads a book from its ``_data`` folder (manifest + chapters, or legacy pickle).
     Cached so we don't re-read the disk on every click.
     """
-    file_path = os.path.join(BOOKS_DIR, folder_name, "book.pkl")
-    if not os.path.exists(file_path):
+    folder = os.path.join(BOOKS_DIR, folder_name)
+    if not os.path.isdir(folder):
         return None
 
     try:
-        with open(file_path, "rb") as f:
-            book = pickle.load(f)
-        return book
+        return load_book(folder)
     except Exception as e:
         print(f"Error loading book {folder_name}: {e}")
         return None
@@ -147,7 +155,7 @@ def _read_summary(book_id: str) -> Optional[dict]:
 
 
 def _load_summary(book_id: str) -> Optional[dict]:
-    """优先读 meta.json；老书库没有缓存时退回加载 book.pkl，并补写缓存。"""
+    """优先读 meta.json；老书库没有缓存时退回加载书籍文件，并补写缓存。"""
     summary = _read_summary(book_id)
     if summary:
         return summary
@@ -231,7 +239,10 @@ async def read_chapter(request: Request, book_id: str, chapter_index: int):
     if chapter_index < 0 or chapter_index >= len(book.spine):
         raise HTTPException(status_code=404, detail="Chapter not found")
 
-    current_chapter = book.spine[chapter_index]
+    try:
+        current_chapter = book.chapter_content(chapter_index)
+    except BookStoreError as e:
+        raise HTTPException(status_code=500, detail=f"章节文件读取失败：{e}") from e
 
     # Calculate Prev/Next links
     prev_idx = chapter_index - 1 if chapter_index > 0 else None
@@ -239,7 +250,7 @@ async def read_chapter(request: Request, book_id: str, chapter_index: int):
 
     toc_title, _ = _find_toc_title(book.toc, current_chapter.href)
     current_title = (toc_title or getattr(current_chapter, "title", "") or "").lstrip("/").strip()
-    chapter_text = getattr(current_chapter, "text", "") or ""
+    chapter_text = current_chapter.text or ""
 
     return templates.TemplateResponse("reader.html", {
         "request": request,
@@ -357,7 +368,7 @@ async def import_book(file: UploadFile = File(...)):
                 if not book.spine:
                     raise ValueError("文件中没有可阅读的章节")
                 book.source_file = source_name[:200]
-                await run_in_threadpool(save_to_pickle, book, output_dir)
+                await run_in_threadpool(save_book, book, output_dir)
                 try:
                     _write_summary(book_id, _book_summary(book_id, book))
                 except OSError:
@@ -407,6 +418,198 @@ async def save_ai_settings(payload: dict):
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+
+# --- 远程书源 ---
+
+def _source_text(value, limit: int) -> str:
+    if not isinstance(value, str):
+        return ""
+    return value.strip()[:limit]
+
+
+def _prune_source_jobs() -> None:
+    cutoff = time.time() - SOURCE_JOB_TTL
+    with _SOURCE_JOBS_LOCK:
+        stale = [
+            job_id for job_id, job in _SOURCE_JOBS.items()
+            if job.get("status") != "running" and job.get("started_ts", 0) < cutoff
+        ]
+        for job_id in stale:
+            _SOURCE_JOBS.pop(job_id, None)
+
+
+def _source_job_snapshot(job_id: str) -> Optional[dict]:
+    with _SOURCE_JOBS_LOCK:
+        job = _SOURCE_JOBS.get(job_id)
+        if not job:
+            return None
+        snapshot = dict(job)
+    snapshot.pop("started_ts", None)
+    return snapshot
+
+
+def _run_source_download(job_id: str, source, remote_book, output_dir: str) -> None:
+    def progress(done: int, total: int, message: str) -> None:
+        with _SOURCE_JOBS_LOCK:
+            job = _SOURCE_JOBS.get(job_id)
+            if job:
+                job.update(done=done, total=total, message=message)
+
+    try:
+        result = source_download.download_book(source, remote_book, output_dir, progress)
+        with _SOURCE_JOBS_LOCK:
+            job = _SOURCE_JOBS.get(job_id)
+            if job:
+                job.update(
+                    status="done",
+                    done=len(result.spine),
+                    total=len(result.spine),
+                    message=f"下载完成，共 {len(result.spine)} 章",
+                    chapters=len(result.spine),
+                )
+        load_book_cached.cache_clear()
+    except Exception as e:
+        # download_book 只在成功时把临时目录换名成 output_dir，这里不要删除
+        # output_dir，否则失败任务可能误删另一任务/已有书籍。
+        with _SOURCE_JOBS_LOCK:
+            job = _SOURCE_JOBS.get(job_id)
+            if job:
+                job.update(status="error", error=str(e), message="下载失败")
+
+
+@app.get("/sources", response_class=HTMLResponse)
+async def sources_view(request: Request):
+    """远程书源管理页。"""
+    return templates.TemplateResponse("sources.html", {"request": request})
+
+
+@app.get("/api/sources")
+async def get_sources():
+    _prune_source_jobs()
+    return {
+        "sources": book_source.list_sources(),
+        "favorites": book_source.list_favorites(),
+    }
+
+
+@app.post("/api/sources/import")
+async def import_sources(payload: dict):
+    url = _source_text(payload.get("url"), 1000)
+    try:
+        record = await run_in_threadpool(book_source.import_source_list, url)
+    except book_source.SourceError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return record
+
+
+@app.get("/api/sources/search")
+async def search_sources(q: str = "", source: str = "", name: str = "", page: int = 1):
+    q = (q or "").strip()
+    if not q:
+        raise HTTPException(status_code=400, detail="请输入搜索关键词")
+    if len(q) > 100:
+        raise HTTPException(status_code=400, detail="关键词过长")
+    try:
+        return await run_in_threadpool(
+            book_source.search_all, q, max(1, min(int(page), 50)),
+            source, _source_text(name, 200),
+        )
+    except book_source.SourceError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"搜索失败：{e}") from e
+
+
+@app.post("/api/sources/favorites")
+async def save_source_favorite(payload: dict):
+    try:
+        return await run_in_threadpool(book_source.add_favorite, payload)
+    except book_source.SourceError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.delete("/api/sources/favorites/{favorite_id}")
+async def delete_source_favorite(favorite_id: str):
+    try:
+        await run_in_threadpool(book_source.remove_favorite, favorite_id)
+    except book_source.SourceError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    return {"ok": True}
+
+
+@app.post("/api/sources/download")
+async def start_source_download(payload: dict):
+    source_url = _source_text(payload.get("source_url"), 500)
+    book_url = _source_text(payload.get("book_url"), 1500)
+    title = _source_text(payload.get("title") or payload.get("name"), 160)
+    if not source_url or not book_url or not title:
+        raise HTTPException(status_code=400, detail="书源、书籍链接和书名不能为空")
+    try:
+        book_source.validate_url(book_url)
+        source = book_source.get_source(
+            source_url, _source_text(payload.get("source_name"), 200)
+        )
+    except book_source.SourceError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    supported, reason = source.support_status()
+    if not supported:
+        raise HTTPException(status_code=400, detail=reason or "该源不支持下载")
+
+    book_id = book_source.book_id_for_title(title)
+    output_dir = os.path.join(BOOKS_DIR, book_id)
+    if os.path.isdir(output_dir):
+        raise HTTPException(status_code=409, detail=f"书库中已存在「{title}」")
+
+    with _SOURCE_JOBS_LOCK:
+        for job in _SOURCE_JOBS.values():
+            if job.get("book_id") == book_id and job.get("status") == "running":
+                raise HTTPException(status_code=409, detail="这本书正在下载中")
+
+    remote_book = book_source.RemoteBook(
+        source_url=source.url,
+        source_name=source.name,
+        name=title,
+        author=_source_text(payload.get("author"), 200),
+        book_url=book_url,
+        cover_url=_source_text(payload.get("cover_url"), 1500),
+        intro=_source_text(payload.get("intro"), 4000),
+        kind=_source_text(payload.get("kind"), 200),
+        word_count=_source_text(payload.get("word_count"), 100),
+        last_chapter=_source_text(payload.get("last_chapter"), 300),
+        extra=payload.get("extra") if isinstance(payload.get("extra"), dict) else {},
+    )
+
+    job_id = secrets.token_hex(8)
+    with _SOURCE_JOBS_LOCK:
+        _SOURCE_JOBS[job_id] = {
+            "job_id": job_id,
+            "status": "running",
+            "book_id": book_id,
+            "title": title,
+            "source": source.name,
+            "done": 0,
+            "total": 0,
+            "message": "正在解析目录…",
+            "error": "",
+            "started_ts": time.time(),
+        }
+    threading.Thread(
+        target=_run_source_download,
+        args=(job_id, source, remote_book, output_dir),
+        daemon=True,
+    ).start()
+    return {"job_id": job_id, "book_id": book_id, "title": title}
+
+
+@app.get("/api/sources/download/{job_id}")
+async def source_download_status(job_id: str):
+    _prune_source_jobs()
+    job = _source_job_snapshot(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="下载任务不存在或已过期")
+    return job
 
 
 # --- AI 伴读（小说模式） ---

@@ -25,8 +25,8 @@
 │  Layer 3  服务 / UI 层（平台相关，需重写）              │
 │  server.py (FastAPI) + templates/*.html (Jinja2)     │
 ├─────────────────────────────────────────────────────┤
-│  Layer 2  持久化层（当前 pickle，跨端需换 JSON/DB）      │
-│  book.pkl  ←→  Book 对象                             │
+│  Layer 2  持久化层（JSON manifest + 分章 HTML）        │
+│  manifest.json + chapters/*.html  ←→  StoredBook     │
 ├─────────────────────────────────────────────────────┤
 │  Layer 1  解析层（平台无关，可照搬 / 按语言重写）        │
 │  reader3.py: process_epub() + 数据类                  │
@@ -36,7 +36,7 @@
 **复刻的关键就是守住 Layer 1 的算法，替换 Layer 2 的序列化格式，重写 Layer 3。**
 
 - Layer 1 的产出物只有两样：一个结构化 `Book` 对象 + 一个 `images/` 目录里的图片文件。
-- Layer 2 决定「这个对象怎么存」。当前用 `pickle`（快、但 Python 专用）；跨端时改成 JSON + 图片文件即可，各端都能读。
+- Layer 2 决定「这个对象怎么存」。当前由 `book_store.py` 写成 JSON manifest + 每章一个 HTML 文件，任何语言都能直接读；旧版 `book.pkl` 仍可读并由 `migrate_storage.py` 迁移。
 - Layer 3 决定「怎么展示」。当前是 FastAPI + 服务端模板；换端时按目标平台的 UI 方案重写。
 
 ---
@@ -95,7 +95,7 @@ ebooklib 的 TOC 项是**混合结构**：`tuple`（section + 子项）、`Link`
 每个 spine 文件生成一个 `ChapterContent`，`order` 就是它的线性序号。
 
 ### 步骤 6：组装 + 序列化
-拼成 `Book`，`pickle.dump` 到 `book.pkl`。
+拼成 `Book`，由 `book_store.save_book()` 写成 `manifest.json`（元数据/目录/章节索引）和 `chapters/NNNN.html`（每章正文）。纯文本不再重复存储，读取时按需从 HTML 派生。
 
 **完整对照表（复刻时逐项打勾）：**
 
@@ -113,7 +113,7 @@ ebooklib 的 TOC 项是**混合结构**：`tuple`（section + 子项）、`Link`
 
 `server.py` 是读侧的极简实现：
 
-- `BOOKS_DIR = "."`，扫描当前目录下 `*_data` 文件夹里有 `book.pkl` 的即为一本书。
+- `BOOKS_DIR = "."`，扫描当前目录下 `*_data` 文件夹里有 `manifest.json`（或旧版 `book.pkl`）的即为一本书。
 - 路由：
   - `/` → 图书馆列表
   - `/read/{book_id}` → 重定向到第 0 节
@@ -133,13 +133,14 @@ ebooklib 的 TOC 项是**混合结构**：`tuple`（section + 子项）、`Link`
 
 ## 6. 持久化与缓存（当前实现 vs 跨端建议）
 
-**当前**：整本书 `pickle` 成一个 `book.pkl`，读侧用 `@lru_cache(maxsize=10)` 缓存，避免每次点击都读盘。
+**当前**：每本书写成 `manifest.json` + `chapters/NNNN.html`，读侧用 `@lru_cache(maxsize=10)` 缓存书籍对象，并按需加载单章、缓存最近约 16 章，避免每次点击都读整本书。
 
-**跨端复刻建议**：`pickle` 是 Python 专用，其它端读不了。复刻时把 Layer 2 换成：
+**跨端复刻建议**：这个格式本身已是语言无关的，其它端可以直接复用：
 
-- `book.json`（Book 对象序列化成 JSON）+ `images/` 目录 + `spine/*.html`（或每节单独的文件）。
+- `manifest.json` 存元数据、目录树、图片映射和章节索引（`id/href/title/order/file`）。
+- `chapters/` 每章一个 HTML 文件；按索引读文件即可，不需要一次性载入全书。
 - 图片路径在 JSON 里存相对路径，各端按本地文件 / 静态资源 / 打包资源三种方式加载。
-- 纯文本 `text` 字段一并存进 JSON，方便移动端做全文搜索 / 直接复制。
+- 纯文本不落盘，由各端按需从 HTML 派生（Python 版见 `book_store._html_to_text()`），节省一份重复存储。
 
 这样一份「结构化数据」产出，可以同时喂给 Web、App、小程序三个端，无需各自再解析 EPUB。
 
@@ -148,7 +149,7 @@ ebooklib 的 TOC 项是**混合结构**：`tuple`（section + 子项）、`Link`
 ## 7. 复刻到其它端的落地路径
 
 ### 方案 A：保留 Python 做「预处理」，各端消费 JSON（推荐）
-- 保持 `reader3.py` 的解析逻辑不变，只把 `save_to_pickle` 换成 `save_to_json`（或加一个 `--json` 参数）。
+- 保持 `reader3.py` 的解析逻辑不变，继续用 `book_store.save_book()` 输出 manifest + 分章 HTML。
 - 各端只写「读 JSON + 渲染」的壳，复用度最高，适合已有 Python 工具链的情况。
 - 缺点：端内不能直接导入 `.epub`，需要先在 PC/服务端预处理。
 
@@ -220,7 +221,7 @@ ebooklib 的 TOC 项是**混合结构**：`tuple`（section + 子项）、`Link`
 | TOC 递归解析 | `reader3.py: parse_toc_recursive()` |
 | 空 TOC 回退 | `reader3.py: get_fallback_toc()` |
 | 元数据健壮提取 | `reader3.py: extract_metadata_robust()` |
-| 序列化 | `reader3.py: save_to_pickle()` |
+| 序列化 | `book_store.py: save_book()` / `load_book()` |
 | 读侧缓存 | `server.py: load_book_cached()` |
 | 目录跳转 JS 映射 | `templates/reader.html` 末尾 `spineMap` + `findAndGo()` |
 | 伴读数据模型 | `companion.py` 顶部（`CompanionState` / `Volume` / `Character` / `Relationship` / `TimelineEvent`） |

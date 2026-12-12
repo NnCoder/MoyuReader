@@ -30,7 +30,26 @@ uv run server.py
 
 And visit [localhost:8123](http://localhost:8123/) to see your current Library. You can also import books from the library page: click **＋ 导入书籍** and pick an EPUB or TXT file, or drag one anywhere onto the page. EPUB uploads are limited to 200 MB compressed (1 GB uncompressed); TXT uploads are limited to 50 MB. Importing a book whose `<name>_data` folder already exists is rejected, so delete that folder first if you want to re-import it. You can easily add more books, or delete them from your library by deleting the folder. It's not supposed to be complicated or complex.
 
+Each `<name>_data` folder contains a `manifest.json` (metadata, table of contents, chapter index), one `chapters/NNNN.html` per reading page, and an `images/` folder for EPUB images. Chapters are loaded on demand, so opening a chapter does not read the whole book. Books created by older versions (`book.pkl`) still open; convert them in place with:
+
+```bash
+uv run migrate_storage.py --dry-run   # report what would be converted
+uv run migrate_storage.py             # convert, keeping book.pkl.bak
+```
+
 While reading, a translucent top bar shows the book/chapter title and chapter/book progress. Use `←`/`→` for previous/next chapter, `Home`/`End` for the start/end of the current chapter, and the bar buttons to copy the whole chapter or the current selection. On narrow windows the table of contents becomes a drawer opened with ☰; the TOC also has a filter box, marks finished chapters, and scrolls to the current chapter automatically.
+
+## Remote book sources (optional)
+
+Open [localhost:8123/sources](http://localhost:8123/sources) (also linked from the library) to import a [Legado / 阅读](https://github.com/gedoor/legado) book-source JSON list, search across the usable sources, favorite books, and download them into the local library as `<title>_data` folders. For example, the xiu2/yuedu list works:
+
+```
+https://bitbucket.org/xiu2/yuedu/raw/master/shuyuan
+```
+
+The source rules supported are a practical subset: CSS selectors and Legado shorthand (`class.x.0@tag.a.0@text`), XPath, JSONPath, `{{key}}` / `{{page}}` / `{{$.field}}` templates, `&&` / `||`, and `##regex##replacement`. Rules that require JavaScript (`@js:` or `<js>`) are not executed; a source whose search URL or core rules are JS-only is shown as unavailable and skipped. Sources that share a domain are kept separate (matched by name), so importing lists like the one above is safe.
+
+Imported sources, import records and favorites are stored separately in `reader3_sources/` (`sources.json`, `lists.json`, `favorites.json`; git-ignored), so importing a large source list does not rewrite your favorites. Override the directory with `READER3_SOURCES_DIR`. An older single `reader3_sources.json` is read automatically, split into the new files on first use, and kept as `reader3_sources.json.bak`. Downloading is asynchronous: the server extracts the TOC and chapters in the background and the page polls progress. Private/localhost addresses are rejected unless `READER3_SOURCE_ALLOW_PRIVATE=1` is set (useful for testing against a local fixture). Downloads are for personal use; respect the source site's terms and local copyright rules.
 
 ## Desktop app (optional)
 

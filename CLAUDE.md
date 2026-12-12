@@ -13,6 +13,7 @@ This project uses [uv](https://docs.astral.sh/uv/) (Python 3.10, pinned in `.pyt
 ```bash
 uv sync                          # install dependencies from pyproject.toml / uv.lock
 uv run reader3.py <file.epub|file.txt>  # process one book into <name>_data/ (registers it to the library)
+uv run migrate_storage.py [--dry-run]   # convert legacy book.pkl folders to manifest + chapters
 uv run server.py                 # start the web server at http://127.0.0.1:8123
 pnpm --dir desktop run tauri dev # optional desktop shell (starts the server automatically)
 ```
@@ -23,8 +24,9 @@ There is no test suite, linter, or formatter configured. To delete a book from t
 
 Two entry points with a strict producer/consumer split:
 
-- **`reader3.py`** (producer) — CLI that parses an EPUB offline and persists the result; `txt_import.py` does the same for plain text.
+- **`reader3.py`** (producer) — CLI that parses an EPUB offline; `txt_import.py` does the same for plain text. `book_store.py` persists the resulting `Book` as `manifest.json` + per-chapter HTML.
 - **`server.py`** (consumer) — FastAPI web server that reads persisted books and serves HTML.
+- **`book_source.py` + `source_rules.py` + `source_store.py` + `source_download.py`** — optional third ingestion path: import Legado (阅读) book-source JSON, search remote sites, and download a book into `<title>_data` (see “远程书源” below). `source_store.py` owns the split local JSON store. This runs inside the server, not the CLI.
 
 ### Processing pipeline (`reader3.py`)
 
@@ -35,7 +37,7 @@ Two entry points with a strict producer/consumer split:
 3. Images are written to `images/` with sanitized filenames and an `image_map` (`original_path -> images/<safe_fname>`) is built.
 4. TOC is parsed recursively (`parse_toc_recursive`, handles `tuple` / `Link` / `Section`); if empty it falls back to a flat spine-derived TOC (`get_fallback_toc`).
 5. The **spine** (linear reading order) is iterated to build `ChapterContent` objects: decode/fix `<img src>`, strip dangerous tags (`clean_html_content`), extract only `<body>` inner HTML, and derive plain text (`extract_plain_text`).
-6. Everything is assembled into the `Book` dataclass and pickled.
+6. Everything is assembled into the `Book` dataclass and written by `book_store.save_book()`.
 
 ### TXT pipeline (`txt_import.py`)
 
@@ -56,21 +58,42 @@ The master object is `Book` (`metadata`, `spine`, `toc`, `images`, plus `source_
 
 ### Persistence
 
-The whole `Book` is serialized with `pickle` to `<name>_data/book.pkl`. `server.py` loads it with `load_book_cached()` (`@lru_cache(maxsize=10)`), keyed by folder name — so re-running the server does not re-read the source file, but editing `reader3.py` or `txt_import.py` requires re-processing books.
+`book_store.py` writes each book folder as:
 
-The library also keeps a light `<name>_data/meta.json` summary (`id/title/authors/chapters/processed_at/source_file`) so the home page does not unpickle every `book.pkl`. It is written atomically by `_write_summary()`; legacy folders without it fall back to `book.pkl` once and get the cache written best-effort. Re-processing a book rebuilds the folder, so the cache is refreshed next scan.
+```
+<name>_data/
+  manifest.json        # version 4.0: metadata, TOC, image map, chapter index
+  chapters/0000.html   # one HTML file per spine item, numbered by order
+  images/              # EPUB images only
+  meta.json            # lightweight library-card summary
+```
+
+`manifest.json` is written last (atomically), so a half-written folder is not treated as a valid book. `StoredBook` exposes the same reading interface as `Book` (`spine` holds `ChapterInfo` entries with id/href/title/order only); `chapter_content(i)` lazily reads `chapters/NNNN.html` and caches ~16 chapters, and `chapter_text(i)` derives plain text from that HTML on demand. This avoids loading the whole book for one chapter and drops the duplicated plain-text copy from storage.
+
+`server.py` loads books with `load_book_cached()` (`@lru_cache(maxsize=10)`), keyed by folder name — so re-running the server does not re-read the source file, but editing `reader3.py` or `txt_import.py` requires re-processing books. Legacy folders containing only `book.pkl` still load (pickle fallback, including `__main__.Book` pickles written by the old CLI); `migrate_storage.py` converts them, verifies every chapter byte-for-byte, then renames `book.pkl` to `book.pkl.bak`.
+
+The library page reads `<name>_data/meta.json` (`id/title/authors/chapters/processed_at/source_file`) so it does not load every book manifest. It is written atomically by `_write_summary()`; folders without it fall back to loading the book once and get the cache written best-effort. Re-processing a book rebuilds the folder, so the cache is refreshed next scan.
+
+Remote book sources, import records and favorites live in the git-ignored `reader3_sources/` directory as separate `sources.json` / `lists.json` / `favorites.json` files (`READER3_SOURCES_DIR` overrides it). Each file is written atomically with `0600` (directory `0700`) where supported, and writes are granular: importing a list rewrites only `sources.json` + `lists.json`, favorite add/remove rewrites only `favorites.json`. Legacy single-file `reader3_sources.json` is read transparently, split on first use, then archived as `.bak`; `READER3_SOURCES_FILE` remains a compatibility override that derives the new directory name. The store merges imported lists by `(bookSourceUrl.rstrip('/'), bookSourceName)`, so importing the same list again updates sources instead of duplicating them; sources sharing a URL stay distinct.
 
 ### Web server (`server.py`)
 
-- `BOOKS_DIR = "."` (hardcoded). The library view scans the current directory for folders ending in `_data` that contain a `book.pkl`.
+- `BOOKS_DIR = "."` (hardcoded). The library view scans the current directory for folders ending in `_data` that contain a `meta.json`, `manifest.json`, or legacy `book.pkl`.
 - Routes:
   - `/` — library listing (`library.html`)
-  - `POST /api/books/import` — multipart EPUB/TXT upload (`file`); streams to a temp file, validates the EPUB zip/HTML when needed, then runs `process_epub` or `process_txt` + `save_to_pickle` into `<stem>_data`. Rejects other extensions (400), duplicates (409), invalid/empty files (400), EPUBs over `MAX_IMPORT_BYTES` (200 MB) and TXT over `MAX_TXT_IMPORT_BYTES` (50 MB) with 413. TXT is parsed with the original upload name so the title falls back to the real filename, not `upload.txt`. Partial output is removed on failure.
+  - `POST /api/books/import` — multipart EPUB/TXT upload (`file`); streams to a temp file, validates the EPUB zip/HTML when needed, then runs `process_epub` or `process_txt` + `book_store.save_book` into `<stem>_data`. Rejects other extensions (400), duplicates (409), invalid/empty files (400), EPUBs over `MAX_IMPORT_BYTES` (200 MB) and TXT over `MAX_TXT_IMPORT_BYTES` (50 MB) with 413. TXT is parsed with the original upload name so the title falls back to the real filename, not `upload.txt`. Partial output is removed on failure.
   - `/read/{book_id}` — redirects to chapter 0
   - `/read/{book_id}/{chapter_index}` — reader page (`reader.html`)
   - `/read/{book_id}/images/{image_name}` — serves extracted images via `FileResponse`
   - `/settings` — AI key/model settings page (`settings.html`)
   - `GET/POST /api/settings/ai` — read/update AI settings; POST is JSON, never returns the raw key
+  - `/sources` — remote source page (`sources.html`)
+  - `GET /api/sources` — imported sources (with `supported`/`reason`) + favorites
+  - `POST /api/sources/import` — fetch and merge a Legado source-list JSON (`{"url": ...}`, max 8 MB, 1000 sources)
+  - `GET /api/sources/search?q=&source=&name=&page=` — search one source (URL, optionally disambiguated by `name`) or all usable sources in parallel; returns `books` + per-source `errors`
+  - `POST /api/sources/favorites`, `DELETE /api/sources/favorites/{favorite_id}` — favorites CRUD (favorites store metadata only)
+  - `POST /api/sources/download` — validates the book payload and starts a daemon thread; returns `job_id`
+  - `GET /api/sources/download/{job_id}` — job snapshot (`status/done/total/message/error`), polled by the page
 - The `limit_import_request` middleware checks `Content-Length` before the multipart body is parsed, so uploads over the global 200 MB cap are rejected early. It is path-scoped to `/api/books/import`; the stricter 50 MB TXT cap is enforced while streaming (the extension is only known after the filename is parsed).
 - Imports are serialized by `_IMPORT_LOCK`; the output folder is built in place and removed if processing fails. `load_book_cached.cache_clear()` runs after a successful import.
 
@@ -98,7 +121,7 @@ Reading position is remembered in `localStorage["reader3-last-position:<book_id>
 
 ## Porting / replication
 
-`docs/IMPLEMENTATION.md` records the design reasoning and processing pipeline in full, aimed at replicating this reader to other platforms. Read it before restructuring the EPUB-parsing logic or porting to another client/framework. Key boundary: the parsing pipelines (`reader3.py` for EPUB, `txt_import.py` for plain text) are platform-agnostic; only serialization (`pickle`) and the serving/UI layer (`server.py` + templates) need to change per platform.
+`docs/IMPLEMENTATION.md` records the design reasoning and processing pipeline in full, aimed at replicating this reader to other platforms. Read it before restructuring the EPUB-parsing logic or porting to another client/framework. Key boundary: the parsing pipelines (`reader3.py` for EPUB, `txt_import.py` for plain text) are platform-agnostic; only persistence (`book_store.py`, now a JSON manifest + per-chapter HTML that other platforms can read directly) and the serving/UI layer (`server.py` + templates) need to change per platform.
 
 ## AI 伴读（小说模式）
 
@@ -113,9 +136,20 @@ Reading position is remembered in `localStorage["reader3-last-position:<book_id>
 
 Key endpoints (under `/api/companion/{book_id}`): `GET /` (state + analysis status), `POST /analyze?through=N`, plus character/relationship upsert + delete. All accept `?chapter=N` to select the current volume; AI and manual modes share the same per-volume `companion.<卷序号>.json` — the only difference is who writes it.
 
+## 远程书源
+
+`/sources` (`templates/sources.html`) imports a [Legado / 阅读](https://github.com/gedoor/legado) book-source JSON list, searches it, favorites books, and downloads one into the local library. The UI is self-contained: source list + status, search (all usable sources or one), result cards with 收藏/下载, favorites list, and a fixed download-progress box that polls the job; on success it links to `/read/<book_id>/0`.
+
+- **`source_rules.py`** — rule engine. `apply_rule(rule, nodes, ctx)` returns `(values, as_html)` and tries, per `&&`/`||` part: `@css:` → `@XPath:` → JSONPath (`$…`) → `{{template}}` → XPath (`//` or `/`) → CSS. Supports Legado shorthand (`class.x.0@tag.a.0@text`, `id.x`, `tag.x`, `children[N]`, `text.xxx`, indices `.0`/`.-1`/`.!-1`, bare `!0`, slices `[0:1]`), `##pattern##replacement`, and JSON dict-key steps for JSON sources. `@js:` / `<js>` suffixes are stripped (the base rule is used); JS-only rules are unsupported.
+- **`book_source.py`** — `BookSource`, favorites, and search. `BookSource.support_status()` decides whether a source is usable (type 0, non-JS `searchUrl`, and `bookList/name/bookUrl`, `chapterList/chapterName/chapterUrl`, `content` rules). `search_all()` runs usable sources in a 6-thread pool and dedupes by `(source_url, book_url)`.
+- **`source_store.py`** — local store for sources/favorites/import records, split under `reader3_sources/`; handles per-file atomic writes, lazy migration of the legacy single file, and the store lock.
+- **`source_download.py`** — download pipeline, imported by `server.py` as a sibling module. `fetch_chapters()` follows `tocUrl` and `nextTocUrl` (≤30 pages); `fetch_content()` follows `nextContentUrl` (≤10 pages), applies `replaceRegex`, and sanitizes to `<p>` HTML. `download_book()` fetches the TOC + every chapter, tolerates individual chapter failures (fails only if all fail), writes into a temp dir and `os.replace`s it to `<title>_data`.
+- **HTTP `Fetcher`** — urllib + cookie jar, gzip, redirects, 15 s timeout, decompressed response caps, charset detection (declared → UTF-8 → `txt_import.decode_text` → GB18030/BIG5), and one unverified-SSL retry on certificate errors. URLs are checked for http(s) and against localhost/private/reserved IPs (`READER3_SOURCE_ALLOW_PRIVATE=1` lifts this for fixtures); source JSON is untrusted data and its JavaScript is never executed.
+- **Download jobs** — `POST /api/sources/download` accepts either `title` or `name` (the UI sends search/favorite objects) and resolves the source by URL + `source_name`, because several sources can share one `bookSourceUrl`. Jobs are in-memory (`_SOURCE_JOBS`, 1 h TTL), duplicate running downloads and existing `<book_id>_data` are rejected with 409; failure cleans up its temp directory and never deletes an existing book folder. Downloaded books use one synthetic root TOC entry (all chapters as children), so novel-mode sees a single volume; there are no images.
+
 ## Gotchas
 
-- Content is rendered with `{{ content | safe }}`; safety relies on `clean_html_content()` stripping scripts/iframes/forms/inputs/comments, not on output escaping. TXT content is escaped when `txt_import.py` builds its `<h2>/<p>` HTML, so no EPUB-specific cleaning runs on it.
+- Content is rendered with `{{ content | safe }}`; safety relies on `clean_html_content()` stripping scripts/iframes/forms/inputs/comments, not on output escaping. TXT content is escaped when `txt_import.py` builds its `<h2>/<p>` HTML, so no EPUB-specific cleaning runs on it. Remote-source content goes through `source_download._clean_content_html()` instead, which drops script/style/iframe/object/svg/etc., `on*`/`style` attributes, and non-http(s) `href`s.
 - Image serving sanitizes with `os.path.basename()` only; `BOOKS_DIR` being `.` means path handling assumes the server runs from the project root.
 - `reader3.py` deletes and rebuilds the entire `output_dir` on every run (`shutil.rmtree`); `process_txt` does the same after parsing succeeds.
 - TXT chapter/volume detection is regex- and heuristic-based (`_CN_HEADING`, `_CN_SPECIAL`, `_EN_HEADING`); a line that starts like a heading but is prose can create a spurious chapter. Heading-only sections are skipped, which also removes the chapter list many TXT files put at the top.

@@ -17,3 +17,8 @@ wheels/
 reader3_settings.json
 .reader3_settings.*.tmp
 reader3_server.log
+# 远程书源/收藏（按导入的书源列表变化），不上传
+reader3_sources/
+reader3_sources.json
+reader3_sources.json.bak*
+.reader3_sources.*.tmp

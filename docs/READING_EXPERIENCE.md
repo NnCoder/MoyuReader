@@ -240,7 +240,7 @@ POST /api/companion/{book_id}/ask?chapter=N
 - EPUB 的 HTML 经过 `clean_html_content` 清洗，重新序列化后空白可能与原文不同；锚点只依赖可见文字，不依赖标签结构。
 - 选择范围可能跨多个文本节点：用 `Range.cloneContents()` 取纯文本作为 `quote`，用前后各 30 字做 `prefix/suffix`。
 - 同一段文字在章节中重复出现时，用前后文消歧；仍失败则退化为“章节级书签”，UI 明确提示。
-- 划线渲染不要在服务端做，避免污染 `book.pkl`；全部在前端基于锚点动态包裹。
+- 划线渲染不要在服务端做，避免污染章节 HTML / manifest；全部在前端基于锚点动态包裹。
 
 ### 8.2 搜索定位
 

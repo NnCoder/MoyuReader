@@ -3,7 +3,7 @@ Parses a plain-text book (.txt) into the same structure as an EPUB.
 
 The web reader only knows about `Book` / `ChapterContent` / `TOCEntry`, so a
 TXT file is split into chapters here and then flows through the exact same
-pickle/serving pipeline. Encoding detection is stdlib-only: BOM, UTF-8, then
+storage/serving pipeline. Encoding detection is stdlib-only: BOM, UTF-8, then
 GB18030 vs BIG5 (and BOM-less UTF-16) scored by common Chinese characters.
 """
 
