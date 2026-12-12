@@ -243,6 +243,8 @@
         #char-popup .alias-pick { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 6px 8px; border: 1px solid #e5e7eb; border-radius: 6px; background: #fff; color: inherit; font: inherit; font-size: .88em; text-align: left; cursor: pointer; }
         #char-popup .alias-pick:hover { border-color: #d63384; background: #fff5f8; }
         #char-popup .alias-hint { margin-top: 8px; font-size: .74em; color: #999; line-height: 1.4; }
+        #char-popup .alias-all { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: .78em; color: #666; cursor: pointer; }
+        html[data-theme="night"] #char-popup .alias-all { color: #aeb6bf; }
         html[data-theme="night"] #char-popup .alias-pick { background: #222a31; border-color: #37404a; }
         html[data-theme="night"] #char-popup .alias-pick:hover { border-color: #d63384; background: #2b2029; }
 
@@ -1362,11 +1364,14 @@
   function loadBindings() {
     try { return JSON.parse(localStorage.getItem(BINDINGS_KEY) || "{}") || {}; } catch (e) { return {}; }
   }
-  function saveBinding(alias, name) {
+  function saveBinding(alias, name, volumeWide) {
     const all = loadBindings();
-    const ch = String(CURRENT_CHAPTER);
-    all[ch] = all[ch] || {};
-    all[ch][alias] = name;
+    // 章节键优先于卷键（"v:<卷序号>"）；「本卷都这样」写入卷键，避免逐章点选。
+    const key = volumeWide
+      ? "v:" + ((companionState && companionState.volume_index) || 0)
+      : String(CURRENT_CHAPTER);
+    all[key] = all[key] || {};
+    all[key][alias] = name;
     try { localStorage.setItem(BINDINGS_KEY, JSON.stringify(all)); } catch (e) { /* 配额/隐私模式下忽略 */ }
   }
   function charExists(name) {
@@ -1375,7 +1380,9 @@
   function resolveAlias(alias, candidates) {
     if (!candidates || !candidates.length) return null;
     // 按章指向优先，且允许指向「别名列表里没有这个词」的角色（教父/老板等称谓很常见）。
-    const local = (loadBindings()[String(CURRENT_CHAPTER)] || {})[alias];
+    const all = loadBindings();
+    const volKey = "v:" + ((companionState && companionState.volume_index) || 0);
+    const local = (all[String(CURRENT_CHAPTER)] || {})[alias] || (all[volKey] || {})[alias];
     if (local && charExists(local)) return local;
     const perChapter = ((companionState && companionState.chapter_aliases) || {})[String(CURRENT_CHAPTER)] || {};
     const bound = perChapter[alias];
@@ -1543,7 +1550,8 @@
     }).join("");
     popupEl.innerHTML = '<span class="char-name">「' + esc(alias) + '」可能指</span>'
       + '<div class="alias-list">' + rows + '</div>'
-      + '<div class="alias-hint">选择后记住本章，其它章节会单独判断。</div>';
+      + '<label class="alias-all"><input type="checkbox" id="alias-volume"> 本卷都这样</label>'
+      + '<div class="alias-hint">默认只记住本章，其它章节会单独判断。</div>';
     let x = atX, y = atY;
     if (anchorEl) {
       const r = anchorEl.getBoundingClientRect();
@@ -1555,7 +1563,8 @@
     popupEl.querySelectorAll(".alias-pick").forEach(btn => {
       btn.addEventListener("click", () => {
         const name = btn.dataset.name;
-        saveBinding(alias, name);
+        const volumeWide = !!(document.getElementById("alias-volume") || {}).checked;
+        saveBinding(alias, name, volumeWide);
         highlightCharacters(companionState.characters);
         showCharPopupAt(name, x, y, alias);
         selectCharacter(name, false);
