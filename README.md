@@ -28,16 +28,18 @@ Either command creates the directory `<name>_data`, which registers the book to 
 uv run server.py
 ```
 
-And visit [localhost:8123](http://localhost:8123/) to see your current Library. You can also import books from the library page: click **＋ 导入书籍** and pick an EPUB or TXT file, or drag one anywhere onto the page. EPUB uploads are limited to 200 MB compressed (1 GB uncompressed); TXT uploads are limited to 50 MB. Importing a book whose `<name>_data` folder already exists is rejected, so delete that folder first if you want to re-import it. You can easily add more books, or delete them from your library by deleting the folder. It's not supposed to be complicated or complex.
+And visit [localhost:8123](http://localhost:8123/) to see your current Library. You can also import books from the library page: click **＋ 导入书籍** and pick an EPUB or TXT file, or drag one anywhere onto the page. EPUB uploads are limited to 200 MB compressed (1 GB uncompressed); TXT uploads are limited to 50 MB. Importing a book whose `<name>_data` folder already exists is rejected, so delete that book first if you want to re-import it.
 
-Each `<name>_data` folder contains a `manifest.json` (metadata, table of contents, chapter index), one `chapters/NNNN.html` per reading page, and an `images/` folder for EPUB images. Chapters are loaded on demand, so opening a chapter does not read the whole book. Books created by older versions (`book.pkl`) still open; convert them in place with:
+Each card's **⋯** button opens a small menu: rename the book (display title only — the folder stays the same, so reading position and companion data are kept), replace the cover with a JPG/PNG/WEBP/GIF (max 8 MB) or restore the generated gradient cover, and delete the book. For bulk removal, click **选择** in the header, pick cards (or 全选), and use **删除所选**. Deletion always shows a confirmation dialog listing the affected books and stays disabled until you tick "我已了解，删除后无法恢复"; removing a book deletes its whole folder permanently.
+
+Each `<name>_data` folder contains a `manifest.json` (metadata, table of contents, chapter index), one `chapters/NNNN.html` per reading page, and an `images/` folder for EPUB images. A custom cover is stored as `cover.<ext>` in the folder root. Chapters are loaded on demand, so opening a chapter does not read the whole book. Books created by older versions (`book.pkl`) still open (they must be converted before they can be renamed); convert them in place with:
 
 ```bash
 uv run migrate_storage.py --dry-run   # report what would be converted
 uv run migrate_storage.py             # convert, keeping book.pkl.bak
 ```
 
-While reading, a translucent top bar shows the book/chapter title, chapter/book progress, and a `⌂ 书库` button that goes straight back to the library (the sidebar link and the quick panel's `⌂ 书库` do the same). Use `←`/`→` for previous/next chapter, `Home`/`End` for the start/end of the current chapter, and the bar button to copy the current selection. Click the text to open a quick page-turn panel with previous/next links, the current chapter/book progress, the `⌂ 书库` link, and the `Aa` reading-settings button, so you do not have to scroll to the bottom or hunt for the theme controls. On narrow windows the table of contents becomes a drawer opened with ☰; the TOC also has a filter box, marks finished chapters, and scrolls to the current chapter automatically.
+While reading, a translucent top bar shows the book/chapter title and chapter/book progress. The `← 返回书库` link lives in the sidebar and stays pinned above the table of contents while the TOC scrolls. Use `←`/`→` for previous/next chapter, `Home`/`End` for the start/end of the current chapter, and the bar button to copy the current selection. Click the text to open a quick page-turn panel with previous/next links, the current chapter/book progress, the `⌂ 书库` link, and the `Aa` reading-settings button, so you do not have to scroll to the bottom or hunt for the theme controls. On narrow windows the table of contents becomes a drawer opened with ☰; the TOC also has a filter box, marks finished chapters, and scrolls to the current chapter automatically.
 
 ## Remote book sources (optional)
 
@@ -80,11 +82,13 @@ is git-ignored; environment variables (`DEEPSEEK_API_KEY`, `DEEPSEEK_MODEL`,
 `DEEPSEEK_BASE_URL`, or a `.env` file) still work as a fallback. Changes take
 effect immediately, without restarting the server.
 
-The same page has a 角色与关系 tab for manually maintaining a book's characters
-and relationships by volume (add/update/delete). The novel-mode relationship
-graph starts empty and only appears after you click a character name in the
-text or a character tag in the timeline; the reading panel itself has no editing
-controls.
+Characters and relationships are maintained on a separate
+[localhost:8123/companion](http://localhost:8123/companion) page, opened from a
+book card's `⋯` menu ("角色与关系") or the novel-mode panel's ⚙ link. It lets you
+add, update, and delete characters and relationships per book and per volume.
+The novel-mode relationship graph starts empty and only appears after you click
+a character name in the text or a character tag in the timeline; the reading
+panel itself has no editing controls.
 
 ## License
 
