@@ -309,7 +309,7 @@
                         {% if books %}
                             {{ books|length }} 本书 · {{ total_chapters }} 节
                         {% else %}
-                            把 EPUB 变成可以逐章阅读的网页书库
+                            把 EPUB / TXT 变成可以逐章阅读的网页书库
                         {% endif %}
                     </p>
                 </div>
@@ -328,7 +328,7 @@
         <section class="empty">
             <div class="empty-icon" aria-hidden="true">📚</div>
             <h2>书库还是空的</h2>
-            <p>导入一本 EPUB，就能在这里逐章阅读、复制文字，并开启 AI 伴读。</p>
+            <p>导入一本 EPUB 或 TXT，就能在这里逐章阅读、复制文字，并开启 AI 伴读。</p>
             <button type="button" class="primary-btn import-open">导入第一本书</button>
         </section>
         {% else %}
@@ -359,15 +359,15 @@
 
     <dialog id="import-dialog" class="import-dialog" aria-labelledby="import-title">
         <form method="dialog" class="dialog-head">
-            <h2 id="import-title">导入 EPUB</h2>
+            <h2 id="import-title">导入书籍</h2>
             <button type="submit" class="icon-btn" id="close-import" aria-label="关闭">✕</button>
         </form>
         <div class="dialog-body">
             <label class="dropzone" id="dropzone" for="file-input">
-                <input type="file" id="file-input" accept=".epub,application/epub+zip" hidden>
+                <input type="file" id="file-input" accept=".epub,.txt,application/epub+zip,text/plain" hidden>
                 <span class="drop-icon" aria-hidden="true">⇪</span>
-                <span class="drop-title">点击选择，或把 EPUB 拖到这里</span>
-                <span class="drop-hint">支持 .epub，最大 {{ max_import_mb }} MB</span>
+                <span class="drop-title">点击选择，或把 EPUB / TXT 拖到这里</span>
+                <span class="drop-hint">支持 .epub / .txt；EPUB 最大 {{ max_import_mb }} MB，TXT 最大 {{ max_txt_mb }} MB</span>
             </label>
 
             <div class="file-row" id="file-row" hidden>
@@ -393,6 +393,7 @@
     (function () {
         var PREFIX = "reader3-last-position:";
         var MAX_IMPORT_MB = {{ max_import_mb }};
+        var MAX_TXT_MB = {{ max_txt_mb }};
 
         // ---------- 续读进度 ----------
         document.querySelectorAll(".book-card").forEach(function (card) {
@@ -482,16 +483,17 @@
             if (busy) return;
             showError("");
             if (!file) return;
-            if (!/\.epub$/i.test(file.name)) {
-                showError("只支持 .epub 文件");
+            if (!/\.(epub|txt)$/i.test(file.name)) {
+                showError("只支持 .epub / .txt 文件");
                 return;
             }
             if (file.size === 0) {
                 showError("文件是空的");
                 return;
             }
-            if (file.size > MAX_IMPORT_MB * 1024 * 1024) {
-                showError("文件超过 " + MAX_IMPORT_MB + " MB，请换一个文件");
+            var limitMb = /\.txt$/i.test(file.name) ? MAX_TXT_MB : MAX_IMPORT_MB;
+            if (file.size > limitMb * 1024 * 1024) {
+                showError("文件超过 " + limitMb + " MB，请换一个文件");
                 return;
             }
             selectedFile = file;
@@ -579,7 +581,7 @@
             chooseFile(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]);
         });
 
-        // 把 EPUB 拖到页面任意位置也能导入
+        // 把文件拖到页面任意位置也能导入
         window.addEventListener("dragover", function (e) { e.preventDefault(); });
         window.addEventListener("drop", function (e) {
             e.preventDefault();
@@ -611,7 +613,7 @@
             });
             xhr.upload.addEventListener("load", function () {
                 barFill.style.width = "100%";
-                uploadText.textContent = "正在解析 EPUB，请稍候…";
+                uploadText.textContent = "正在解析文件，请稍候…";
             });
             xhr.addEventListener("load", function () {
                 var data = null;

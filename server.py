@@ -20,6 +20,7 @@ import companion
 import deepseek
 import settings
 from reader3 import Book, BookMetadata, ChapterContent, TOCEntry, process_epub, save_to_pickle
+from txt_import import process_txt
 
 app = FastAPI()
 templates = Jinja2Templates(directory="templates")
@@ -29,6 +30,8 @@ BOOKS_DIR = "."
 
 # 导入限制与元数据缓存（避免书库页为每本书加载整本 pickle）
 MAX_IMPORT_BYTES = 200 * 1024 * 1024
+MAX_TXT_IMPORT_BYTES = 50 * 1024 * 1024
+ALLOWED_IMPORT_EXTS = {".epub", ".txt"}
 MAX_IMPORT_UNCOMPRESSED_BYTES = 1024 * 1024 * 1024
 META_FILE = "meta.json"
 _IMPORT_LOCK = asyncio.Lock()
@@ -192,7 +195,26 @@ async def library_view(request: Request):
         "books": books,
         "total_chapters": sum(b["chapters"] for b in books),
         "max_import_mb": MAX_IMPORT_BYTES // (1024 * 1024),
+        "max_txt_mb": MAX_TXT_IMPORT_BYTES // (1024 * 1024),
     })
+
+
+def _find_toc_title(entries, href: str, depth: int = 0, best=None, best_depth: int = -1):
+    """Deepest TOC title pointing at href.
+
+    One spine file often backs several TOC entries (book → part → chapter);
+    the deepest match is the most specific label for the reading toolbar.
+    """
+    target = (href or "").split("#", 1)[0]
+    for entry in entries or []:
+        file_href = (getattr(entry, "file_href", "") or "").split("#", 1)[0]
+        title = (getattr(entry, "title", "") or "").strip()
+        if file_href == target and title and depth > best_depth:
+            best, best_depth = title, depth
+        children = getattr(entry, "children", None) or []
+        best, best_depth = _find_toc_title(children, target, depth + 1, best, best_depth)
+    return best, best_depth
+
 
 @app.get("/read/{book_id}", response_class=HTMLResponse)
 async def redirect_to_first_chapter(book_id: str):
@@ -215,6 +237,10 @@ async def read_chapter(request: Request, book_id: str, chapter_index: int):
     prev_idx = chapter_index - 1 if chapter_index > 0 else None
     next_idx = chapter_index + 1 if chapter_index < len(book.spine) - 1 else None
 
+    toc_title, _ = _find_toc_title(book.toc, current_chapter.href)
+    current_title = (toc_title or getattr(current_chapter, "title", "") or "").lstrip("/").strip()
+    chapter_text = getattr(current_chapter, "text", "") or ""
+
     return templates.TemplateResponse("reader.html", {
         "request": request,
         "book": book,
@@ -222,7 +248,9 @@ async def read_chapter(request: Request, book_id: str, chapter_index: int):
         "chapter_index": chapter_index,
         "book_id": book_id,
         "prev_idx": prev_idx,
-        "next_idx": next_idx
+        "next_idx": next_idx,
+        "current_title": current_title,
+        "chapter_text": chapter_text,
     })
 
 @app.get("/read/{book_id}/images/{image_name}")
@@ -244,19 +272,20 @@ async def serve_image(book_id: str, image_name: str):
     return FileResponse(img_path)
 
 
-# --- 导入 EPUB ---
+# --- 导入书籍（EPUB / TXT） ---
 
-def _import_stem(filename: str) -> str:
+def _import_stem(filename: str) -> tuple[str, str]:
     name = os.path.basename((filename or "").replace("\\", "/")).strip()
-    if not name.lower().endswith(".epub"):
-        raise ValueError("只支持导入 .epub 文件")
-    stem = name[:-5].strip().strip(".")
+    ext = os.path.splitext(name)[1].lower()
+    if ext not in ALLOWED_IMPORT_EXTS:
+        raise ValueError("只支持导入 .epub 或 .txt 文件")
+    stem = name[: -len(ext)].strip().strip(".")
     if not stem:
         raise ValueError("文件名无效")
     stem = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", stem).strip().strip(".")
     if not stem:
         raise ValueError("文件名无效")
-    return stem[:120].rstrip(" .")
+    return stem[:120].rstrip(" ."), ext
 
 
 def _validate_epub(path: str) -> None:
@@ -275,16 +304,20 @@ def _validate_epub(path: str) -> None:
 
 @app.post("/api/books/import")
 async def import_book(file: UploadFile = File(...)):
-    """接收上传的 EPUB，解析后写入书库并返回书籍信息。"""
+    """接收上传的 EPUB / TXT，解析后写入书库并返回书籍信息。"""
     try:
-        stem = _import_stem(file.filename)
+        stem, ext = _import_stem(file.filename)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
     book_id = stem + "_data"
     output_dir = os.path.join(BOOKS_DIR, book_id)
     tmp_dir = tempfile.mkdtemp(prefix="reader3-import-")
-    tmp_path = os.path.join(tmp_dir, "upload.epub")
+    tmp_path = os.path.join(tmp_dir, "upload" + ext)
+    source_name = os.path.basename(
+        (file.filename or ("book" + ext)).replace("\\", "/")
+    )
+    max_bytes = MAX_TXT_IMPORT_BYTES if ext == ".txt" else MAX_IMPORT_BYTES
 
     try:
         size = 0
@@ -294,16 +327,17 @@ async def import_book(file: UploadFile = File(...)):
                 if not chunk:
                     break
                 size += len(chunk)
-                if size > MAX_IMPORT_BYTES:
+                if size > max_bytes:
                     raise HTTPException(
                         status_code=413,
-                        detail=f"文件过大，最大支持 {MAX_IMPORT_BYTES // (1024 * 1024)} MB",
+                        detail=f"文件过大，最大支持 {max_bytes // (1024 * 1024)} MB",
                     )
                 out.write(chunk)
         if size == 0:
             raise HTTPException(status_code=400, detail="上传的文件为空")
 
-        _validate_epub(tmp_path)
+        if ext == ".epub":
+            _validate_epub(tmp_path)
 
         async with _IMPORT_LOCK:
             if os.path.isdir(output_dir):
@@ -314,10 +348,14 @@ async def import_book(file: UploadFile = File(...)):
 
             ok = False
             try:
-                book = await run_in_threadpool(process_epub, tmp_path, output_dir)
+                if ext == ".epub":
+                    book = await run_in_threadpool(process_epub, tmp_path, output_dir)
+                else:
+                    book = await run_in_threadpool(
+                        process_txt, tmp_path, output_dir, source_name
+                    )
                 if not book.spine:
-                    raise ValueError("EPUB 中没有可阅读的章节")
-                source_name = os.path.basename((file.filename or "book.epub").replace("\\", "/"))
+                    raise ValueError("文件中没有可阅读的章节")
                 book.source_file = source_name[:200]
                 await run_in_threadpool(save_to_pickle, book, output_dir)
                 try:

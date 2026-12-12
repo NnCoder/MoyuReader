@@ -1,5 +1,6 @@
 """
-Parses an EPUB file into a structured object that can be used to serve the book via a web interface.
+Parses an EPUB / TXT file into a structured object that can be used to serve
+the book via a web interface.
 """
 
 import os
@@ -296,14 +297,23 @@ if __name__ == "__main__":
 
     import sys
     if len(sys.argv) < 2:
-        print("Usage: python reader3.py <file.epub>")
+        print("Usage: python reader3.py <file.epub|file.txt>")
         sys.exit(1)
 
-    epub_file = sys.argv[1]
-    assert os.path.exists(epub_file), "File not found."
-    out_dir = os.path.splitext(epub_file)[0] + "_data"
+    source_file = sys.argv[1]
+    assert os.path.exists(source_file), "File not found."
+    out_dir = os.path.splitext(source_file)[0] + "_data"
+    ext = os.path.splitext(source_file)[1].lower()
 
-    book_obj = process_epub(epub_file, out_dir)
+    if ext == ".epub":
+        book_obj = process_epub(source_file, out_dir)
+    elif ext == ".txt":
+        from txt_import import process_txt
+        book_obj = process_txt(source_file, out_dir)
+    else:
+        print("Unsupported format. Use .epub or .txt.")
+        sys.exit(1)
+
     save_to_pickle(book_obj, out_dir)
     print("\n--- Summary ---")
     print(f"Title: {book_obj.metadata.title}")

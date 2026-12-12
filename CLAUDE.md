@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A self-hosted EPUB reader that turns an `.epub` into a browsable web library so you can read a book one chapter at a time and copy-paste text into an LLM. It is intentionally small and simple (no database, no tests, no build step).
+A self-hosted reader that turns an `.epub` or `.txt` into a browsable web library so you can read a book one chapter at a time and copy-paste text into an LLM. It is intentionally small and simple (no database, no tests, no build step).
 
 ## Commands
 
@@ -12,7 +12,7 @@ This project uses [uv](https://docs.astral.sh/uv/) (Python 3.10, pinned in `.pyt
 
 ```bash
 uv sync                          # install dependencies from pyproject.toml / uv.lock
-uv run reader3.py <file.epub>    # process one EPUB into <name>_data/ (registers it to the library)
+uv run reader3.py <file.epub|file.txt>  # process one book into <name>_data/ (registers it to the library)
 uv run server.py                 # start the web server at http://127.0.0.1:8123
 pnpm --dir desktop run tauri dev # optional desktop shell (starts the server automatically)
 ```
@@ -23,7 +23,7 @@ There is no test suite, linter, or formatter configured. To delete a book from t
 
 Two entry points with a strict producer/consumer split:
 
-- **`reader3.py`** (producer) — CLI that parses an EPUB offline and persists the result.
+- **`reader3.py`** (producer) — CLI that parses an EPUB offline and persists the result; `txt_import.py` does the same for plain text.
 - **`server.py`** (consumer) — FastAPI web server that reads persisted books and serves HTML.
 
 ### Processing pipeline (`reader3.py`)
@@ -37,13 +37,26 @@ Two entry points with a strict producer/consumer split:
 5. The **spine** (linear reading order) is iterated to build `ChapterContent` objects: decode/fix `<img src>`, strip dangerous tags (`clean_html_content`), extract only `<body>` inner HTML, and derive plain text (`extract_plain_text`).
 6. Everything is assembled into the `Book` dataclass and pickled.
 
+### TXT pipeline (`txt_import.py`)
+
+`process_txt()` produces the same `Book`/`ChapterContent`/`TOCEntry` objects, so serving, companion analysis, and reading-position logic are unchanged. It is stdlib-only (no extra dependency):
+
+1. Decode bytes: BOM (UTF-8/UTF-16/UTF-32) → strict UTF-8 → otherwise GB18030 vs BIG5 (`big5hkscs`) scored by the density of common Chinese characters and punctuation, with BOM-less UTF-16 candidates added when NUL bytes are present. A score gap is normally large (~900 vs ~70).
+2. Extract `书名: / 作者:` lines from the front matter (before the first heading, max 40 lines); the filename stem is the title fallback.
+3. Split on headings: `第X章/回/节/话/集` (chapter) and `第X卷/部/篇` (volume), plus `楔子/序章/番外/…` and English `Chapter N / Part X`. Heading-only sections are skipped (this also drops the chapter list some TXT files put at the top), but volume entries stay in the TOC and point at their first chapter.
+4. TOC shape: volumes (if any) are top-level TOC entries with chapters as children; otherwise a synthetic root entry (book title) holds all chapters. This matters because `companion.get_volumes()` splits analysis units by **top-level** TOC entries — a flat TOC would create one volume per chapter.
+5. With no recognizable heading, fall back to ~15,000-character chunks (`第 N 节`), split at sentence punctuation where possible.
+6. Each non-empty section becomes one spine page: plain text is converted to `<h2>heading</h2>` + `<p>` paragraphs (blank-line/line-length heuristics decide hard-wrapped vs one-paragraph-per-line English), and the plain-text field joins paragraphs with blank lines for copy/search/AI.
+
+TXT imports have no images; everything else (library cards, reading position, novel mode) works identically.
+
 ### Data model (in `reader3.py`)
 
 The master object is `Book` (`metadata`, `spine`, `toc`, `images`, plus `source_file`/`processed_at`/`version`). A physical EPUB file is a `ChapterContent`; a logical navigation entry is a `TOCEntry` (recursive via `children`). The distinction matters: one spine file can back multiple TOC entries.
 
 ### Persistence
 
-The whole `Book` is serialized with `pickle` to `<name>_data/book.pkl`. `server.py` loads it with `load_book_cached()` (`@lru_cache(maxsize=10)`), keyed by folder name — so re-running the server does not re-read the EPUB, but editing `reader3.py` requires re-processing books.
+The whole `Book` is serialized with `pickle` to `<name>_data/book.pkl`. `server.py` loads it with `load_book_cached()` (`@lru_cache(maxsize=10)`), keyed by folder name — so re-running the server does not re-read the source file, but editing `reader3.py` or `txt_import.py` requires re-processing books.
 
 The library also keeps a light `<name>_data/meta.json` summary (`id/title/authors/chapters/processed_at/source_file`) so the home page does not unpickle every `book.pkl`. It is written atomically by `_write_summary()`; legacy folders without it fall back to `book.pkl` once and get the cache written best-effort. Re-processing a book rebuilds the folder, so the cache is refreshed next scan.
 
@@ -52,22 +65,24 @@ The library also keeps a light `<name>_data/meta.json` summary (`id/title/author
 - `BOOKS_DIR = "."` (hardcoded). The library view scans the current directory for folders ending in `_data` that contain a `book.pkl`.
 - Routes:
   - `/` — library listing (`library.html`)
-  - `POST /api/books/import` — multipart EPUB upload (`file`); streams to a temp file, validates the zip/HTML, then runs `process_epub` + `save_to_pickle` into `<stem>_data`. Rejects non-EPUB names (400), duplicates (409), invalid/empty EPUBs (400), and files over `MAX_IMPORT_BYTES` (200 MB; 413). Partial output is removed on failure.
+  - `POST /api/books/import` — multipart EPUB/TXT upload (`file`); streams to a temp file, validates the EPUB zip/HTML when needed, then runs `process_epub` or `process_txt` + `save_to_pickle` into `<stem>_data`. Rejects other extensions (400), duplicates (409), invalid/empty files (400), EPUBs over `MAX_IMPORT_BYTES` (200 MB) and TXT over `MAX_TXT_IMPORT_BYTES` (50 MB) with 413. TXT is parsed with the original upload name so the title falls back to the real filename, not `upload.txt`. Partial output is removed on failure.
   - `/read/{book_id}` — redirects to chapter 0
   - `/read/{book_id}/{chapter_index}` — reader page (`reader.html`)
   - `/read/{book_id}/images/{image_name}` — serves extracted images via `FileResponse`
   - `/settings` — AI key/model settings page (`settings.html`)
   - `GET/POST /api/settings/ai` — read/update AI settings; POST is JSON, never returns the raw key
-- The `limit_import_request` middleware checks `Content-Length` before the multipart body is parsed, so oversized uploads are rejected early. It is path-scoped to `/api/books/import`.
+- The `limit_import_request` middleware checks `Content-Length` before the multipart body is parsed, so uploads over the global 200 MB cap are rejected early. It is path-scoped to `/api/books/import`; the stricter 50 MB TXT cap is enforced while streaming (the extension is only known after the filename is parsed).
 - Imports are serialized by `_IMPORT_LOCK`; the output folder is built in place and removed if processing fails. `load_book_cached.cache_clear()` runs after a successful import.
 
 ### Templates (`templates/`)
 
 `reader.html` does the TOC→spine index resolution in client-side JavaScript: Jinja renders a `spineMap` (`{href: order}`) and `findAndGo()` maps a TOC filename to a `/read/{book_id}/{index}` route. Linear Prev/Next navigation is computed server-side from `chapter_index`. Keep both in mind when changing TOC or navigation behavior.
 
+The fixed top bar (`#reading-bar`) shows book/chapter title and `本章/全书` progress, hides while scrolling down, and returns on scroll-up or hover near the top. `server.py` resolves the chapter label with `_find_toc_title()` — the deepest TOC entry pointing at the current spine file, because one file can back several entries (book → part → chapter). The last inline script in `reader.html` also owns the TOC filter/read marks, copy-chapter/copy-selection with toast, keyboard shortcuts (`←/→`, `Home/End`, `Esc`), the ≤900px sidebar drawer, and image lazy-loading. Per-chapter read progress lives in `localStorage["reader3-chapters:<book_id>"]` as `{chapterIndex: maxRatio}`; a title gets the read mark at ≥98%. Copy uses the rendered `.book-content` `innerText` (it preserves paragraph breaks) and falls back to the server-extracted text embedded as JSON.
+
 Reading position is remembered in `localStorage["reader3-last-position:<book_id>"]` as `{chapter, ratio, at}`. `reader.html` saves it on scroll (debounced), `pagehide`, and tab hide; on open it restores the saved `ratio` for the current chapter — but only after the companion init (`reader3-ready`) and `load`, and it keeps re-aligning while the content height shifts (novel-mode highlights/panel change the scrollable height, and scroll anchoring would otherwise distort the ratio), suppressing saves until layout is stable. `library.html` reads the same key to rewrite each card's link to the saved chapter ("继续阅读") and show the last-read line.
 
-`library.html` is a self-contained page: gradient "covers" are derived server-side from the title (first alphanumeric character + a CRC32-selected palette), cards show chapter count/date/reading progress, and a client-side search filters on title + author. The `＋ 导入书籍` dialog supports click-to-pick and drag & drop (anywhere on the page), uploads with `XMLHttpRequest` progress, and displays `detail` from the import endpoint. The dialog's busy state blocks closing/backdrop/Esc while an upload is in flight; on success it reloads the library.
+`library.html` is a self-contained page: gradient "covers" are derived server-side from the title (first alphanumeric character + a CRC32-selected palette), cards show chapter count/date/reading progress, and a client-side search filters on title + author. The `＋ 导入书籍` dialog accepts `.epub` / `.txt`, supports click-to-pick and drag & drop (anywhere on the page), uploads with `XMLHttpRequest` progress, and displays `detail` from the import endpoint. The dialog's busy state blocks closing/backdrop/Esc while an upload is in flight; on success it reloads the library.
 
 ### Desktop shell (`desktop/`, Tauri 2)
 
@@ -83,7 +98,7 @@ Reading position is remembered in `localStorage["reader3-last-position:<book_id>
 
 ## Porting / replication
 
-`docs/IMPLEMENTATION.md` records the design reasoning and processing pipeline in full, aimed at replicating this reader to other platforms. Read it before restructuring the EPUB-parsing logic or porting to another client/framework. Key boundary: the parsing pipeline (`reader3.py`) is platform-agnostic; only serialization (`pickle`) and the serving/UI layer (`server.py` + templates) need to change per platform.
+`docs/IMPLEMENTATION.md` records the design reasoning and processing pipeline in full, aimed at replicating this reader to other platforms. Read it before restructuring the EPUB-parsing logic or porting to another client/framework. Key boundary: the parsing pipelines (`reader3.py` for EPUB, `txt_import.py` for plain text) are platform-agnostic; only serialization (`pickle`) and the serving/UI layer (`server.py` + templates) need to change per platform.
 
 ## AI 伴读（小说模式）
 
@@ -100,6 +115,7 @@ Key endpoints (under `/api/companion/{book_id}`): `GET /` (state + analysis stat
 
 ## Gotchas
 
-- Content is rendered with `{{ content | safe }}`; safety relies on `clean_html_content()` stripping scripts/iframes/forms/inputs/comments, not on output escaping.
+- Content is rendered with `{{ content | safe }}`; safety relies on `clean_html_content()` stripping scripts/iframes/forms/inputs/comments, not on output escaping. TXT content is escaped when `txt_import.py` builds its `<h2>/<p>` HTML, so no EPUB-specific cleaning runs on it.
 - Image serving sanitizes with `os.path.basename()` only; `BOOKS_DIR` being `.` means path handling assumes the server runs from the project root.
-- `reader3.py` deletes and rebuilds the entire `output_dir` on every run (`shutil.rmtree`).
+- `reader3.py` deletes and rebuilds the entire `output_dir` on every run (`shutil.rmtree`); `process_txt` does the same after parsing succeeds.
+- TXT chapter/volume detection is regex- and heuristic-based (`_CN_HEADING`, `_CN_SPECIAL`, `_EN_HEADING`); a line that starts like a heading but is prose can create a spurious chapter. Heading-only sections are skipped, which also removes the chapter list many TXT files put at the top.

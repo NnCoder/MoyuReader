@@ -2,7 +2,7 @@
 
 ![reader3](reader3.png)
 
-A lightweight, self-hosted EPUB reader that lets you read through EPUB books one chapter at a time. This makes it very easy to copy paste the contents of a chapter to an LLM, to read along. Basically - get epub books (e.g. [Project Gutenberg](https://www.gutenberg.org/) has many), open them up in this reader, copy paste text around to your favorite LLM, and read together and along.
+A lightweight, self-hosted ebook reader that lets you read through EPUB or plain-text (TXT) books one chapter at a time. This makes it very easy to copy paste the contents of a chapter to an LLM, to read along. Basically - get epub books (e.g. [Project Gutenberg](https://www.gutenberg.org/) has many), open them up in this reader, copy paste text around to your favorite LLM, and read together and along.
 
 This project was 90% vibe coded just to illustrate how one can very easily [read books together with LLMs](https://x.com/karpathy/status/1990577951671509438). I'm not going to support it in any way, it's provided here as is for other people's inspiration and I don't intend to improve it. Code is ephemeral now and libraries are over, ask your LLM to change it in whatever way you like.
 
@@ -14,13 +14,23 @@ The project uses [uv](https://docs.astral.sh/uv/). So for example, download [Dra
 uv run reader3.py dracula.epub
 ```
 
-This creates the directory `dracula_data`, which registers the book to your local library. We can then run the server:
+Plain text works the same way:
+
+```bash
+uv run reader3.py novel.txt
+```
+
+TXT files are decoded automatically (UTF-8, GB18030, BIG5, and UTF-16 are detected), split on chapter headings such as `第一章` / `第1卷` / `Chapter 1`, and grouped by volume when the text has them. If no headings are found, the text is split into ~15,000-character sections so a chapter stays small enough to paste into an LLM.
+
+Either command creates the directory `<name>_data`, which registers the book to your local library. We can then run the server:
 
 ```bash
 uv run server.py
 ```
 
-And visit [localhost:8123](http://localhost:8123/) to see your current Library. You can also import EPUBs from the library page: click **＋ 导入书籍** and pick a file, or drag an EPUB anywhere onto the page. Uploads are limited to 200 MB compressed (1 GB uncompressed); importing a book whose `<name>_data` folder already exists is rejected, so delete that folder first if you want to re-import it. You can easily add more books, or delete them from your library by deleting the folder. It's not supposed to be complicated or complex.
+And visit [localhost:8123](http://localhost:8123/) to see your current Library. You can also import books from the library page: click **＋ 导入书籍** and pick an EPUB or TXT file, or drag one anywhere onto the page. EPUB uploads are limited to 200 MB compressed (1 GB uncompressed); TXT uploads are limited to 50 MB. Importing a book whose `<name>_data` folder already exists is rejected, so delete that folder first if you want to re-import it. You can easily add more books, or delete them from your library by deleting the folder. It's not supposed to be complicated or complex.
+
+While reading, a translucent top bar shows the book/chapter title and chapter/book progress. Use `←`/`→` for previous/next chapter, `Home`/`End` for the start/end of the current chapter, and the bar buttons to copy the whole chapter or the current selection. On narrow windows the table of contents becomes a drawer opened with ☰; the TOC also has a filter box, marks finished chapters, and scrolls to the current chapter automatically.
 
 ## Desktop app (optional)
 
