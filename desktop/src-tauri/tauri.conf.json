@@ -11,7 +11,7 @@
       {
         "label": "main",
         "title": "Reader3",
-        "url": "http://127.0.0.1:8123",
+        "url": "index.html",
         "width": 1280,
         "height": 860,
         "minWidth": 900,

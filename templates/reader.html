@@ -106,7 +106,11 @@
 
         .cp-header { padding: 14px 16px; border-bottom: 1px solid #eee; display: flex; align-items: center; justify-content: space-between; font-family: -apple-system, sans-serif; }
         .cp-header .close { cursor: pointer; color: #999; font-size: 1.1em; }
+        .cp-actions { display: flex; align-items: center; gap: 12px; }
+        .cp-settings { color: #999; text-decoration: none; font-size: 1em; line-height: 1; }
+        .cp-settings:hover { color: #d63384; }
         .cp-status { padding: 8px 16px; font-size: 0.78em; color: #999; font-family: -apple-system, sans-serif; min-height: 1.2em; }
+        .cp-status a { color: #d63384; }
 
         .cp-tabs { display: flex; border-bottom: 1px solid #eee; font-family: -apple-system, sans-serif; }
         .cp-tab { flex: 1; text-align: center; padding: 10px; cursor: pointer; font-size: 0.9em; color: #666; }
@@ -391,7 +395,10 @@
 <div id="companion-panel">
   <div class="cp-header">
     <strong>小说模式 · 角色关系 <span id="cp-volume" style="font-weight:normal;color:#999"></span></strong>
-    <span class="close" id="cp-close">✕</span>
+    <div class="cp-actions">
+      <a class="cp-settings" href="/settings" title="AI 设置" aria-label="AI 设置">⚙</a>
+      <span class="close" id="cp-close">✕</span>
+    </div>
   </div>
   <div class="cp-status" id="cp-status"></div>
   <div class="cp-tabs">
@@ -1457,7 +1464,7 @@
       if (res.ok) await pollAnalysis(through);
       else {
         const err = await res.json().catch(() => ({ detail: "请求失败" }));
-        setStatus(esc(err.detail || "分析请求失败"));
+        setStatus(esc(err.detail || "分析请求失败") + " · <a href=\"/settings\">检查 AI 设置</a>");
       }
     } catch (e) { setStatus("分析失败: " + esc(e.message)); }
   }
@@ -1469,7 +1476,7 @@
     applyState();
     const done = companionState && companionState.analyzed_through >= through;
     if (data.analysis.status === "error") {
-      setStatus("分析出错: " + esc(data.analysis.message || ""));
+      setStatus("分析出错: " + esc(data.analysis.message || "") + " · <a href=\"/settings\">检查 AI 设置</a>");
       return;
     }
     if (done && data.analysis.status !== "running") {
@@ -1507,7 +1514,7 @@
         setStatus("已跟上进度（已读完第 " + (companionState.analyzed_through + 1) + " 节）");
       }
     } else {
-      setStatus("未配置 DEEPSEEK_API_KEY，使用手动模式（可手动添加角色和关系）");
+      setStatus("未配置 AI Key，使用手动模式（可手动添加角色和关系） · <a href=\"/settings\">去配置</a>");
     }
     if (localStorage.getItem("reader3-novel-mode") === "1") setNovelMode(true);
   }

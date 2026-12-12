@@ -1,17 +1,25 @@
 import asyncio
+import json
 import os
 import pickle
+import re
+import shutil
+import tempfile
+import zipfile
+import zlib
 from functools import lru_cache
 from typing import Optional
 
-from fastapi import FastAPI, Request, HTTPException
-from fastapi.responses import HTMLResponse, FileResponse
+from fastapi import FastAPI, Request, HTTPException, File, UploadFile
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import HTMLResponse, FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 import companion
 import deepseek
-from reader3 import Book, BookMetadata, ChapterContent, TOCEntry
+import settings
+from reader3 import Book, BookMetadata, ChapterContent, TOCEntry, process_epub, save_to_pickle
 
 app = FastAPI()
 templates = Jinja2Templates(directory="templates")
@@ -19,9 +27,33 @@ templates = Jinja2Templates(directory="templates")
 # Where are the book folders located?
 BOOKS_DIR = "."
 
-# AI 伴读（小说模式）配置与后台任务
-DEEPSEEK_API_KEY = deepseek.get_api_key()
+# 导入限制与元数据缓存（避免书库页为每本书加载整本 pickle）
+MAX_IMPORT_BYTES = 200 * 1024 * 1024
+MAX_IMPORT_UNCOMPRESSED_BYTES = 1024 * 1024 * 1024
+META_FILE = "meta.json"
+_IMPORT_LOCK = asyncio.Lock()
+
+# AI 伴读（小说模式）后台任务
 _ANALYSIS_JOBS = {}
+
+
+@app.middleware("http")
+async def limit_import_request(request: Request, call_next):
+    """在解析 multipart 之前先用 Content-Length 挡掉过大的上传。"""
+    if request.url.path == "/api/books/import":
+        length = request.headers.get("content-length")
+        if length:
+            try:
+                too_large = int(length) > MAX_IMPORT_BYTES + 1024 * 1024
+            except ValueError:
+                too_large = False
+            if too_large:
+                return JSONResponse(
+                    {"detail": f"文件过大，最大支持 {MAX_IMPORT_BYTES // (1024 * 1024)} MB"},
+                    status_code=413,
+                )
+    return await call_next(request)
+
 
 @lru_cache(maxsize=10)
 def load_book_cached(folder_name: str) -> Optional[Book]:
@@ -41,26 +73,126 @@ def load_book_cached(folder_name: str) -> Optional[Book]:
         print(f"Error loading book {folder_name}: {e}")
         return None
 
-@app.get("/", response_class=HTMLResponse)
-async def library_view(request: Request):
-    """Lists all available processed books."""
-    books = []
+_COVER_PALETTES = [
+    ("#d63384", "#7c3aed"),
+    ("#f97316", "#db2777"),
+    ("#0ea5e9", "#2563eb"),
+    ("#10b981", "#0f766e"),
+    ("#8b5cf6", "#4f46e5"),
+    ("#f59e0b", "#b45309"),
+    ("#ef4444", "#991b1b"),
+    ("#14b8a6", "#0e7490"),
+]
 
-    # Scan directory for folders ending in '_data' that have a book.pkl
+
+def _book_summary(book_id: str, book: Book) -> dict:
+    title = (book.metadata.title or "Untitled").strip()
+    authors = [a for a in (book.metadata.authors or []) if a]
+    return {
+        "id": book_id,
+        "title": title,
+        "authors": authors,
+        "author": ", ".join(authors),
+        "chapters": len(book.spine),
+        "processed_at": book.processed_at or "",
+        "source_file": book.source_file or "",
+    }
+
+
+def _write_summary(book_id: str, summary: dict) -> None:
+    folder = os.path.join(BOOKS_DIR, book_id)
+    path = os.path.join(folder, META_FILE)
+    fd, tmp = tempfile.mkstemp(prefix=".meta.", suffix=".tmp", dir=folder)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(summary, f, ensure_ascii=False, indent=2)
+        os.replace(tmp, path)
+    except OSError:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def _read_summary(book_id: str) -> Optional[dict]:
+    path = os.path.join(BOOKS_DIR, book_id, META_FILE)
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError, OSError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    title = data.get("title")
+    authors = data.get("authors")
+    chapters = data.get("chapters")
+    if not isinstance(title, str) or not isinstance(authors, list):
+        return None
+    if not isinstance(chapters, int) or chapters < 0:
+        return None
+    authors = [str(a) for a in authors]
+    return {
+        "id": book_id,
+        "title": title,
+        "authors": authors,
+        "author": ", ".join(authors),
+        "chapters": chapters,
+        "processed_at": str(data.get("processed_at") or ""),
+        "source_file": str(data.get("source_file") or ""),
+    }
+
+
+def _load_summary(book_id: str) -> Optional[dict]:
+    """优先读 meta.json；老书库没有缓存时退回加载 book.pkl，并补写缓存。"""
+    summary = _read_summary(book_id)
+    if summary:
+        return summary
+
+    book = load_book_cached(book_id)
+    if not book:
+        return None
+    summary = _book_summary(book_id, book)
+    try:
+        _write_summary(book_id, summary)
+    except OSError:
+        pass
+    return summary
+
+
+def _decorate_summary(summary: dict) -> dict:
+    title = summary["title"] or "Untitled"
+    initial = "书"
+    for ch in title:
+        if ch.isalnum():
+            initial = ch.upper()
+            break
+    palette = _COVER_PALETTES[zlib.crc32(title.encode("utf-8")) % len(_COVER_PALETTES)]
+    return {**summary, "initial": initial, "cover_from": palette[0], "cover_to": palette[1]}
+
+
+def list_books() -> list:
+    books = []
     if os.path.exists(BOOKS_DIR):
         for item in os.listdir(BOOKS_DIR):
             if item.endswith("_data") and os.path.isdir(item):
-                # Try to load it to get the title
-                book = load_book_cached(item)
-                if book:
-                    books.append({
-                        "id": item,
-                        "title": book.metadata.title,
-                        "author": ", ".join(book.metadata.authors),
-                        "chapters": len(book.spine)
-                    })
+                summary = _load_summary(item)
+                if summary:
+                    books.append(_decorate_summary(summary))
+    books.sort(key=lambda b: (b["processed_at"], b["title"].lower()), reverse=True)
+    return books
 
-    return templates.TemplateResponse("library.html", {"request": request, "books": books})
+
+@app.get("/", response_class=HTMLResponse)
+async def library_view(request: Request):
+    """Lists all available processed books."""
+    books = await run_in_threadpool(list_books)
+    return templates.TemplateResponse("library.html", {
+        "request": request,
+        "books": books,
+        "total_chapters": sum(b["chapters"] for b in books),
+        "max_import_mb": MAX_IMPORT_BYTES // (1024 * 1024),
+    })
 
 @app.get("/read/{book_id}", response_class=HTMLResponse)
 async def redirect_to_first_chapter(book_id: str):
@@ -112,6 +244,133 @@ async def serve_image(book_id: str, image_name: str):
     return FileResponse(img_path)
 
 
+# --- 导入 EPUB ---
+
+def _import_stem(filename: str) -> str:
+    name = os.path.basename((filename or "").replace("\\", "/")).strip()
+    if not name.lower().endswith(".epub"):
+        raise ValueError("只支持导入 .epub 文件")
+    stem = name[:-5].strip().strip(".")
+    if not stem:
+        raise ValueError("文件名无效")
+    stem = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", stem).strip().strip(".")
+    if not stem:
+        raise ValueError("文件名无效")
+    return stem[:120].rstrip(" .")
+
+
+def _validate_epub(path: str) -> None:
+    try:
+        with zipfile.ZipFile(path) as zf:
+            infos = zf.infolist()
+            if sum(i.file_size for i in infos) > MAX_IMPORT_UNCOMPRESSED_BYTES:
+                raise HTTPException(status_code=400, detail="EPUB 解压后体积过大，已拒绝导入")
+            if not any(i.filename.lower().endswith((".html", ".xhtml", ".htm")) for i in infos):
+                raise HTTPException(status_code=400, detail="不是有效的 EPUB 文件（没有可阅读的 HTML 章节）")
+    except zipfile.BadZipFile:
+        raise HTTPException(status_code=400, detail="不是有效的 EPUB 文件（无法解压）") from None
+    except OSError as e:
+        raise HTTPException(status_code=400, detail=f"读取 EPUB 失败：{e}") from e
+
+
+@app.post("/api/books/import")
+async def import_book(file: UploadFile = File(...)):
+    """接收上传的 EPUB，解析后写入书库并返回书籍信息。"""
+    try:
+        stem = _import_stem(file.filename)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    book_id = stem + "_data"
+    output_dir = os.path.join(BOOKS_DIR, book_id)
+    tmp_dir = tempfile.mkdtemp(prefix="reader3-import-")
+    tmp_path = os.path.join(tmp_dir, "upload.epub")
+
+    try:
+        size = 0
+        with open(tmp_path, "wb") as out:
+            while True:
+                chunk = await file.read(1024 * 1024)
+                if not chunk:
+                    break
+                size += len(chunk)
+                if size > MAX_IMPORT_BYTES:
+                    raise HTTPException(
+                        status_code=413,
+                        detail=f"文件过大，最大支持 {MAX_IMPORT_BYTES // (1024 * 1024)} MB",
+                    )
+                out.write(chunk)
+        if size == 0:
+            raise HTTPException(status_code=400, detail="上传的文件为空")
+
+        _validate_epub(tmp_path)
+
+        async with _IMPORT_LOCK:
+            if os.path.isdir(output_dir):
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"书库中已存在「{stem}」，请先删除 {book_id} 目录再导入",
+                )
+
+            ok = False
+            try:
+                book = await run_in_threadpool(process_epub, tmp_path, output_dir)
+                if not book.spine:
+                    raise ValueError("EPUB 中没有可阅读的章节")
+                source_name = os.path.basename((file.filename or "book.epub").replace("\\", "/"))
+                book.source_file = source_name[:200]
+                await run_in_threadpool(save_to_pickle, book, output_dir)
+                try:
+                    _write_summary(book_id, _book_summary(book_id, book))
+                except OSError:
+                    pass
+                ok = True
+            except Exception as e:
+                raise HTTPException(status_code=400, detail=f"导入失败：{e}") from e
+            finally:
+                if not ok:
+                    shutil.rmtree(output_dir, ignore_errors=True)
+
+        load_book_cached.cache_clear()
+        return {
+            "id": book_id,
+            "title": book.metadata.title,
+            "author": ", ".join(book.metadata.authors),
+            "chapters": len(book.spine),
+        }
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+        try:
+            await file.close()
+        except Exception:
+            pass
+
+
+# --- 设置 ---
+
+@app.get("/settings", response_class=HTMLResponse)
+async def settings_view(request: Request):
+    """AI Key 等本地设置页。"""
+    return templates.TemplateResponse("settings.html", {"request": request, "ai": settings.ai_status()})
+
+
+@app.get("/api/settings/ai")
+async def get_ai_settings():
+    return settings.ai_status()
+
+
+@app.post("/api/settings/ai")
+async def save_ai_settings(payload: dict):
+    try:
+        return settings.update_ai_settings(
+            api_key=payload.get("api_key"),
+            model=payload.get("model"),
+            base_url=payload.get("base_url"),
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
 # --- AI 伴读（小说模式） ---
 
 _CATCHUP_DELAY = 1.5
@@ -136,6 +395,9 @@ async def _catchup_worker(book_id: str, volume_index: int) -> None:
         book = load_book_cached(book_id)
         if not book:
             raise RuntimeError("Book not found")
+        api_key = deepseek.get_api_key()
+        if not api_key:
+            raise RuntimeError("未配置 AI Key，请先在设置页配置")
         vol = next((v for v in companion.get_volumes(book) if v.index == volume_index), None)
         if vol is None:
             raise RuntimeError("Volume not found")
@@ -146,7 +408,7 @@ async def _catchup_worker(book_id: str, volume_index: int) -> None:
             if target < vol.start or start > target or start > vol.end:
                 break
             before = (state.analyzed_through, state.next_offset)
-            state = await companion.analyze_step(book, _companion_dir(book_id), state, DEEPSEEK_API_KEY, target)
+            state = await companion.analyze_step(book, _companion_dir(book_id), state, api_key, target)
             if (state.analyzed_through, state.next_offset) == before:
                 break
             await asyncio.sleep(_CATCHUP_DELAY)
@@ -180,9 +442,10 @@ async def companion_status(book_id: str, chapter: int = 0):
             status = job.get("status", "done")
             message = job.get("message", "")
 
+    cfg = settings.get_ai_settings()
     return {
-        "api_configured": bool(DEEPSEEK_API_KEY),
-        "model": os.environ.get("DEEPSEEK_MODEL", deepseek.DEFAULT_MODEL),
+        "api_configured": bool(cfg["api_key"]),
+        "model": cfg["model"],
         "state": companion.to_dict(state),
         "volume": {"index": vol.index, "title": vol.title},
         "volumes": [{"index": v.index, "title": v.title, "start": v.start, "end": v.end} for v in companion.get_volumes(book)],
@@ -195,8 +458,8 @@ async def companion_analyze(book_id: str, through: int = 0):
     book = load_book_cached(book_id)
     if not book:
         raise HTTPException(status_code=404, detail="Book not found")
-    if not DEEPSEEK_API_KEY:
-        raise HTTPException(status_code=400, detail="未配置 DEEPSEEK_API_KEY")
+    if not deepseek.get_api_key():
+        raise HTTPException(status_code=400, detail="未配置 AI Key，请先在设置页配置")
 
     through = max(0, min(through, len(book.spine) - 1))
     vol = companion.volume_of(book, through)

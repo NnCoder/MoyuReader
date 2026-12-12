@@ -14,7 +14,7 @@ This project uses [uv](https://docs.astral.sh/uv/) (Python 3.10, pinned in `.pyt
 uv sync                          # install dependencies from pyproject.toml / uv.lock
 uv run reader3.py <file.epub>    # process one EPUB into <name>_data/ (registers it to the library)
 uv run server.py                 # start the web server at http://127.0.0.1:8123
-pnpm --dir desktop run tauri dev # optional desktop shell (server must already be running)
+pnpm --dir desktop run tauri dev # optional desktop shell (starts the server automatically)
 ```
 
 There is no test suite, linter, or formatter configured. To delete a book from the library, delete its `<name>_data/` directory.
@@ -45,14 +45,21 @@ The master object is `Book` (`metadata`, `spine`, `toc`, `images`, plus `source_
 
 The whole `Book` is serialized with `pickle` to `<name>_data/book.pkl`. `server.py` loads it with `load_book_cached()` (`@lru_cache(maxsize=10)`), keyed by folder name — so re-running the server does not re-read the EPUB, but editing `reader3.py` requires re-processing books.
 
+The library also keeps a light `<name>_data/meta.json` summary (`id/title/authors/chapters/processed_at/source_file`) so the home page does not unpickle every `book.pkl`. It is written atomically by `_write_summary()`; legacy folders without it fall back to `book.pkl` once and get the cache written best-effort. Re-processing a book rebuilds the folder, so the cache is refreshed next scan.
+
 ### Web server (`server.py`)
 
 - `BOOKS_DIR = "."` (hardcoded). The library view scans the current directory for folders ending in `_data` that contain a `book.pkl`.
 - Routes:
   - `/` — library listing (`library.html`)
+  - `POST /api/books/import` — multipart EPUB upload (`file`); streams to a temp file, validates the zip/HTML, then runs `process_epub` + `save_to_pickle` into `<stem>_data`. Rejects non-EPUB names (400), duplicates (409), invalid/empty EPUBs (400), and files over `MAX_IMPORT_BYTES` (200 MB; 413). Partial output is removed on failure.
   - `/read/{book_id}` — redirects to chapter 0
   - `/read/{book_id}/{chapter_index}` — reader page (`reader.html`)
   - `/read/{book_id}/images/{image_name}` — serves extracted images via `FileResponse`
+  - `/settings` — AI key/model settings page (`settings.html`)
+  - `GET/POST /api/settings/ai` — read/update AI settings; POST is JSON, never returns the raw key
+- The `limit_import_request` middleware checks `Content-Length` before the multipart body is parsed, so oversized uploads are rejected early. It is path-scoped to `/api/books/import`.
+- Imports are serialized by `_IMPORT_LOCK`; the output folder is built in place and removed if processing fails. `load_book_cached.cache_clear()` runs after a successful import.
 
 ### Templates (`templates/`)
 
@@ -60,14 +67,19 @@ The whole `Book` is serialized with `pickle` to `<name>_data/book.pkl`. `server.
 
 Reading position is remembered in `localStorage["reader3-last-position:<book_id>"]` as `{chapter, ratio, at}`. `reader.html` saves it on scroll (debounced), `pagehide`, and tab hide; on open it restores the saved `ratio` for the current chapter — but only after the companion init (`reader3-ready`) and `load`, and it keeps re-aligning while the content height shifts (novel-mode highlights/panel change the scrollable height, and scroll anchoring would otherwise distort the ratio), suppressing saves until layout is stable. `library.html` reads the same key to rewrite each card's link to the saved chapter ("继续阅读") and show the last-read line.
 
+`library.html` is a self-contained page: gradient "covers" are derived server-side from the title (first alphanumeric character + a CRC32-selected palette), cards show chapter count/date/reading progress, and a client-side search filters on title + author. The `＋ 导入书籍` dialog supports click-to-pick and drag & drop (anywhere on the page), uploads with `XMLHttpRequest` progress, and displays `detail` from the import endpoint. The dialog's busy state blocks closing/backdrop/Esc while an upload is in flight; on success it reloads the library.
+
 ### Desktop shell (`desktop/`, Tauri 2)
 
-`desktop/` is an optional thin Tauri 2 shell, not a second frontend: the main window loads the running server directly (`app.windows[0].url` in `desktop/src-tauri/tauri.conf.json`), so routing, templates, reading position, and novel mode all stay in `server.py` + `templates/`. There is no IPC and no bundled frontend beyond a stub `desktop/src/index.html`.
+`desktop/` is an optional thin Tauri 2 shell, not a second frontend: the main window ends up loading the server directly, so routing, templates, reading position, and novel mode all stay in `server.py` + `templates/`. There is no IPC.
 
-- `pnpm --dir desktop install`, then `pnpm --dir desktop run tauri dev` (start `uv run server.py` first).
-- `pnpm --dir desktop run tauri build` produces a desktop installer.
+- `app.windows[0].url` in `desktop/src-tauri/tauri.conf.json` is `index.html`: the bundled splash (`desktop/src/index.html`) shows while the server starts. `desktop/src-tauri/src/lib.rs` then navigates the window to `http://127.0.0.1:8123/`.
+- Auto-start (`launch_server` in `lib.rs`): if the port is already listening it just navigates and does **not** own that process; otherwise it finds the repo root (`READER3_REPO`, cwd, exe ancestors, and in debug `CARGO_MANIFEST_DIR`), prefers `.venv/Scripts/python.exe server.py`, falls back to `uv run server.py`, polls TCP readiness for up to 45s, and reports failures/timeouts to the splash via `window.reader3Status(...)`.
+- The spawned `Child` is kept in `ServerState` and killed with `taskkill /PID <pid> /T /F` on `RunEvent::Exit` (the tree matters because `uv run`/the venv launcher may spawn the real Python). An attached server is left running.
+- The splash also polls `http://127.0.0.1:8123` itself, so a server the user starts manually is picked up even if auto-start fails. Release-mode server output goes to `%LOCALAPPDATA%\Reader3\server.log`.
+- `pnpm --dir desktop install`, then `pnpm --dir desktop run tauri dev`; `pnpm --dir desktop run tauri build` produces an installer.
 - `desktop/src-tauri/.cargo/config.toml` is git-ignored and may hold a crates.io mirror for slow networks.
-- Changing the server host/port also requires updating the window URL there.
+- Changing the server host/port requires updating `SERVER_PORT`/`SERVER_URL` in `lib.rs`, the splash URL in `desktop/src/index.html`, and the `uvicorn.run` bind in `server.py`.
 
 ## Porting / replication
 
@@ -78,9 +90,10 @@ Reading position is remembered in `localStorage["reader3-last-position:<book_id>
 `reader.html` has a "小说模式" (novel mode) toggle that adds an AI companion panel: it highlights character names in the text and shows a character relationship graph + per-character timeline, distinguishing the protagonist from other roles. The timeline only shows character-attributed events (global "plot" events are excluded), has a sticky character filter chip row, and auto-scrolls to the chapter group matching the current reading position (marked 当前).
 
 - **`companion.py`** — data model (`CompanionState` / `Volume` / `Character` / `Relationship` / `TimelineEvent`), JSON persistence to `<book>_data/companion.<卷序号>.json` (one file per volume — trilogies/合集 are split by top-level TOC entries via `get_volumes()`), prompt building, and incremental analysis. `analyze_step()` analyzes at most ~16K chars per step — long chapters are split into segments across steps, with `target` clamped to the current volume — and persists after each step. The model is prompted to return **only new or changed entries**; `merge_states()` merges them locally, so the output does not grow with the whole book's character/relationship/timeline count (which used to exceed `max_tokens` and truncate the JSON).
-- **`deepseek.py`** — DeepSeek API client (OpenAI-compatible, stdlib `urllib`, no third-party deps). Config via env: `DEEPSEEK_API_KEY` (required), optional `DEEPSEEK_MODEL` (default `deepseek-chat`) and `DEEPSEEK_BASE_URL`. A `.env` file in the project root is read automatically.
+- **`settings.py`** — local runtime settings, currently AI only. Saved to `reader3_settings.json` in the project root (git-ignored; override with `READER3_SETTINGS_FILE`), written atomically with `0600` where supported. `get_ai_settings()` resolves **saved file > environment / `.env` > defaults**; `ai_status()` returns a masked key (`sk-1…6f8f`) and never the raw one; `update_ai_settings(api_key="")` removes the saved key so it falls back to env. `ai_status`/`update_ai_settings` back `/settings` and `/api/settings/ai`.
+- **`deepseek.py`** — DeepSeek API client (OpenAI-compatible, stdlib `urllib`, no third-party deps). Key/model/base URL come from `settings.get_ai_settings()` on every call (also `DEEPSEEK_API_KEY`/`DEEPSEEK_MODEL`/`DEEPSEEK_BASE_URL` env or `.env` fallbacks), so saving a key in the settings page takes effect without restarting the server.
 - **Analysis model** — incremental & background ("slow catch-up"): `_catchup_worker` in `server.py` steps through chapters with sleeps between steps, so a user who has already read to the middle of a book can keep reading while the AI reads the backlog and catches up. Results are only *shown* once `analyzed_through` is within 1 chapter of the current position (`CATCHUP_GAP` in `reader.html`).
-- **Non-AI (manual) mode** — without `DEEPSEEK_API_KEY`, the same panel works via manual CRUD (`POST/DELETE /api/companion/{book_id}/characters|relationships`). Highlighting and the graph operate off the same per-volume state file.
+- **Non-AI (manual) mode** — without a configured key, the same panel works via manual CRUD (`POST/DELETE /api/companion/{book_id}/characters|relationships`). Highlighting and the graph operate off the same per-volume state file. The panel header has a ⚙ link to `/settings`; when unconfigured, the status line also links there.
 - **Relationship graph UI** (`reader.html`) — pure-SVG ego-graph (no library): drag-to-pan + wheel-to-zoom; clicking a node "jumps" to re-center on that character, with a back stack (`graphHistory`/`graphPos` + `goBack()`) and a `← 后退` button in the panel and the fullscreen overlay. The character popup (from clicking a name in the text) also embeds a small graph preview and closes on scroll.
 
 Key endpoints (under `/api/companion/{book_id}`): `GET /` (state + analysis status), `POST /analyze?through=N`, plus character/relationship upsert + delete. All accept `?chapter=N` to select the current volume; AI and manual modes share the same per-volume `companion.<卷序号>.json` — the only difference is who writes it.

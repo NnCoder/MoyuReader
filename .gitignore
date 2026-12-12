@@ -13,3 +13,7 @@ wheels/
 *_data/
 *.epub
 .env
+# 本机运行时设置（可能包含 AI Key），不上传
+reader3_settings.json
+.reader3_settings.*.tmp
+reader3_server.log

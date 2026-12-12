@@ -9,30 +9,19 @@ import re
 import urllib.error
 import urllib.request
 
-DEFAULT_BASE_URL = "https://api.deepseek.com"
-DEFAULT_MODEL = "deepseek-chat"
+import settings
+
+DEFAULT_BASE_URL = settings.DEFAULT_BASE_URL
+DEFAULT_MODEL = settings.DEFAULT_MODEL
 # deepseek-chat 单次最多生成 8K token；显式给足，避免长 JSON 被截断
 DEFAULT_MAX_TOKENS = 8192
 
-
-def load_env_file(path: str = ".env") -> None:
-    """读取 .env 中的 KEY=VALUE 到 os.environ（已存在的环境变量不覆盖）。"""
-    if not os.path.exists(path):
-        return
-    with open(path, "r", encoding="utf-8") as f:
-        for line in f:
-            line = line.strip()
-            if not line or line.startswith("#") or "=" not in line:
-                continue
-            key, _, value = line.partition("=")
-            key, value = key.strip(), value.strip().strip('"').strip("'")
-            if key and key not in os.environ:
-                os.environ[key] = value
+# 兼容旧调用方
+load_env_file = settings.load_env_file
 
 
 def get_api_key() -> str:
-    load_env_file()
-    return os.environ.get("DEEPSEEK_API_KEY", "")
+    return settings.get_ai_settings()["api_key"]
 
 
 def _env_int(name: str, default: int) -> int:
@@ -45,11 +34,12 @@ def _env_int(name: str, default: int) -> int:
 def chat(messages, api_key: str = None, model: str = None, temperature: float = 0.3,
          max_tokens: int = None, timeout: int = 180) -> str:
     """调用 chat/completions，返回助手消息的文本内容。"""
-    api_key = api_key or get_api_key()
+    cfg = settings.get_ai_settings()
+    api_key = api_key or cfg["api_key"]
     if not api_key:
-        raise RuntimeError("未配置 DEEPSEEK_API_KEY")
-    model = model or os.environ.get("DEEPSEEK_MODEL", DEFAULT_MODEL)
-    base = os.environ.get("DEEPSEEK_BASE_URL", DEFAULT_BASE_URL).rstrip("/")
+        raise RuntimeError("未配置 AI Key，请先在设置页配置")
+    model = model or cfg["model"]
+    base = cfg["base_url"].rstrip("/")
     url = base + "/chat/completions"
     if max_tokens is None:
         max_tokens = _env_int("DEEPSEEK_MAX_TOKENS", DEFAULT_MAX_TOKENS)

@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 设置 · Reader3</title>
+    <style>
+        :root { color-scheme: light; }
+        * { box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background: #f4f4f9; color: #333; margin: 0; padding: 40px 20px;
+        }
+        .container { max-width: 620px; margin: 0 auto; }
+        .topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+        h1 { font-size: 1.5em; color: #333; border-bottom: 2px solid #ddd; padding-bottom: 10px; margin: 0 0 22px; }
+        .back { color: #3498db; text-decoration: none; font-size: 0.9em; white-space: nowrap; }
+        .back:hover { text-decoration: underline; }
+        .card { background: white; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); padding: 24px; }
+        .status { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border-radius: 6px; background: #f8f9fb; border: 1px solid #e5e7eb; font-size: 0.9em; line-height: 1.5; }
+        .dot { width: 9px; height: 9px; border-radius: 50%; background: #c0392b; flex: 0 0 auto; margin-top: 6px; }
+        .dot.ok { background: #27ae60; }
+        .status code { background: #eef1f5; padding: 1px 5px; border-radius: 3px; }
+        label { display: block; font-weight: 600; font-size: 0.9em; margin: 20px 0 6px; color: #2c3e50; }
+        input[type="password"], input[type="text"], input[type="url"] {
+            width: 100%; padding: 9px 11px; border: 1px solid #cfd6df; border-radius: 5px;
+            font-size: 0.95em; font-family: inherit; background: #fff;
+        }
+        input:focus { outline: 2px solid rgba(52,152,219,0.35); border-color: #3498db; }
+        .hint { color: #777; font-size: 0.82em; margin-top: 6px; line-height: 1.5; }
+        .hint code { background: #eef1f5; padding: 1px 4px; border-radius: 3px; }
+        .actions { display: flex; align-items: center; gap: 10px; margin-top: 26px; flex-wrap: wrap; }
+        button {
+            font: inherit; font-size: 0.92em; padding: 9px 18px; border-radius: 5px;
+            border: 1px solid transparent; cursor: pointer;
+        }
+        button:disabled { opacity: 0.55; cursor: default; }
+        .primary { background: #3498db; color: #fff; }
+        .primary:hover:not(:disabled) { background: #2980b9; }
+        .danger { background: #fff; color: #c0392b; border-color: #e0b4ae; }
+        .danger:hover:not(:disabled) { background: #fdf3f2; }
+        .message { margin-top: 16px; font-size: 0.9em; line-height: 1.5; min-height: 1.2em; }
+        .message.ok { color: #1e8449; }
+        .message.err { color: #c0392b; }
+        .note { margin-top: 22px; padding-top: 16px; border-top: 1px solid #eee; color: #777; font-size: 0.82em; line-height: 1.6; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="topbar">
+            <h1>AI 设置</h1>
+            <a class="back" href="/" id="back-link">← 返回书库</a>
+        </div>
+
+        <div class="card">
+            <div class="status">
+                <span class="dot {{ 'ok' if ai.configured else '' }}" id="status-dot"></span>
+                <div id="status-text">
+                    {% if ai.configured %}
+                        已配置：<code>{{ ai.key_masked }}</code>
+                        {% if ai.source == 'file' %} · 来源：本机设置文件{% elif ai.source == 'env' %} · 来源：环境变量 / .env{% endif %}
+                    {% else %}
+                        未配置 AI Key。小说模式仍可手动添加角色和关系，但无法自动分析。
+                    {% endif %}
+                </div>
+            </div>
+
+            <form id="ai-form" autocomplete="off" onsubmit="return false;">
+                <label for="api-key">DeepSeek API Key</label>
+                <input type="password" id="api-key" name="api_key" spellcheck="false"
+                       autocomplete="new-password" placeholder="{{ '已保存，留空则不修改' if ai.configured else 'sk-...' }}">
+                <div class="hint">留空表示保持当前 Key 不变。Key 只保存在本机，不会上传到除上面填写的 API 地址以外的服务。</div>
+
+                <label for="model">模型</label>
+                <input type="text" id="model" name="model" spellcheck="false" value="{{ ai.model }}">
+                <div class="hint">默认 <code>deepseek-chat</code>；留空恢复默认或环境变量中的值。</div>
+
+                <label for="base-url">API 地址</label>
+                <input type="url" id="base-url" name="base_url" spellcheck="false" value="{{ ai.base_url }}">
+                <div class="hint">默认 <code>https://api.deepseek.com</code>；兼容 OpenAI 协议的服务可以填自己的地址。</div>
+
+                <div class="actions">
+                    <button type="button" class="primary" id="save-btn">保存</button>
+                    <button type="button" class="danger" id="clear-btn" hidden>清除已保存的 Key</button>
+                </div>
+            </form>
+
+            <div class="message" id="message"></div>
+
+            <div class="note">
+                Key 以明文保存在本机 <code>reader3_settings.json</code>（已加入 <code>.gitignore</code>），
+                仅用于调用上面填写的 API 地址。修改后立即生效，无需重启服务。
+            </div>
+        </div>
+    </div>
+
+    <script>
+    (function () {
+        var form = document.getElementById("ai-form");
+        var keyInput = document.getElementById("api-key");
+        var modelInput = document.getElementById("model");
+        var baseInput = document.getElementById("base-url");
+        var saveBtn = document.getElementById("save-btn");
+        var clearBtn = document.getElementById("clear-btn");
+        var statusText = document.getElementById("status-text");
+        var statusDot = document.getElementById("status-dot");
+        var messageEl = document.getElementById("message");
+
+        var SOURCE_LABEL = { file: "本机设置文件", env: "环境变量 / .env", none: "" };
+        var busy = false;
+
+        function showMessage(text, isError) {
+            messageEl.textContent = text || "";
+            messageEl.className = "message" + (text ? (isError ? " err" : " ok") : "");
+        }
+
+        function render(status) {
+            statusDot.classList.toggle("ok", !!status.configured);
+            if (status.configured) {
+                var src = SOURCE_LABEL[status.source] || "";
+                statusText.textContent = "已配置：" + status.key_masked + (src ? " · 来源：" + src : "");
+            } else {
+                statusText.textContent = "未配置 AI Key。小说模式仍可手动添加角色和关系，但无法自动分析。";
+            }
+            keyInput.placeholder = status.configured ? "已保存，留空则不修改" : "sk-...";
+            if (document.activeElement !== modelInput) modelInput.value = status.model;
+            if (document.activeElement !== baseInput) baseInput.value = status.base_url;
+            clearBtn.hidden = status.source !== "file";
+        }
+
+        function setBusy(value) {
+            busy = value;
+            saveBtn.disabled = value;
+            clearBtn.disabled = value;
+        }
+
+        function request(body) {
+            return fetch("/api/settings/ai", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(body)
+            }).then(function (res) {
+                return res.json().catch(function () { return {}; }).then(function (data) {
+                    if (!res.ok) throw new Error(data.detail || ("保存失败（HTTP " + res.status + "）"));
+                    return data;
+                });
+            });
+        }
+
+        saveBtn.addEventListener("click", function () {
+            if (busy) return;
+            var body = { model: modelInput.value.trim(), base_url: baseInput.value.trim() };
+            var key = keyInput.value.trim();
+            if (key) body.api_key = key;
+            setBusy(true);
+            showMessage("保存中…", false);
+            request(body).then(function (status) {
+                keyInput.value = "";
+                render(status);
+                showMessage(key ? "已保存，新 Key 立即生效。" : "已保存。", false);
+            }).catch(function (err) {
+                showMessage(err.message || "保存失败", true);
+            }).finally(function () {
+                setBusy(false);
+            });
+        });
+
+        clearBtn.addEventListener("click", function () {
+            if (busy) return;
+            if (!confirm("清除本机保存的 AI Key？之后会回退到环境变量 / .env 中的 Key（如果配置了）。")) return;
+            setBusy(true);
+            showMessage("清除中…", false);
+            request({ api_key: "" }).then(function (status) {
+                keyInput.value = "";
+                render(status);
+                showMessage("已清除本机保存的 Key。", false);
+            }).catch(function (err) {
+                showMessage(err.message || "清除失败", true);
+            }).finally(function () {
+                setBusy(false);
+            });
+        });
+
+        document.getElementById("back-link").addEventListener("click", function (e) {
+            var ref = document.referrer;
+            if (ref && ref.indexOf(location.origin) === 0 && ref.indexOf("/settings") === -1) {
+                e.preventDefault();
+                location.href = ref;
+            }
+        });
+
+        // 载入最新状态（例如另一个标签页刚改过）
+        fetch("/api/settings/ai").then(function (res) { return res.json(); })
+            .then(render)
+            .catch(function () { /* 页面已经有服务端渲染的状态，忽略 */ });
+    })();
+    </script>
+</body>
+</html>
