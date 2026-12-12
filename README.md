@@ -37,7 +37,7 @@ uv run migrate_storage.py --dry-run   # report what would be converted
 uv run migrate_storage.py             # convert, keeping book.pkl.bak
 ```
 
-While reading, a translucent top bar shows the book/chapter title and chapter/book progress. Use `←`/`→` for previous/next chapter, `Home`/`End` for the start/end of the current chapter, and the bar button to copy the current selection. Click the text to open a quick page-turn panel with previous/next links, so you do not have to scroll to the bottom. On narrow windows the table of contents becomes a drawer opened with ☰; the TOC also has a filter box, marks finished chapters, and scrolls to the current chapter automatically.
+While reading, a translucent top bar shows the book/chapter title, chapter/book progress, and a `⌂ 书库` button that goes straight back to the library (the sidebar link and the quick panel's `⌂ 书库` do the same). Use `←`/`→` for previous/next chapter, `Home`/`End` for the start/end of the current chapter, and the bar button to copy the current selection. Click the text to open a quick page-turn panel with previous/next links, the current chapter/book progress, the `⌂ 书库` link, and the `Aa` reading-settings button, so you do not have to scroll to the bottom or hunt for the theme controls. On narrow windows the table of contents becomes a drawer opened with ☰; the TOC also has a filter box, marks finished chapters, and scrolls to the current chapter automatically.
 
 ## Remote book sources (optional)
 
