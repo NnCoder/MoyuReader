@@ -16,10 +16,13 @@
             /* 侧栏与伴读面板随窗口宽度伸缩，正文在两者之间居中 */
             --sidebar-w: clamp(220px, 21vw, 300px);
             --panel-w: clamp(300px, 26vw, 360px);
+            /* 顶部阅读条 */
+            --bar-bg: rgba(255, 255, 255, .9);
+            --bar-border: #eceff3;
         }
-        html[data-theme="sepia"] { --page-bg: #f6efe2; --page-text: #3f3628; }
-        html[data-theme="green"] { --page-bg: #e8f2e4; --page-text: #2f3a2b; }
-        html[data-theme="night"] { --page-bg: #121417; --page-text: #c9d1d9; --graph-canvas: #0f1216; --graph-dot: #2b333d; }
+        html[data-theme="sepia"] { --page-bg: #f6efe2; --page-text: #3f3628; --bar-bg: rgba(246, 239, 226, .92); --bar-border: #e6dcc9; }
+        html[data-theme="green"] { --page-bg: #e8f2e4; --page-text: #2f3a2b; --bar-bg: rgba(232, 242, 228, .92); --bar-border: #d8e5d3; }
+        html[data-theme="night"] { --page-bg: #121417; --page-text: #c9d1d9; --graph-canvas: #0f1216; --graph-dot: #2b333d; --bar-bg: rgba(18, 20, 23, .92); --bar-border: #262b31; }
 
         /* Layout */
         body { margin: 0; padding: 0; display: flex; height: 100vh; overflow: hidden; font-family: "Georgia", serif; background: var(--page-bg); color: var(--page-text); }
@@ -239,6 +242,115 @@
         html[data-theme="night"] .graph-svg .edge-pill { fill: #1b222a; stroke: #33404d; }
         html[data-theme="night"] .graph-svg .graph-orbit { stroke: #2b333d; }
         html[data-theme="night"] .graph-svg .graph-center-name { stroke: #121417; }
+
+        /* ===== 顶部阅读条 / 目录增强 / 窄屏 ===== */
+        #sidebar { position: relative; box-sizing: border-box; }
+
+        #reading-bar {
+            position: fixed; top: 0; left: var(--sidebar-w); right: 0; z-index: 95;
+            height: 50px; display: flex; align-items: center; gap: 10px;
+            padding: 0 200px 0 14px;
+            background: var(--bar-bg); border-bottom: 1px solid var(--bar-border);
+            backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            font-size: 12.5px; color: var(--page-text);
+            transition: transform .22s ease;
+            pointer-events: none; /* 让滚动条/正文顶部可以正常点击，按钮单独放行 */
+        }
+        #reading-bar .rb-btn { pointer-events: auto; }
+        #reading-bar.is-hidden { transform: translateY(-110%); }
+        body.novel-mode #reading-bar { right: var(--panel-w); padding-right: 72px; }
+        .rb-titles { display: flex; align-items: center; gap: 6px; flex: 1 1 0; min-width: 0; }
+        .rb-book { max-width: 42%; opacity: .62; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .rb-sep { opacity: .35; flex: 0 0 auto; }
+        .rb-chapter { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .rb-actions { display: flex; align-items: center; gap: 2px; flex: 0 0 auto; }
+        .rb-btn {
+            display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+            height: 28px; padding: 0 7px; border: none; border-radius: 6px;
+            background: transparent; color: inherit; font: inherit; font-size: 12px;
+            cursor: pointer; opacity: .78; white-space: nowrap;
+        }
+        .rb-btn:hover { background: rgba(127, 127, 127, .14); opacity: 1; }
+        .rb-btn:focus-visible { outline: 2px solid #d63384; outline-offset: 1px; }
+        .rb-mini { display: none; }
+        .rb-progress { flex: 0 0 auto; white-space: nowrap; opacity: .72; font-variant-numeric: tabular-nums; }
+        .rb-progress b { font-weight: 600; opacity: 1; }
+        .rb-menu { display: none; font-size: 15px; padding: 0 8px; }
+
+        /* 目录：过滤、已读、抽屉 */
+        .toc-filter {
+            width: 100%; box-sizing: border-box; margin: 0 0 14px; padding: 6px 9px;
+            border: 1px solid #dee2e6; border-radius: 6px; background: #fff; color: #495057;
+            font: inherit; font-size: .82em; font-family: -apple-system, sans-serif;
+        }
+        .toc-filter:focus { outline: 2px solid rgba(214, 51, 132, .2); border-color: #d63384; }
+        .toc-filter::placeholder { color: #adb5bd; }
+        .toc-empty { margin: -6px 0 12px; color: #adb5bd; font-size: .8em; font-family: -apple-system, sans-serif; }
+        li.toc-item[hidden] { display: none !important; }
+        /* 同一文件会命中多个层级：祖先项淡一些，最深的当前项保持强调 */
+        a.toc-link.active:not(.is-current) { color: #b57d96; font-weight: normal; }
+        a.toc-link.is-read:not(.active) { color: #8d97a5; }
+        a.toc-link.is-read::after {
+            content: "✓"; float: right; margin-left: 6px;
+            font-size: .76em; color: #10b981; opacity: .85;
+        }
+        .sidebar-close {
+            display: none; position: absolute; top: 10px; right: 10px;
+            width: 28px; height: 28px; padding: 0; border: none; border-radius: 6px;
+            background: transparent; color: #8d97a5; font: inherit; font-size: 14px;
+            cursor: pointer; align-items: center; justify-content: center;
+        }
+        .sidebar-close:hover { background: rgba(127, 127, 127, .14); color: #495057; }
+        #sidebar-backdrop { display: none; }
+
+        .book-content img { background: rgba(127, 127, 127, .06); }
+        html[data-theme="night"] .book-content img { background: rgba(255, 255, 255, .04); }
+        html[data-theme="night"] .toc-filter { background: #12161b; border-color: #37404a; color: #d7dee6; }
+        html[data-theme="night"] .toc-filter::placeholder { color: #6b7480; }
+        html[data-theme="night"] .toc-empty { color: #6b7480; }
+        html[data-theme="night"] a.toc-link.is-read:not(.active) { color: #6f7985; }
+        html[data-theme="night"] .sidebar-close:hover { color: #d7dee6; }
+
+        #reader-toast {
+            position: fixed; left: 50%; bottom: 28px; z-index: 450;
+            max-width: calc(100vw - 40px); padding: 8px 16px; border-radius: 999px;
+            background: rgba(17, 24, 39, .92); border: 1px solid rgba(255, 255, 255, .1);
+            color: #fff; font-size: .8em; font-family: -apple-system, sans-serif;
+            line-height: 1.4; text-align: center; opacity: 0;
+            transform: translate(-50%, 10px); transition: opacity .18s ease, transform .18s ease;
+            pointer-events: none;
+        }
+        #reader-toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+        @media (max-width: 1100px) {
+            .rb-book, .rb-sep { display: none; }
+            .rb-label { display: none; }
+            .rb-mini { display: inline; }
+        }
+        @media (max-width: 900px) {
+            #reading-bar { left: 0; }
+            .rb-menu { display: inline-flex; }
+            #sidebar {
+                position: fixed; top: 0; left: 0; bottom: 0; z-index: 300;
+                width: min(var(--sidebar-w), 84vw);
+                transform: translateX(-100%); transition: transform .22s ease;
+                box-shadow: 0 12px 40px rgba(0, 0, 0, .25);
+            }
+            body.sidebar-open #sidebar { transform: translateX(0); }
+            .sidebar-close { display: inline-flex; }
+            #sidebar-backdrop {
+                display: block; position: fixed; inset: 0; z-index: 299;
+                background: rgba(15, 23, 42, .4); opacity: 0; pointer-events: none;
+                transition: opacity .2s ease;
+            }
+            body.sidebar-open #sidebar-backdrop { opacity: 1; pointer-events: auto; }
+        }
+        @media (max-width: 760px) {
+            #reading-bar { gap: 6px; }
+            .rb-progress { font-size: 11.5px; }
+            .rb-bk { display: none; }
+        }
     </style>
     <script>
         // 尽早应用阅读设置，避免夜间模式/字号在首屏闪一下默认样式
@@ -258,10 +370,37 @@
 </head>
 <body>
 
+    <!-- 顶部阅读条 -->
+    <div id="reading-bar" role="region" aria-label="阅读工具栏">
+        <button type="button" class="rb-btn rb-menu" id="sidebar-toggle"
+                aria-label="打开目录" aria-expanded="false" title="目录">☰</button>
+        <div class="rb-titles">
+            <span class="rb-book" title="{{ book.metadata.title }}">{{ book.metadata.title }}</span>
+            <span class="rb-sep" aria-hidden="true">·</span>
+            <span class="rb-chapter" title="{{ current_title }}">{{ current_title }}</span>
+        </div>
+        <div class="rb-actions">
+            <button type="button" class="rb-btn" id="copy-chapter" title="复制本章纯文本">
+                <span class="rb-label">复制本章</span><span class="rb-mini" aria-hidden="true">章</span>
+            </button>
+            <button type="button" class="rb-btn" id="copy-selection" title="复制选中的文字">
+                <span class="rb-label">复制选中</span><span class="rb-mini" aria-hidden="true">选</span>
+            </button>
+        </div>
+        <span class="rb-progress" title="阅读进度">
+            <span>本章 <b id="rb-chapter-pct">0%</b></span>
+            <span class="rb-bk"> · 全书 <b id="rb-book-pct">0%</b></span>
+        </span>
+    </div>
+
     <!-- SIDEBAR -->
     <div id="sidebar">
+        <button type="button" id="sidebar-close" class="sidebar-close" aria-label="关闭目录">✕</button>
         <a href="/" class="nav-home">← Back to Library</a>
         <div class="nav-header">{{ book.metadata.title }}</div>
+        <input type="search" id="toc-filter" class="toc-filter"
+               placeholder="过滤目录…" autocomplete="off" aria-label="过滤目录">
+        <div id="toc-empty" class="toc-empty" hidden>没有匹配的目录项</div>
 
         <!-- Recursive Macro for TOC -->
         {% macro render_toc(items) %}
@@ -296,7 +435,8 @@
 
                        BETTER FIX: Use JavaScript to match filenames.
                     -->
-                    <a href="#" onclick="findAndGo('{{ item.file_href }}')"
+                    <a href="#" data-href="{{ item.file_href }}"
+                       onclick="findAndGo('{{ item.file_href }}')"
                        class="toc-link {% if is_active %}active{% endif %}">
                         {{ item.title }}
                     </a>
@@ -311,6 +451,7 @@
 
         {{ render_toc(book.toc) }}
     </div>
+    <div id="sidebar-backdrop" aria-hidden="true"></div>
 
     <!-- MAIN CONTENT -->
     <div id="main">
@@ -338,6 +479,8 @@
             </div>
         </div>
     </div>
+
+    <script type="application/json" id="chapter-text">{{ chapter_text | tojson }}</script>
 
     <script>
         // Helper to map TOC filenames to Spine Indices
@@ -426,6 +569,7 @@
     <div id="go-body"></div>
   </div>
 </div>
+<div id="reader-toast" role="status" aria-live="polite"></div>
 
 <script>
 // 阅读设置：主题（日间/纸张/护眼/夜间）、字号、行距，保存在 localStorage
@@ -522,7 +666,11 @@
   function savePos() {
     if (restoring) return; // 排版尚未稳定，别用中间值覆盖已保存的位置
     const max = main.scrollHeight - main.clientHeight;
-    const ratio = max > 0 ? Math.min(1, Math.max(0, main.scrollTop / max)) : 0;
+    // 没有可滚动空间说明本章已完整显示，按 100% 记
+    const ratio = max > 0 ? Math.min(1, Math.max(0, main.scrollTop / max)) : 1;
+    if (typeof window.reader3MarkProgress === "function") {
+      window.reader3MarkProgress(CURRENT_CHAPTER, ratio);
+    }
     try {
       localStorage.setItem(KEY, JSON.stringify({ chapter: CURRENT_CHAPTER, ratio: ratio, at: Date.now() }));
     } catch (e) { /* 隐私模式下忽略 */ }
@@ -627,6 +775,343 @@
   window.addEventListener("reader3-ready", () => { companionReady = true; maybeApply(); });
   // 兜底：图片卡住或伴读初始化失败时也能恢复
   setTimeout(() => { pageLoaded = true; maybeApply(); }, 2000);
+})();
+</script>
+
+<script>
+// 阅读工具栏 / 目录增强 / 窄屏抽屉 / 复制 / 快捷键
+(function () {
+  const BOOK_ID = {{ book_id | tojson }};
+  const CURRENT_CHAPTER = {{ chapter_index }};
+  const TOTAL_CHAPTERS = {{ book.spine|length }};
+  const PREV_IDX = {{ prev_idx | tojson }};
+  const NEXT_IDX = {{ next_idx | tojson }};
+  const READ_KEY = "reader3-chapters:" + BOOK_ID;
+
+  const main = document.getElementById("main");
+  const bar = document.getElementById("reading-bar");
+  const sidebar = document.getElementById("sidebar");
+  const chapterPctEl = document.getElementById("rb-chapter-pct");
+  const bookPctEl = document.getElementById("rb-book-pct");
+  const toastEl = document.getElementById("reader-toast");
+  if (!main || !bar) return;
+
+  // ---------- 轻提示 ----------
+  let toastTimer = null;
+  function toast(text) {
+    if (!toastEl) return;
+    toastEl.textContent = text;
+    toastEl.classList.add("show");
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove("show"), 1800);
+  }
+
+  // ---------- 进度 ----------
+  function currentRatio() {
+    const max = main.scrollHeight - main.clientHeight;
+    return max > 0 ? Math.min(1, Math.max(0, main.scrollTop / max)) : 1;
+  }
+  function updateProgress() {
+    const ratio = currentRatio();
+    const chapterPct = Math.round(ratio * 100);
+    const bookPct = TOTAL_CHAPTERS > 0
+      ? Math.min(100, Math.round(((CURRENT_CHAPTER + ratio) / TOTAL_CHAPTERS) * 100))
+      : 0;
+    if (chapterPctEl) chapterPctEl.textContent = chapterPct + "%";
+    if (bookPctEl) bookPctEl.textContent = bookPct + "%";
+  }
+
+  // ---------- 顶部条随滚动隐藏 ----------
+  let lastTop = main.scrollTop;
+  let barHidden = false;
+  let barReadyAt = performance.now() + 1800; // 初始恢复位置期间不要隐藏
+  function setBarHidden(hidden) {
+    if (barHidden === hidden) return;
+    barHidden = hidden;
+    bar.classList.toggle("is-hidden", hidden);
+  }
+  function trackBar() {
+    const top = main.scrollTop;
+    if (performance.now() < barReadyAt) {
+      setBarHidden(false);
+      lastTop = top;
+      return;
+    }
+    if (top < 40) setBarHidden(false);
+    else if (top > lastTop + 4) setBarHidden(true);
+    else if (top < lastTop - 4) setBarHidden(false);
+    lastTop = top;
+  }
+  let rafPending = false;
+  main.addEventListener("scroll", () => {
+    if (rafPending) return;
+    rafPending = true;
+    requestAnimationFrame(() => {
+      rafPending = false;
+      updateProgress();
+      trackBar();
+    });
+  }, { passive: true });
+  document.addEventListener("mousemove", (e) => {
+    if (e.clientY <= 60 && barHidden) {
+      setBarHidden(false);
+      barReadyAt = 0;
+    }
+  }, { passive: true });
+  bar.addEventListener("focusin", () => {
+    setBarHidden(false);
+    barReadyAt = 0;
+  });
+  setTimeout(updateProgress, 300);
+  window.addEventListener("load", updateProgress);
+  window.addEventListener("reader3-ready", updateProgress);
+  updateProgress();
+
+  // ---------- 目录：已读标记 ----------
+  let readMap = {};
+  try {
+    const raw = JSON.parse(localStorage.getItem(READ_KEY) || "{}");
+    if (raw && typeof raw === "object" && !Array.isArray(raw)) readMap = raw;
+  } catch (e) { readMap = {}; }
+
+  // 同一个 spine 文件会对应多个 TOC 项（书 → 部 → 章），只标记最深的那个
+  const lastLinkByIndex = new Map();
+  sidebar.querySelectorAll("a.toc-link[data-href]").forEach((link) => {
+    const href = (link.dataset.href || "").split("#")[0];
+    const idx = spineMap[href];
+    if (typeof idx === "number") lastLinkByIndex.set(idx, link);
+  });
+  function paintRead(index) {
+    const link = lastLinkByIndex.get(index);
+    if (link) link.classList.add("is-read");
+  }
+
+  // 位置脚本在每次保存阅读位置时调用
+  window.reader3MarkProgress = function (chapter, ratio) {
+    const value = typeof ratio === "number" ? Math.min(1, Math.max(0, ratio)) : 0;
+    const prev = typeof readMap[chapter] === "number" ? readMap[chapter] : 0;
+    if (value > prev) {
+      readMap[chapter] = Math.round(value * 1000) / 1000;
+      try { localStorage.setItem(READ_KEY, JSON.stringify(readMap)); } catch (e) { /* 隐私模式下忽略 */ }
+    }
+    if (value >= 0.98) paintRead(chapter);
+  };
+
+  Object.keys(readMap).forEach((key) => {
+    const idx = parseInt(key, 10);
+    if (Number(readMap[key]) >= 0.98 && Number.isFinite(idx)) paintRead(idx);
+  });
+
+  // 当前章节滚到目录可视区（同一文件可能命中多个层级，取最深的一个）
+  requestAnimationFrame(() => {
+    const actives = sidebar.querySelectorAll("a.toc-link.active");
+    const active = actives.length ? actives[actives.length - 1] : null;
+    if (active && typeof active.scrollIntoView === "function") {
+      active.scrollIntoView({ block: "center" });
+    }
+    if (active) active.classList.add("is-current");
+  });
+
+  // ---------- 目录过滤 ----------
+  const tocFilter = document.getElementById("toc-filter");
+  function applyTocFilter(raw) {
+    const q = (raw || "").trim().toLowerCase();
+    const top = sidebar.querySelectorAll(":scope > ul.toc-list > li.toc-item");
+    function visit(li) {
+      const link = li.querySelector(":scope > a.toc-link");
+      const childList = li.querySelector(":scope > ul.toc-list");
+      let childMatch = false;
+      if (childList) {
+        Array.from(childList.children).forEach((child) => {
+          if (visit(child)) childMatch = true;
+        });
+      }
+      const own = !q || Boolean(link && link.textContent.toLowerCase().indexOf(q) !== -1);
+      if (own && q && childList) {
+        childList.querySelectorAll("li.toc-item").forEach((child) => { child.hidden = false; });
+      }
+      li.hidden = !(own || childMatch);
+      return own || childMatch;
+    }
+    Array.from(top).forEach(visit);
+    const emptyEl = document.getElementById("toc-empty");
+    if (emptyEl) {
+      const anyVisible = Array.from(top).some((li) => !li.hidden);
+      emptyEl.hidden = !q || anyVisible;
+    }
+  }
+  if (tocFilter) {
+    tocFilter.addEventListener("input", () => applyTocFilter(tocFilter.value));
+    tocFilter.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        tocFilter.value = "";
+        applyTocFilter("");
+        tocFilter.blur();
+      }
+    });
+  }
+
+  // ---------- 窄屏目录抽屉 ----------
+  const sidebarToggle = document.getElementById("sidebar-toggle");
+  function syncSidebarInert() {
+    // 窄屏抽屉关闭时把目录移出 Tab 顺序，避免焦点跑进屏幕外
+    if (!sidebar) return;
+    const narrow = window.innerWidth <= 900;
+    sidebar.inert = narrow && !document.body.classList.contains("sidebar-open");
+  }
+  function setSidebarOpen(open) {
+    document.body.classList.toggle("sidebar-open", open);
+    if (sidebarToggle) sidebarToggle.setAttribute("aria-expanded", open ? "true" : "false");
+    syncSidebarInert();
+  }
+  if (sidebarToggle) {
+    sidebarToggle.addEventListener("click", () => {
+      setSidebarOpen(!document.body.classList.contains("sidebar-open"));
+    });
+  }
+  const backdrop = document.getElementById("sidebar-backdrop");
+  if (backdrop) backdrop.addEventListener("click", () => setSidebarOpen(false));
+  const sidebarClose = document.getElementById("sidebar-close");
+  if (sidebarClose) sidebarClose.addEventListener("click", () => setSidebarOpen(false));
+  sidebar.querySelectorAll("a.toc-link").forEach((link) => {
+    link.addEventListener("click", () => setSidebarOpen(false));
+  });
+  window.addEventListener("resize", () => {
+    updateProgress();
+    if (window.innerWidth > 900) setSidebarOpen(false);
+    syncSidebarInert();
+  });
+  syncSidebarInert();
+
+  // ---------- 复制 ----------
+  function copyText(text, okText) {
+    const value = String(text || "");
+    const done = () => {
+      const n = value.trim().length;
+      toast(okText + (n ? " · " + n.toLocaleString() + " 字" : ""));
+    };
+    const fallback = () => {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = value;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.left = "-9999px";
+        ta.style.top = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand("copy");
+        ta.remove();
+        if (ok) done();
+        else toast("复制失败，请手动选择文字");
+      } catch (e) {
+        toast("复制失败，请手动选择文字");
+      }
+    };
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(value).then(done, fallback);
+    } else {
+      fallback();
+    }
+  }
+
+  let chapterText = "";
+  try {
+    const node = document.getElementById("chapter-text");
+    chapterText = JSON.parse(node ? node.textContent || '""' : '""') || "";
+  } catch (e) { chapterText = ""; }
+  if (typeof chapterText !== "string") chapterText = "";
+
+  function getChapterText() {
+    // 正文 DOM 的 innerText 保留段落换行，更适合直接粘贴给 LLM；
+    // 服务端提取的纯文本作为兜底（理论上不会走到）。
+    const content = document.querySelector(".book-content");
+    if (content) {
+      const text = (content.innerText || "")
+        .replace(/\r/g, "")
+        .replace(/[ \t]+\n/g, "\n")
+        .replace(/\n{3,}/g, "\n\n")
+        .trim();
+      if (text) return text;
+    }
+    return chapterText;
+  }
+
+  const copyChapterBtn = document.getElementById("copy-chapter");
+  if (copyChapterBtn) {
+    copyChapterBtn.addEventListener("click", () => {
+      const text = getChapterText();
+      if (!text.trim()) { toast("本章没有可复制的文字"); return; }
+      copyText(text, "已复制本章");
+    });
+  }
+
+  let pressedSelection = "";
+  const copySelectionBtn = document.getElementById("copy-selection");
+  if (copySelectionBtn) {
+    copySelectionBtn.addEventListener("pointerdown", () => {
+      const sel = window.getSelection();
+      pressedSelection = sel ? sel.toString() : "";
+    });
+    copySelectionBtn.addEventListener("click", () => {
+      const sel = window.getSelection();
+      const text = (sel && sel.toString()) || pressedSelection;
+      pressedSelection = "";
+      if (!text.trim()) { toast("先选中要复制的文字"); return; }
+      copyText(text, "已复制选中");
+    });
+  }
+
+  // ---------- 键盘快捷键 ----------
+  function isTypingTarget(el) {
+    if (!el) return false;
+    const tag = (el.tagName || "").toLowerCase();
+    return tag === "input" || tag === "textarea" || tag === "select" ||
+      el.isContentEditable || tag === "button" || tag === "a";
+  }
+  function isShown(el) {
+    return !!el && getComputedStyle(el).display !== "none" && el.getClientRects().length > 0;
+  }
+  function overlayOpen() {
+    const settings = document.getElementById("reading-settings");
+    return (settings && settings.classList.contains("open")) ||
+      document.body.classList.contains("sidebar-open") ||
+      isShown(document.getElementById("graph-overlay")) ||
+      isShown(document.getElementById("char-popup"));
+  }
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      if (document.body.classList.contains("sidebar-open")) setSidebarOpen(false);
+      return;
+    }
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if (isTypingTarget(e.target) || overlayOpen()) return;
+
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      const target = e.key === "ArrowLeft" ? PREV_IDX : NEXT_IDX;
+      e.preventDefault();
+      if (target === null || target === undefined) {
+        toast(e.key === "ArrowLeft" ? "已经是第一章" : "已经是最后一章");
+        return;
+      }
+      location.href = "/read/" + encodeURIComponent(BOOK_ID) + "/" + target;
+      return;
+    }
+    if (e.key === "Home" || e.key === "End") {
+      e.preventDefault();
+      // 长章节平滑滚动要走好几秒，章首/章尾直接跳更符合预期
+      const prevBehavior = main.style.scrollBehavior;
+      main.style.scrollBehavior = "auto";
+      main.scrollTop = e.key === "Home" ? 0 : main.scrollHeight;
+      requestAnimationFrame(() => { main.style.scrollBehavior = prevBehavior; });
+    }
+  });
+
+  // ---------- 图片懒加载 ----------
+  document.querySelectorAll(".book-content img").forEach((img) => {
+    if (!img.hasAttribute("loading")) img.setAttribute("loading", "lazy");
+    if (!img.hasAttribute("decoding")) img.setAttribute("decoding", "async");
+  });
 })();
 </script>
 
