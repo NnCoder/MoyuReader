@@ -35,7 +35,15 @@
             #sidebar { padding: 14px; }
         }
         .nav-header { font-family: -apple-system, sans-serif; font-weight: bold; color: #495057; margin-bottom: 15px; padding-bottom: 10px; border-bottom: 1px solid #dee2e6; }
-        .nav-home { display: block; margin-bottom: 20px; color: #3498db; text-decoration: none; font-family: -apple-system, sans-serif; font-size: 0.9em; }
+        .nav-home {
+            display: inline-flex; align-items: center; gap: 6px;
+            margin-bottom: 16px; padding: 6px 12px 6px 10px; border-radius: 8px;
+            background: rgba(52, 152, 219, .08); color: #2f89c5;
+            text-decoration: none; font-family: -apple-system, sans-serif;
+            font-size: 0.86em; font-weight: 600;
+            transition: background-color .18s ease, color .18s ease;
+        }
+        .nav-home:hover { background: rgba(52, 152, 219, .16); color: #2176ae; }
 
         /* TOC Tree */
         ul.toc-list { list-style: none; padding-left: 0; margin: 0; }
@@ -131,13 +139,11 @@
         #novel-toggle.active { background: #d63384; }
         body.novel-mode #novel-toggle { display: none; }
 
-        /* 阅读设置（主题 / 字号 / 行距） */
-        #reading-settings-toggle { position: fixed; top: 16px; right: 16px; z-index: 120; width: 40px; height: 34px; border: 1px solid #e5e7eb; border-radius: 6px; background: #fff; color: #444; cursor: pointer; font-family: -apple-system, sans-serif; font-weight: 700; font-size: 0.95em; box-shadow: 0 2px 6px rgba(0,0,0,0.15); }
-        #reading-settings-toggle:hover { color: #d63384; border-color: #d63384; }
-        body.novel-mode #reading-settings-toggle { right: calc(var(--panel-w) + 16px); }
-        #reading-settings { position: fixed; top: 60px; right: 16px; z-index: 121; width: 238px; background: #fff; border: 1px solid #e9ecef; border-radius: 12px; box-shadow: 0 8px 30px rgba(0,0,0,0.18); padding: 14px; font-family: -apple-system, sans-serif; display: none; }
+        /* 阅读设置（主题 / 字号 / 行距）：触发按钮在快速翻页面板内，面板从面板上方弹出 */
+        #reading-settings-toggle { flex: 0 0 auto; padding: 0 12px; font-weight: 700; color: var(--page-text); border-color: rgba(127, 127, 127, .3); background: transparent; }
+        #reading-settings-toggle:hover, #reading-settings-toggle[aria-expanded="true"] { color: #3498db; border-color: #3498db; background: rgba(52, 152, 219, .08); }
+        #reading-settings { position: absolute; left: 50%; bottom: calc(100% + 12px); transform: translateX(-50%); z-index: 1; width: 264px; max-width: calc(100vw - 48px); max-height: calc(100vh - 160px); overflow-y: auto; background: #fff; border: 1px solid #e9ecef; border-radius: 12px; box-shadow: 0 8px 30px rgba(0,0,0,0.18); padding: 14px; font-family: -apple-system, sans-serif; display: none; }
         #reading-settings.open { display: block; }
-        body.novel-mode #reading-settings { right: calc(var(--panel-w) + 16px); }
         .rs-head { display: flex; align-items: center; justify-content: space-between; font-size: 0.9em; color: #333; }
         .rs-head .rs-close { cursor: pointer; color: #94A3B8; }
         .rs-head .rs-close:hover { color: #d63384; }
@@ -153,10 +159,6 @@
         .rs-lines { display: flex; gap: 6px; }
         .rs-line { flex: 1; height: 28px; border: 1px solid #d1d5db; background: #fff; border-radius: 6px; cursor: pointer; font-size: 0.72em; color: #475569; font-family: inherit; }
         .rs-line.active { border-color: #d63384; color: #d63384; background: #fff5f8; }
-        @media (max-width: 560px) {
-            body.novel-mode #reading-settings-toggle { right: 16px; top: 60px; }
-            body.novel-mode #reading-settings { right: 16px; top: 104px; }
-        }
 
         .char-mention { cursor: pointer; }
         body.novel-mode .char-mention { background: #fff3cd; border-radius: 3px; padding: 0 1px; }
@@ -250,7 +252,8 @@
         /* ===== 夜间模式 ===== */
         html[data-theme="night"] #sidebar { background: #171a1f; border-right-color: #262b31; }
         html[data-theme="night"] .nav-header { color: #aeb6bf; border-bottom-color: #262b31; }
-        html[data-theme="night"] .nav-home { color: #6cb6ff; }
+        html[data-theme="night"] .nav-home { color: #6cb6ff; background: rgba(108, 182, 255, .12); }
+        html[data-theme="night"] .nav-home:hover { color: #9dccff; background: rgba(108, 182, 255, .2); }
         html[data-theme="night"] a.toc-link { color: #aeb6bf; }
         html[data-theme="night"] a.toc-link:hover { color: #e6edf3; }
         html[data-theme="night"] .book-content h1, html[data-theme="night"] .book-content h2, html[data-theme="night"] .book-content h3 { color: #d7dee6; }
@@ -263,7 +266,6 @@
         html[data-theme="night"] .nav-btn.disabled { color: #4b5563; border-color: #2a3138; background: transparent; box-shadow: none; }
         html[data-theme="night"] .nav-progress { background: rgba(255, 255, 255, .06); color: #8b949e; }
         html[data-theme="night"] .nav-progress b { color: #d7dee6; }
-        html[data-theme="night"] #reading-settings-toggle { background: #1c222a; border-color: #2a3138; color: #d7dee6; }
         html[data-theme="night"] #companion-panel { background: #161a1f; box-shadow: -2px 0 10px rgba(0,0,0,0.5); }
         html[data-theme="night"] .cp-header, html[data-theme="night"] .cp-tabs { border-color: #262b31; }
         html[data-theme="night"] .cp-tab { color: #8b949e; }
@@ -322,7 +324,7 @@
             display: inline-flex; align-items: center; justify-content: center; gap: 4px;
             height: 28px; padding: 0 7px; border: none; border-radius: 6px;
             background: transparent; color: inherit; font: inherit; font-size: 12px;
-            cursor: pointer; opacity: .78; white-space: nowrap;
+            cursor: pointer; opacity: .78; white-space: nowrap; text-decoration: none;
         }
         .rb-btn:hover { background: rgba(127, 127, 127, .14); opacity: 1; }
         .rb-btn:focus-visible { outline: 2px solid #d63384; outline-offset: 1px; }
@@ -365,12 +367,13 @@
         html[data-theme="night"] a.toc-link.is-read:not(.active) { color: #6f7985; }
         html[data-theme="night"] .sidebar-close:hover { color: #d7dee6; }
 
-        /* 快速翻页面板：点击正文弹出 */
+        /* 快速翻页面板：点击正文弹出（含当前进度条与阅读设置入口） */
         #quick-nav {
             position: fixed; bottom: 26px; z-index: 260;
             left: calc(var(--sidebar-w) + (100vw - var(--sidebar-w)) / 2);
-            display: flex; align-items: center; gap: 10px;
-            padding: 8px 10px; border-radius: 16px;
+            display: flex; flex-direction: column; gap: 8px;
+            width: 380px; max-width: calc(100vw - 32px); box-sizing: border-box;
+            padding: 10px 12px; border-radius: 16px;
             background: var(--page-bg); border: 1px solid var(--bar-border);
             box-shadow: 0 12px 32px rgba(15, 23, 42, .18);
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -380,15 +383,23 @@
         }
         #quick-nav.open { opacity: 1; visibility: visible; pointer-events: auto; transform: translate(-50%, 0); }
         body.novel-mode #quick-nav { left: calc(var(--sidebar-w) + (100vw - var(--sidebar-w) - var(--panel-w)) / 2); }
-        #quick-nav .qn-info { padding: 0 8px; color: #8b949e; font-size: .76em; white-space: nowrap; font-variant-numeric: tabular-nums; }
-        #quick-nav .qn-info b { color: var(--page-text); }
+        .qn-progress { display: flex; flex-direction: column; gap: 6px; }
+        .qn-meta { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 0 2px; color: #8b949e; font-size: .72em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+        .qn-meta b { color: var(--page-text); font-weight: 600; }
+        .qn-home { display: inline-flex; align-items: center; gap: 3px; margin-left: -4px; padding: 2px 6px; border-radius: 6px; color: #2f89c5; font-size: 1.08em; text-decoration: none; white-space: nowrap; transition: background-color .18s ease, color .18s ease; }
+        .qn-home:hover { color: #2176ae; background: rgba(52, 152, 219, .1); }
+        .qn-bar { height: 4px; border-radius: 999px; background: rgba(127, 127, 127, .16); overflow: hidden; }
+        .qn-bar-fill { display: block; height: 100%; width: 0; border-radius: inherit; background: #3498db; transition: width .12s linear; }
+        .qn-row { display: flex; align-items: center; gap: 8px; }
         .qn-btn {
-            display: inline-flex; align-items: center; gap: 5px;
+            display: inline-flex; align-items: center; justify-content: center; gap: 5px;
             height: 36px; padding: 0 14px; border-radius: 10px;
             border: 1px solid transparent; font-size: .82em; font-weight: 600;
             text-decoration: none; white-space: nowrap;
             transition: background-color .18s ease, border-color .18s ease, color .18s ease, box-shadow .18s ease;
         }
+        .qn-row .qn-btn { flex: 1; }
+        #reading-settings-toggle { flex: 0 0 auto; }
         .qn-btn.prev { color: var(--page-text); border-color: rgba(127, 127, 127, .3); }
         .qn-btn.prev:hover { color: #3498db; border-color: #3498db; background: rgba(52, 152, 219, .08); }
         .qn-btn.next { color: #fff; background: #3498db; box-shadow: 0 3px 10px rgba(52, 152, 219, .3); }
@@ -403,6 +414,11 @@
         html[data-theme="night"] .qn-btn.next { background: #2f81f7; box-shadow: none; }
         html[data-theme="night"] .qn-btn.next:hover { background: #4c9aff; }
         html[data-theme="night"] .qn-btn.disabled { color: #4b5563; border-color: #2a3138; }
+        html[data-theme="night"] .qn-bar { background: rgba(255, 255, 255, .1); }
+        html[data-theme="night"] .qn-home { color: #6cb6ff; }
+        html[data-theme="night"] .qn-home:hover { color: #9dccff; background: rgba(108, 182, 255, .14); }
+        html[data-theme="night"] #reading-settings-toggle { color: #c9d1d9; border-color: #37404a; }
+        html[data-theme="night"] #reading-settings-toggle:hover, html[data-theme="night"] #reading-settings-toggle[aria-expanded="true"] { color: #6cb6ff; border-color: #6cb6ff; background: rgba(108, 182, 255, .12); }
 
         #reader-toast {
             position: fixed; left: 50%; bottom: 28px; z-index: 450;
@@ -472,6 +488,9 @@
             <span class="rb-chapter" title="{{ current_title }}">{{ current_title }}</span>
         </div>
         <div class="rb-actions">
+            <a class="rb-btn" href="/" title="返回书库" aria-label="返回书库">
+                <span aria-hidden="true">⌂</span><span class="rb-label">书库</span>
+            </a>
             <button type="button" class="rb-btn" id="copy-selection" title="复制选中的文字">
                 <span class="rb-label">复制选中</span><span class="rb-mini" aria-hidden="true">选</span>
             </button>
@@ -485,7 +504,7 @@
     <!-- SIDEBAR -->
     <div id="sidebar">
         <button type="button" id="sidebar-close" class="sidebar-close" aria-label="关闭目录">✕</button>
-        <a href="/" class="nav-home">← Back to Library</a>
+        <a href="/" class="nav-home">← 返回书库</a>
         <div class="nav-header">{{ book.metadata.title }}</div>
         <input type="search" id="toc-filter" class="toc-filter"
                placeholder="过滤目录…" autocomplete="off" aria-label="过滤目录">
@@ -611,29 +630,6 @@
         }
     </script>
 <button id="novel-toggle">📖 小说模式</button>
-<button id="reading-settings-toggle" title="阅读设置" aria-label="阅读设置">Aa</button>
-<div id="reading-settings">
-  <div class="rs-head"><strong>阅读设置</strong><span class="rs-close" id="rs-close">✕</span></div>
-  <div class="rs-label">主题</div>
-  <div class="rs-themes">
-    <button class="rs-theme" data-theme="day" type="button"><i style="background:#ffffff"></i>日间</button>
-    <button class="rs-theme" data-theme="sepia" type="button"><i style="background:#f6efe2"></i>纸张</button>
-    <button class="rs-theme" data-theme="green" type="button"><i style="background:#e8f2e4"></i>护眼</button>
-    <button class="rs-theme" data-theme="night" type="button"><i style="background:#121417"></i>夜间</button>
-  </div>
-  <div class="rs-label">字号</div>
-  <div class="rs-size-row">
-    <button class="rs-btn" id="rs-font-down" type="button">A−</button>
-    <span id="rs-font-val">18px</span>
-    <button class="rs-btn" id="rs-font-up" type="button">A＋</button>
-  </div>
-  <div class="rs-label">行距</div>
-  <div class="rs-lines">
-    <button class="rs-line" data-line="1.6" type="button">紧凑</button>
-    <button class="rs-line" data-line="1.8" type="button">标准</button>
-    <button class="rs-line" data-line="2.1" type="button">宽松</button>
-  </div>
-</div>
 <div id="companion-panel">
   <div class="cp-header">
     <strong>小说模式 · 角色关系 <span id="cp-volume" style="font-weight:normal;color:#999"></span></strong>
@@ -669,17 +665,49 @@
   </div>
 </div>
 <div id="quick-nav" role="dialog" aria-label="快速翻页" aria-hidden="true">
-  {% if prev_idx is not none %}
-    <a class="qn-btn prev" href="/read/{{ book_id }}/{{ prev_idx }}">← 上一页</a>
-  {% else %}
-    <span class="qn-btn prev disabled">← 上一页</span>
-  {% endif %}
-  <span class="qn-info">第 <b>{{ chapter_index + 1 }}</b> / {{ book.spine|length }} 节</span>
-  {% if next_idx is not none %}
-    <a class="qn-btn next" href="/read/{{ book_id }}/{{ next_idx }}">下一页 →</a>
-  {% else %}
-    <span class="qn-btn next disabled">已读完</span>
-  {% endif %}
+  <div class="qn-progress">
+    <div class="qn-meta">
+      <a class="qn-home" href="/" title="返回书库">⌂ 书库</a>
+      <span>第 <b>{{ chapter_index + 1 }}</b> / {{ book.spine|length }} 节</span>
+      <span>本章 <b id="qn-chapter-pct">0%</b> · 全书 <b id="qn-book-pct">0%</b></span>
+    </div>
+    <div class="qn-bar" aria-hidden="true"><span class="qn-bar-fill" id="qn-bar-fill"></span></div>
+  </div>
+  <div class="qn-row">
+    {% if prev_idx is not none %}
+      <a class="qn-btn prev" href="/read/{{ book_id }}/{{ prev_idx }}">← 上一页</a>
+    {% else %}
+      <span class="qn-btn prev disabled">← 上一页</span>
+    {% endif %}
+    <button type="button" class="qn-btn" id="reading-settings-toggle" title="阅读设置" aria-label="阅读设置" aria-expanded="false">Aa</button>
+    {% if next_idx is not none %}
+      <a class="qn-btn next" href="/read/{{ book_id }}/{{ next_idx }}">下一页 →</a>
+    {% else %}
+      <span class="qn-btn next disabled">已读完</span>
+    {% endif %}
+  </div>
+  <div id="reading-settings">
+    <div class="rs-head"><strong>阅读设置</strong><span class="rs-close" id="rs-close">✕</span></div>
+    <div class="rs-label">主题</div>
+    <div class="rs-themes">
+      <button class="rs-theme" data-theme="day" type="button"><i style="background:#ffffff"></i>日间</button>
+      <button class="rs-theme" data-theme="sepia" type="button"><i style="background:#f6efe2"></i>纸张</button>
+      <button class="rs-theme" data-theme="green" type="button"><i style="background:#e8f2e4"></i>护眼</button>
+      <button class="rs-theme" data-theme="night" type="button"><i style="background:#121417"></i>夜间</button>
+    </div>
+    <div class="rs-label">字号</div>
+    <div class="rs-size-row">
+      <button class="rs-btn" id="rs-font-down" type="button">A−</button>
+      <span id="rs-font-val">18px</span>
+      <button class="rs-btn" id="rs-font-up" type="button">A＋</button>
+    </div>
+    <div class="rs-label">行距</div>
+    <div class="rs-lines">
+      <button class="rs-line" data-line="1.6" type="button">紧凑</button>
+      <button class="rs-line" data-line="1.8" type="button">标准</button>
+      <button class="rs-line" data-line="2.1" type="button">宽松</button>
+    </div>
+  </div>
 </div>
 
 <div id="reader-toast" role="status" aria-live="polite"></div>
@@ -736,6 +764,9 @@
     if (!panel.contains(e.target) && e.target !== toggleBtn) setOpen(false);
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") setOpen(false); });
+
+  // 快速翻页面板关闭时一并收起阅读设置
+  window.reader3CloseReadingSettings = () => setOpen(false);
 
   panel.querySelectorAll(".rs-theme").forEach(btn => {
     btn.addEventListener("click", () => {
@@ -927,6 +958,9 @@
   const sidebar = document.getElementById("sidebar");
   const chapterPctEl = document.getElementById("rb-chapter-pct");
   const bookPctEl = document.getElementById("rb-book-pct");
+  const qnChapterPctEl = document.getElementById("qn-chapter-pct");
+  const qnBookPctEl = document.getElementById("qn-book-pct");
+  const qnBarFillEl = document.getElementById("qn-bar-fill");
   const toastEl = document.getElementById("reader-toast");
   if (!main || !bar) return;
 
@@ -953,6 +987,9 @@
       : 0;
     if (chapterPctEl) chapterPctEl.textContent = chapterPct + "%";
     if (bookPctEl) bookPctEl.textContent = bookPct + "%";
+    if (qnChapterPctEl) qnChapterPctEl.textContent = chapterPct + "%";
+    if (qnBookPctEl) qnBookPctEl.textContent = bookPct + "%";
+    if (qnBarFillEl) qnBarFillEl.style.width = bookPct + "%";
   }
 
   // ---------- 顶部条随滚动隐藏 ----------
@@ -1172,6 +1209,12 @@
     if (!quickNav) return;
     quickNav.classList.toggle("open", open);
     quickNav.setAttribute("aria-hidden", open ? "false" : "true");
+    if (open) {
+      updateProgress();
+      setBarHidden(false);
+    } else if (typeof window.reader3CloseReadingSettings === "function") {
+      window.reader3CloseReadingSettings();
+    }
   }
   if (quickNav && contentEl) {
     contentEl.addEventListener("click", (e) => {
