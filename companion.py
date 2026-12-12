@@ -189,7 +189,8 @@ def _clean(s) -> str:
 
 
 def merge_states(existing: CompanionState, incoming: dict) -> CompanionState:
-    """把模型返回的 JSON 合并进已有状态：按 name 去重，最新信息覆盖，不丢已有内容。"""
+    """把模型返回的 JSON 合并进已有状态：角色按 name 覆盖（缺省字段沿用旧值），
+    关系按「角色对」整体替换为当前状态（不保留已结束的旧关系），时间线去重追加。"""
     merged = CompanionState(
         version=existing.version,
         volume=existing.volume,
@@ -208,25 +209,45 @@ def merge_states(existing: CompanionState, incoming: dict) -> CompanionState:
         name = _clean(raw.get("name"))
         if not name:
             continue
+        old = by_name.get(name)
+        # 增量输出可能只带简介或定位：缺失的字段沿用旧值，避免把已知信息清空
+        role = _normalize_role(raw.get("role")) if _clean(raw.get("role")) else (old.role if old else "minor")
+        description = _clean(raw.get("description")) or (old.description if old else "")
+        aliases = [_clean(a) for a in raw.get("aliases", []) if _clean(a)]
+        if old:
+            aliases = old.aliases + aliases
         c = Character(
             name=name,
-            role=_normalize_role(raw.get("role")),
-            aliases=[_clean(a) for a in raw.get("aliases", []) if _clean(a)],
-            description=_clean(raw.get("description")),
+            role=role,
+            aliases=list(dict.fromkeys(aliases)),
+            description=description,
         )
-        if name in by_name:
-            c.aliases = list(dict.fromkeys(by_name[name].aliases + c.aliases))
         by_name[name] = c
     merged.characters = list(by_name.values())
 
-    rel_keys: Dict[tuple, Relationship] = {(r.source, r.target, r.type): r for r in existing.relationships}
+    # 关系表示「当前状态」：模型一旦输出某对角色（不分 source/target 方向）的新关系，
+    # 就用它替换这对角色此前的全部旧关系，避免「敌人」和「盟友」并存。
+    def _pair(a: str, b: str) -> frozenset:
+        return frozenset((a, b))
+
+    incoming_rels: List[Relationship] = []
+    touched_pairs: set = set()
+    seen: set = set()
     for raw in incoming.get("relationships", []):
         src, dst = _clean(raw.get("source")), _clean(raw.get("target"))
-        if not src or not dst:
+        if not src or not dst or src == dst:
             continue
         rel = Relationship(src, dst, _clean(raw.get("type")), _clean(raw.get("description")))
-        rel_keys[(src, dst, rel.type)] = rel
-    merged.relationships = list(rel_keys.values())
+        key = (src, dst, rel.type, rel.description)
+        if key in seen:
+            continue
+        seen.add(key)
+        incoming_rels.append(rel)
+        touched_pairs.add(_pair(src, dst))
+    merged.relationships = [
+        r for r in existing.relationships
+        if _pair(r.source, r.target) not in touched_pairs
+    ] + incoming_rels
 
     tl_keys: Dict[tuple, TimelineEvent] = {(t.character, t.chapter_index, t.event): t for t in existing.timeline}
     for raw in incoming.get("timeline", []):
@@ -250,10 +271,10 @@ SYSTEM_PROMPT = """你是一名中文小说阅读助手。你的任务是根据�
 
 规则：
 1. 只基于提供的文本，不要编造文本中不存在的内容。若某章标注了「第 X/Y 段」，说明该章被拆成多段发送，你看到的只是其中一段，只基于该段内容提取，不要臆测未出现的部分。
-2. 人物：提取所有出现的有名字的角色（不要提取代词"他/她"或无名角色）。给出标准名（最常用称呼）、别名列表、角色定位、一句话简介。全书通常有 1 个主角（偶有多个），用 role="protagonist" 标注；其他角色用 supporting（配角）、antagonist（反派）、minor（次要人物）。
-3. 关系：source/target 用人物标准名，type 用简短关系类型（父子、母子、师徒、朋友、恋人、敌人、同事、上下级、仇人、主仆等），description 一句话说明。
+2. 人物：提取所有出现的有名字的角色（不要提取代词"他/她"或无名角色）。给出标准名（最常用称呼）、别名列表、角色定位、一句话简介。角色定位（role）可以随剧情修正：若之前标为主角的人物后来发现只是着墨较多的配角，重新输出该角色并把 role 改为 supporting（或 antagonist/minor）；反之若有配角逐渐成为真正的主角，也改为 protagonist；主角重心转移到新人物时，同时修正旧主角的定位。真正的全书主角通常只有 1 个（多主线的书最多 2 个），不要因为某个人物一段时间内戏份集中就长期标成主角。
+3. 关系：source/target 用人物标准名，type 用简短关系类型（父子、母子、师徒、朋友、恋人、敌人、同事、上下级、仇人、主仆等），description 用一句话说明「当前」的关系状态。关系有变化时只输出当前的关系（程序会替换这对角色之前的旧关系）。不要为同一段关系输出多个并列的 type（如「父子」「父子与保护者」「父子与继承者」只保留最贴切的一个，其余细节写进 description）；只有确实同时成立的多重关系（如既是亲戚又是上下级）才分开列出。
 4. 时间线：按章节顺序记录每个角色的关键事件，character 必须是该角色的标准名（不要输出 character 为空字符串的全局剧情事件，也不要为同一事件重复输出多个角色条目，选择最相关的角色）。chapter_index 用给到的章节序号（整数），chapter_title 用给到的章节标题。
-5. 增量：你会看到「当前已有的人物/关系/时间线」和「新增章节内容」。只输出「新增」或「需要修正」的条目，已有且没有变化的角色、关系、时间线不要重复输出——程序会自动与已有数据合并。若同一角色有新信息，输出该角色以覆盖旧简介；若同一对角色同一关系类型有变化，输出该关系以覆盖旧说明。
+5. 增量：你会看到「当前已有的人物/关系/时间线」和「新增章节内容」。只输出「新增」或「需要修正」的条目，已有且没有变化的角色、关系、时间线不要重复输出——程序会自动与已有数据合并。若同一角色有新信息（含定位变化），输出该角色以覆盖旧简介/定位；若两人的关系发生变化（如敌人→盟友、师徒→决裂），直接输出变化后的新关系即可，程序会用这对角色的新关系替换其此前记录的所有旧关系（不必再输出旧关系）。
 6. 只输出一个 JSON 对象，不要输出任何其它文字、解释或 markdown 代码块。JSON 顶层结构必须严格为：
 {"characters":[{"name":"标准名","role":"protagonist|supporting|antagonist|minor","aliases":["别名"],"description":"一句话简介"}],"relationships":[{"source":"A","target":"B","type":"关系类型","description":"一句话说明"}],"timeline":[{"character":"角色标准名","chapter_index":0,"chapter_title":"章节标题","event":"事件简述"}]}
 """
