@@ -11,6 +11,7 @@ import zipfile
 import zlib
 from functools import lru_cache
 from typing import Optional
+from urllib.parse import quote
 
 from fastapi import FastAPI, Request, HTTPException, File, UploadFile
 from fastapi.concurrency import run_in_threadpool
@@ -38,7 +39,10 @@ MAX_IMPORT_BYTES = 200 * 1024 * 1024
 MAX_TXT_IMPORT_BYTES = 50 * 1024 * 1024
 ALLOWED_IMPORT_EXTS = {".epub", ".txt"}
 MAX_IMPORT_UNCOMPRESSED_BYTES = 1024 * 1024 * 1024
+MAX_COVER_BYTES = 8 * 1024 * 1024
+MAX_BATCH_DELETE = 200
 META_FILE = "meta.json"
+COVER_EXTS = (".jpg", ".jpeg", ".png", ".webp", ".gif")
 _IMPORT_LOCK = asyncio.Lock()
 
 # AI 伴读（小说模式）后台任务
@@ -171,6 +175,14 @@ def _load_summary(book_id: str) -> Optional[dict]:
     return summary
 
 
+def _cover_file(folder: str) -> Optional[str]:
+    for ext in COVER_EXTS:
+        path = os.path.join(folder, "cover" + ext)
+        if os.path.isfile(path):
+            return path
+    return None
+
+
 def _decorate_summary(summary: dict) -> dict:
     title = summary["title"] or "Untitled"
     initial = "书"
@@ -179,7 +191,21 @@ def _decorate_summary(summary: dict) -> dict:
             initial = ch.upper()
             break
     palette = _COVER_PALETTES[zlib.crc32(title.encode("utf-8")) % len(_COVER_PALETTES)]
-    return {**summary, "initial": initial, "cover_from": palette[0], "cover_to": palette[1]}
+    cover_url = ""
+    cover = _cover_file(os.path.join(BOOKS_DIR, summary["id"]))
+    if cover:
+        try:
+            version = int(os.path.getmtime(cover))
+        except OSError:
+            version = 0
+        cover_url = f"/read/{quote(summary['id'])}/cover?v={version}"
+    return {
+        **summary,
+        "initial": initial,
+        "cover": cover_url,
+        "cover_from": palette[0],
+        "cover_to": palette[1],
+    }
 
 
 def list_books() -> list:
@@ -194,6 +220,56 @@ def list_books() -> list:
     return books
 
 
+def _book_dir(book_id: str) -> str:
+    """把 book_id 解析成 BOOKS_DIR 下的书籍目录，拒绝路径穿越和不存在的书。"""
+    name = (book_id or "").strip()
+    if (
+        not name
+        or name in {".", ".."}
+        or not name.endswith("_data")
+        or "/" in name
+        or "\\" in name
+    ):
+        raise HTTPException(status_code=404, detail="Book not found")
+    root = os.path.abspath(BOOKS_DIR)
+    folder = os.path.abspath(os.path.join(root, name))
+    if os.path.dirname(folder) != root or os.path.basename(folder) != name:
+        raise HTTPException(status_code=404, detail="Book not found")
+    if not os.path.isdir(folder) or not any(
+        os.path.isfile(os.path.join(folder, f))
+        for f in (META_FILE, "manifest.json", "book.pkl")
+    ):
+        raise HTTPException(status_code=404, detail="Book not found")
+    return folder
+
+
+def _write_json_atomic(path: str, data) -> None:
+    folder = os.path.dirname(path)
+    fd, tmp = tempfile.mkstemp(prefix=".json.", suffix=".tmp", dir=folder)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+        os.replace(tmp, path)
+    except OSError:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def _cover_ext_from_head(head: bytes) -> Optional[str]:
+    if head.startswith(b"\xff\xd8\xff"):
+        return ".jpg"
+    if head.startswith(b"\x89PNG\r\n\x1a\n"):
+        return ".png"
+    if head.startswith((b"GIF87a", b"GIF89a")):
+        return ".gif"
+    if len(head) >= 12 and head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        return ".webp"
+    return None
+
+
 @app.get("/", response_class=HTMLResponse)
 async def library_view(request: Request):
     """Lists all available processed books."""
@@ -204,6 +280,7 @@ async def library_view(request: Request):
         "total_chapters": sum(b["chapters"] for b in books),
         "max_import_mb": MAX_IMPORT_BYTES // (1024 * 1024),
         "max_txt_mb": MAX_TXT_IMPORT_BYTES // (1024 * 1024),
+        "max_cover_mb": MAX_COVER_BYTES // (1024 * 1024),
     })
 
 
@@ -228,6 +305,16 @@ def _find_toc_title(entries, href: str, depth: int = 0, best=None, best_depth: i
 async def redirect_to_first_chapter(book_id: str):
     """Helper to just go to chapter 0."""
     return await read_chapter(book_id=book_id, chapter_index=0)
+
+
+@app.get("/read/{book_id}/cover")
+async def serve_cover(book_id: str):
+    """书库卡片的自定义封面（`cover.jpg/png/webp/gif`，存放在书籍目录根部）。"""
+    path = _cover_file(_book_dir(book_id))
+    if not path:
+        raise HTTPException(status_code=404, detail="Cover not found")
+    return FileResponse(path)
+
 
 @app.get("/read/{book_id}/{chapter_index}", response_class=HTMLResponse)
 async def read_chapter(request: Request, book_id: str, chapter_index: int):
@@ -391,6 +478,213 @@ async def import_book(file: UploadFile = File(...)):
             await file.close()
         except Exception:
             pass
+
+
+# --- 书库管理（重命名 / 封面 / 删除） ---
+
+@app.post("/api/books/{book_id}/rename")
+async def rename_book(book_id: str, payload: dict):
+    """只改显示用书名（manifest.metadata.title + meta.json），书籍目录保持不变。"""
+    folder = _book_dir(book_id)
+    raw = payload.get("title")
+    title = " ".join(raw.split()) if isinstance(raw, str) else ""
+    if not title:
+        raise HTTPException(status_code=400, detail="书名不能为空")
+    if len(title) > 200:
+        raise HTTPException(status_code=400, detail="书名不能超过 200 个字符")
+    manifest_file = os.path.join(folder, "manifest.json")
+    if not os.path.isfile(manifest_file):
+        raise HTTPException(
+            status_code=400,
+            detail="这本书还是旧版格式，请先运行 migrate_storage.py 迁移后再重命名",
+        )
+
+    def _apply() -> dict:
+        try:
+            with open(manifest_file, "r", encoding="utf-8") as f:
+                manifest = json.load(f)
+        except (OSError, ValueError) as e:
+            raise HTTPException(status_code=500, detail=f"读取 manifest.json 失败：{e}") from e
+        if not isinstance(manifest, dict):
+            raise HTTPException(status_code=500, detail="manifest.json 格式无效")
+        metadata = manifest.get("metadata")
+        if not isinstance(metadata, dict):
+            metadata = {}
+            manifest["metadata"] = metadata
+        metadata["title"] = title
+        _write_json_atomic(manifest_file, manifest)
+
+        summary = _read_summary(book_id)
+        if summary is None:
+            book = load_book_cached(book_id)
+            summary = _book_summary(book_id, book) if book else {
+                "id": book_id,
+                "title": title,
+                "authors": [],
+                "author": "",
+                "chapters": len(manifest.get("chapters") or []),
+                "processed_at": str(manifest.get("processed_at") or ""),
+                "source_file": str(manifest.get("source_file") or ""),
+            }
+        summary["title"] = title
+        try:
+            _write_summary(book_id, summary)
+        except OSError:
+            pass
+        return summary
+
+    summary = await run_in_threadpool(_apply)
+    load_book_cached.cache_clear()
+    return {"ok": True, "id": book_id, "title": title, "summary": summary}
+
+
+@app.post("/api/books/{book_id}/cover")
+async def upload_cover(book_id: str, file: UploadFile = File(...)):
+    """替换书库卡片封面：按文件头识别格式，写进书籍目录的 cover.<ext>。"""
+    folder = _book_dir(book_id)
+    tmp = None
+    try:
+        fd, tmp = tempfile.mkstemp(prefix=".cover.", suffix=".tmp", dir=folder)
+        size = 0
+        head = b""
+        with os.fdopen(fd, "wb") as out:
+            while True:
+                chunk = await file.read(1024 * 1024)
+                if not chunk:
+                    break
+                size += len(chunk)
+                if size > MAX_COVER_BYTES:
+                    raise HTTPException(
+                        status_code=413,
+                        detail=f"封面图片不能超过 {MAX_COVER_BYTES // (1024 * 1024)} MB",
+                    )
+                if len(head) < 12:
+                    head += chunk[: 12 - len(head)]
+                out.write(chunk)
+        if size == 0:
+            raise HTTPException(status_code=400, detail="封面图片是空的")
+        ext = _cover_ext_from_head(head)
+        if not ext:
+            raise HTTPException(status_code=400, detail="只支持 JPG / PNG / WEBP / GIF 图片")
+
+        target = os.path.join(folder, "cover" + ext)
+        os.replace(tmp, target)
+        tmp = None
+        for other in COVER_EXTS:
+            path = os.path.join(folder, "cover" + other)
+            if path != target:
+                try:
+                    os.unlink(path)
+                except OSError:
+                    pass
+        return {
+            "ok": True,
+            "cover": f"/read/{quote(book_id)}/cover?v={int(os.path.getmtime(target))}",
+        }
+    finally:
+        if tmp:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+        try:
+            await file.close()
+        except Exception:
+            pass
+
+
+@app.delete("/api/books/{book_id}/cover")
+async def delete_cover(book_id: str):
+    """恢复书库卡片默认的渐变封面。"""
+    folder = _book_dir(book_id)
+    removed = False
+    for ext in COVER_EXTS:
+        try:
+            os.unlink(os.path.join(folder, "cover" + ext))
+            removed = True
+        except OSError:
+            pass
+    return {"ok": True, "removed": removed}
+
+
+def _downloading_book(book_id: str) -> bool:
+    with _SOURCE_JOBS_LOCK:
+        return any(
+            job.get("book_id") == book_id and job.get("status") == "running"
+            for job in _SOURCE_JOBS.values()
+        )
+
+
+def _cancel_analysis_work(book_id: str) -> None:
+    """停掉这本书的后台伴读分析，避免删除目录后工作线程还在写文件。"""
+    job = _ANALYSIS_JOBS.pop(book_id, None)
+    if job and not job["task"].done():
+        job["task"].cancel()
+    _TARGETS.pop(book_id, None)
+
+
+@app.delete("/api/books/{book_id}")
+async def delete_book(book_id: str):
+    """删除整本书（含章节、图片和伴读数据），不可恢复。"""
+    folder = _book_dir(book_id)
+    if _downloading_book(book_id):
+        raise HTTPException(status_code=409, detail="这本书正在下载中，暂时无法删除")
+
+    _cancel_analysis_work(book_id)
+
+    async with _IMPORT_LOCK:
+        def _remove() -> None:
+            if not os.path.isdir(folder):
+                raise HTTPException(status_code=404, detail="Book not found")
+            shutil.rmtree(folder)
+
+        await run_in_threadpool(_remove)
+
+    load_book_cached.cache_clear()
+    return {"ok": True, "id": book_id}
+
+
+@app.post("/api/books/batch-delete")
+async def batch_delete_books(payload: dict):
+    """批量删除书籍，逐本返回结果：单本失败（下载中/不存在）不影响其它书。"""
+    raw = payload.get("ids")
+    if not isinstance(raw, list) or not raw:
+        raise HTTPException(status_code=400, detail="请选择要删除的书籍")
+    ids: list = []
+    for item in raw:
+        if not isinstance(item, str) or not item.strip():
+            raise HTTPException(status_code=400, detail="书籍 ID 无效")
+        if item not in ids:
+            ids.append(item)
+    if len(ids) > MAX_BATCH_DELETE:
+        raise HTTPException(
+            status_code=400, detail=f"一次最多删除 {MAX_BATCH_DELETE} 本书"
+        )
+
+    deleted: list = []
+    failed: list = []
+    async with _IMPORT_LOCK:
+        for book_id in ids:
+            try:
+                folder = _book_dir(book_id)
+            except HTTPException as e:
+                detail = "书籍不存在，可能已被删除" if e.status_code == 404 else str(e.detail)
+                failed.append({"id": book_id, "detail": detail})
+                continue
+            if _downloading_book(book_id):
+                failed.append({"id": book_id, "detail": "正在下载中，暂时无法删除"})
+                continue
+            _cancel_analysis_work(book_id)
+            try:
+                await run_in_threadpool(shutil.rmtree, folder)
+            except OSError as e:
+                failed.append({"id": book_id, "detail": f"删除失败：{e}"})
+                continue
+            deleted.append(book_id)
+
+    if deleted:
+        load_book_cached.cache_clear()
+    return {"ok": not failed, "deleted": deleted, "failed": failed}
 
 
 # --- 设置 ---
