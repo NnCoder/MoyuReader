@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>角色与关系 · Reader3</title>
+    <style>
+        :root { color-scheme: light; }
+        * { box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background: #f4f4f9; color: #333; margin: 0; padding: 40px 20px;
+        }
+        .container { max-width: 620px; margin: 0 auto; }
+        .topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+        h1 { font-size: 1.5em; color: #333; border-bottom: 2px solid #ddd; padding-bottom: 10px; margin: 0 0 22px; }
+        .back { color: #3498db; text-decoration: none; font-size: 0.9em; white-space: nowrap; }
+        .back:hover { text-decoration: underline; }
+        .card { background: white; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); padding: 24px; }
+        label { display: block; font-weight: 600; font-size: 0.9em; margin: 20px 0 6px; color: #2c3e50; }
+        input[type="text"], select {
+            width: 100%; padding: 9px 11px; border: 1px solid #cfd6df; border-radius: 5px;
+            font-size: 0.95em; font-family: inherit; background: #fff;
+        }
+        input:focus, select:focus { outline: 2px solid rgba(52,152,219,0.35); border-color: #3498db; }
+        .hint { color: #777; font-size: 0.82em; margin-top: 6px; line-height: 1.5; }
+        .hint code { background: #eef1f5; padding: 1px 4px; border-radius: 3px; }
+        .actions { display: flex; align-items: center; gap: 10px; margin-top: 26px; flex-wrap: wrap; }
+        button {
+            font: inherit; font-size: 0.92em; padding: 9px 18px; border-radius: 5px;
+            border: 1px solid transparent; cursor: pointer;
+        }
+        button:disabled { opacity: 0.55; cursor: default; }
+        .primary { background: #3498db; color: #fff; }
+        .primary:hover:not(:disabled) { background: #2980b9; }
+        .message { margin-top: 16px; font-size: 0.9em; line-height: 1.5; min-height: 1.2em; }
+        .message.ok { color: #1e8449; }
+        .message.err { color: #c0392b; }
+
+        .row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+        .row .field { min-width: 0; }
+        .row .field label { margin-top: 16px; }
+        @media (max-width: 560px) { .row { grid-template-columns: 1fr; } }
+        .sub-title { display: flex; align-items: center; gap: 6px; margin: 24px 0 10px; font-size: 0.95em; color: #2c3e50; }
+        .count { color: #888; font-weight: normal; font-size: 0.85em; }
+        .mg-list { border: 1px solid #e5e7eb; border-radius: 6px; overflow-y: auto; max-height: 380px; }
+        .mg-item { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border-bottom: 1px solid #f0f2f5; }
+        .mg-item:last-child { border-bottom: none; }
+        .mg-main { flex: 1; min-width: 0; }
+        .mg-name { font-weight: 600; }
+        .mg-alias { color: #888; font-size: 0.8em; margin-left: 8px; }
+        .mg-desc { color: #666; font-size: 0.85em; margin-top: 3px; line-height: 1.5; word-break: break-word; }
+        .mg-empty { color: #999; font-size: 0.88em; padding: 14px 12px; border: 1px dashed #dfe3e8; border-radius: 6px; line-height: 1.6; }
+        .mg-del { flex: 0 0 auto; background: #fff; color: #c0392b; border: 1px solid #e0b4ae; padding: 4px 10px; border-radius: 4px; font-size: 0.8em; }
+        .mg-del:hover:not(:disabled) { background: #fdf3f2; }
+        .role-badge { display: inline-block; font-size: 0.72em; padding: 2px 7px; border-radius: 10px; margin-left: 6px; color: #fff; vertical-align: 1px; }
+        .role-protagonist { background: #d63384; }
+        .role-supporting { background: #3498db; }
+        .role-antagonist { background: #e67e22; }
+        .role-minor { background: #95a5a6; }
+        .mg-type { display: inline-block; font-size: 0.78em; color: #3498db; background: #eef5fc; border-radius: 4px; padding: 1px 6px; margin: 0 4px; }
+        .mg-form { margin-top: 18px; border: 1px solid #e5e7eb; border-radius: 6px; padding: 0 14px 14px; }
+        .mg-form summary { cursor: pointer; padding: 12px 0; font-weight: 600; color: #2c3e50; }
+        .mg-form label { margin-top: 12px; }
+        .mg-form .actions { margin-top: 14px; }
+        .mg-form .hint { margin-top: 4px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="topbar">
+            <h1>角色与关系</h1>
+            <a class="back" href="/" id="back-link">← 返回书库</a>
+        </div>
+
+        <div class="card" id="companion-card">
+            <p class="hint">小说模式阅读面板只负责展示关系图；角色和关系在这里按书、按卷维护。保存后刷新阅读页即可看到。</p>
+
+            <div class="row">
+                <div class="field">
+                    <label for="book-select">书籍</label>
+                    <select id="book-select"></select>
+                </div>
+                <div class="field">
+                    <label for="volume-select">卷</label>
+                    <select id="volume-select"></select>
+                </div>
+            </div>
+
+            <div class="message" id="cp-message"></div>
+
+            <h3 class="sub-title">全部角色 <span class="count" id="char-count"></span></h3>
+            <div class="mg-list" id="char-list"></div>
+
+            <h3 class="sub-title">关系</h3>
+            <div class="mg-list" id="rel-list"></div>
+
+            <details class="mg-form" id="char-form">
+                <summary>＋ 添加 / 更新角色</summary>
+                <label for="nc-name">角色名（必填）</label>
+                <input type="text" id="nc-name" spellcheck="false" placeholder="例如：迈克·柯里昂">
+                <label for="nc-role">角色定位</label>
+                <select id="nc-role">
+                    <option value="protagonist">主角</option>
+                    <option value="supporting">配角</option>
+                    <option value="antagonist">反派</option>
+                    <option value="minor" selected>次要</option>
+                </select>
+                <label for="nc-aliases">别名</label>
+                <input type="text" id="nc-aliases" spellcheck="false" placeholder="用逗号分隔，例如：迈克，麦克">
+                <label for="nc-desc">一句话简介</label>
+                <input type="text" id="nc-desc" spellcheck="false" placeholder="可选">
+                <div class="actions"><button type="button" class="primary" id="nc-save">保存角色</button></div>
+                <div class="hint">同名角色会被更新（别名取并集），不会重复创建。</div>
+            </details>
+
+            <details class="mg-form" id="rel-form">
+                <summary>＋ 添加 / 更新关系</summary>
+                <label for="nr-source">角色 A</label>
+                <select id="nr-source"></select>
+                <label for="nr-target">角色 B</label>
+                <select id="nr-target"></select>
+                <label for="nr-type">关系类型</label>
+                <input type="text" id="nr-type" spellcheck="false" placeholder="例如：朋友 / 敌人 / 父子">
+                <label for="nr-desc">说明</label>
+                <input type="text" id="nr-desc" spellcheck="false" placeholder="可选，一句话说明这段关系">
+                <div class="actions"><button type="button" class="primary" id="nr-save">保存关系</button></div>
+                <div class="hint">关系表示当前状态：保存后会用这条关系替换这对角色之前的旧关系。</div>
+            </details>
+        </div>
+    </div>
+
+    <script>
+    // 角色与关系管理：书籍 / 卷选择 + 手动增删。阅读页只负责展示，不再提供编辑入口。
+    (function () {
+        var BOOKS = {{ (books if books is defined else []) | tojson }};
+        var ROLE_LABELS = { protagonist: "主角", supporting: "配角", antagonist: "反派", minor: "次要" };
+        var ROLE_ORDER = { protagonist: 0, supporting: 1, antagonist: 2, minor: 3 };
+
+        var bookSel = document.getElementById("book-select");
+        var volSel = document.getElementById("volume-select");
+        var messageEl = document.getElementById("cp-message");
+        var charList = document.getElementById("char-list");
+        var relList = document.getElementById("rel-list");
+        var charCount = document.getElementById("char-count");
+        var ncName = document.getElementById("nc-name");
+        var ncRole = document.getElementById("nc-role");
+        var ncAliases = document.getElementById("nc-aliases");
+        var ncDesc = document.getElementById("nc-desc");
+        var ncSave = document.getElementById("nc-save");
+        var nrSource = document.getElementById("nr-source");
+        var nrTarget = document.getElementById("nr-target");
+        var nrType = document.getElementById("nr-type");
+        var nrDesc = document.getElementById("nr-desc");
+        var nrSave = document.getElementById("nr-save");
+
+        var currentBook = null;
+        var volumes = [];
+        var currentVolume = null;
+        var state = null;
+        var busy = false;
+
+        function esc(value) {
+            return String(value == null ? "" : value).replace(/[&<>"']/g, function (ch) {
+                return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch];
+            });
+        }
+
+        function showMessage(text, isError) {
+            messageEl.textContent = text || "";
+            messageEl.className = "message" + (text ? (isError ? " err" : " ok") : "");
+        }
+
+        function characters() {
+            return (state && Array.isArray(state.characters)) ? state.characters : [];
+        }
+
+        function sortedCharacters() {
+            return characters().slice().sort(function (a, b) {
+                return ((ROLE_ORDER[a.role] == null ? 9 : ROLE_ORDER[a.role]) - (ROLE_ORDER[b.role] == null ? 9 : ROLE_ORDER[b.role]))
+                    || String(a.name).localeCompare(String(b.name), "zh");
+            });
+        }
+
+        function request(url, options) {
+            return fetch(url, options).then(function (res) {
+                return res.json().catch(function () { return {}; }).then(function (data) {
+                    if (!res.ok) throw new Error(data.detail || ("请求失败（HTTP " + res.status + "）"));
+                    return data;
+                });
+            });
+        }
+
+        function chapterQuery() {
+            return "?chapter=" + (currentVolume ? currentVolume.start : 0);
+        }
+
+        function companionUrl(suffix) {
+            return "/api/companion/" + encodeURIComponent(currentBook) + suffix + chapterQuery();
+        }
+
+        function setBusy(value) {
+            busy = value;
+            ncSave.disabled = value;
+            nrSave.disabled = value || characters().length < 2;
+            charList.querySelectorAll(".mg-del").forEach(function (btn) { btn.disabled = value; });
+            relList.querySelectorAll(".mg-del").forEach(function (btn) { btn.disabled = value; });
+        }
+
+        function renderCharacters() {
+            var chars = sortedCharacters();
+            charCount.textContent = "（" + chars.length + "）";
+            if (!chars.length) {
+                charList.innerHTML = '<div class="mg-empty">本卷还没有角色。AI 模式会随阅读自动整理；也可以使用下方表单手动添加。</div>';
+                return;
+            }
+            charList.innerHTML = chars.map(function (c) {
+                var aliases = (Array.isArray(c.aliases) && c.aliases.length)
+                    ? '<span class="mg-alias">别名：' + esc(c.aliases.join("、")) + '</span>'
+                    : "";
+                return '<div class="mg-item"><div class="mg-main">'
+                    + '<span class="mg-name">' + esc(c.name) + '</span>'
+                    + '<span class="role-badge role-' + esc(c.role) + '">' + esc(ROLE_LABELS[c.role] || "次要") + '</span>'
+                    + aliases
+                    + '<div class="mg-desc">' + esc(c.description || "（暂无简介）") + '</div>'
+                    + '</div><button type="button" class="mg-del" data-name="' + esc(c.name) + '">删除</button></div>';
+            }).join("");
+            charList.querySelectorAll(".mg-del").forEach(function (btn) {
+                btn.addEventListener("click", function () { deleteCharacter(btn.dataset.name); });
+            });
+        }
+
+        function renderRelations() {
+            var rels = (state && Array.isArray(state.relationships)) ? state.relationships.slice() : [];
+            if (!rels.length) {
+                relList.innerHTML = '<div class="mg-empty">本卷还没有关系记录。添加两个以上角色后，可以用下方表单建立关系。</div>';
+                return;
+            }
+            rels.sort(function (a, b) {
+                return String(a.source).localeCompare(String(b.source), "zh")
+                    || String(a.target).localeCompare(String(b.target), "zh")
+                    || String(a.type || "").localeCompare(String(b.type || ""), "zh");
+            });
+            relList.innerHTML = rels.map(function (r) {
+                return '<div class="mg-item"><div class="mg-main">'
+                    + '<span class="mg-name">' + esc(r.source) + '</span>'
+                    + '<span class="mg-type">' + esc(r.type || "关系") + '</span>'
+                    + '<span class="mg-name">' + esc(r.target) + '</span>'
+                    + (r.description ? '<div class="mg-desc">' + esc(r.description) + '</div>' : "")
+                    + '</div><button type="button" class="mg-del" data-rel="1">删除</button></div>';
+            }).join("");
+            relList.querySelectorAll(".mg-del").forEach(function (btn, index) {
+                btn.addEventListener("click", function () { deleteRelationship(rels[index]); });
+            });
+        }
+
+        function fillRelationSelects() {
+            var chars = sortedCharacters();
+            var options = chars.map(function (c) {
+                return '<option value="' + esc(c.name) + '">' + esc(c.name) + '</option>';
+            }).join("") || '<option value="">（先添加角色）</option>';
+            var keepSource = nrSource.value;
+            var keepTarget = nrTarget.value;
+            nrSource.innerHTML = options;
+            nrTarget.innerHTML = options;
+            if (chars.some(function (c) { return c.name === keepSource; })) nrSource.value = keepSource;
+            if (chars.some(function (c) { return c.name === keepTarget; })) nrTarget.value = keepTarget;
+            if (chars.length > 1 && nrSource.value === nrTarget.value) nrTarget.value = chars.find(function (c) { return c.name !== nrSource.value; }).name;
+            nrSave.disabled = busy || chars.length < 2;
+        }
+
+        function renderAll() {
+            renderCharacters();
+            renderRelations();
+            fillRelationSelects();
+        }
+
+        function applyState(next) {
+            state = next || null;
+            renderAll();
+        }
+
+        function loadState() {
+            if (!currentBook || !currentVolume) return;
+            var wantBook = currentBook;
+            var wantIndex = currentVolume.index;
+            showMessage("加载中…", false);
+            request(companionUrl("")).then(function (data) {
+                if (currentBook !== wantBook || !currentVolume || currentVolume.index !== wantIndex) return;
+                applyState(data.state);
+                showMessage("", false);
+            }).catch(function (err) {
+                if (currentBook !== wantBook || !currentVolume || currentVolume.index !== wantIndex) return;
+                state = null;
+                renderAll();
+                showMessage(err.message || "加载失败", true);
+            });
+        }
+
+        function loadBook(bookId) {
+            currentBook = bookId;
+            currentVolume = null;
+            state = null;
+            volumes = [];
+            renderAll();
+            volSel.innerHTML = '<option value="">加载中…</option>';
+            showMessage("加载中…", false);
+            request("/api/companion/" + encodeURIComponent(bookId) + "?chapter=0").then(function (data) {
+                if (currentBook !== bookId) return;
+                volumes = Array.isArray(data.volumes) ? data.volumes : [];
+                if (!volumes.length) {
+                    volSel.innerHTML = '<option value="">—</option>';
+                    showMessage("这本书没有可识别的卷。", true);
+                    return;
+                }
+                volSel.innerHTML = volumes.map(function (v, i) {
+                    return '<option value="' + i + '">' + esc(v.title || ("第 " + (i + 1) + " 卷"))
+                        + "（第 " + (v.start + 1) + "–" + (v.end + 1) + " 节）</option>";
+                }).join("");
+                var index = 0;
+                if (data.volume && typeof data.volume.index === "number") {
+                    var found = volumes.findIndex(function (v) { return v.index === data.volume.index; });
+                    if (found >= 0) index = found;
+                }
+                volSel.value = String(index);
+                currentVolume = volumes[index];
+                loadState();
+            }).catch(function (err) {
+                if (currentBook !== bookId) return;
+                volSel.innerHTML = '<option value="">—</option>';
+                showMessage(err.message || "加载失败", true);
+            });
+        }
+
+        function saveCharacter() {
+            if (busy || !currentVolume) return;
+            var name = ncName.value.trim();
+            if (!name) { showMessage("角色名不能为空。", true); ncName.focus(); return; }
+            var payload = {
+                name: name,
+                role: ncRole.value,
+                aliases: ncAliases.value.split(/[,，]/).map(function (s) { return s.trim(); }).filter(Boolean),
+                description: ncDesc.value.trim()
+            };
+            setBusy(true);
+            showMessage("保存中…", false);
+            request(companionUrl("/characters"), {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload)
+            }).then(function (data) {
+                applyState(data);
+                ncName.value = "";
+                ncAliases.value = "";
+                ncDesc.value = "";
+                showMessage("已保存角色「" + name + "」。", false);
+            }).catch(function (err) {
+                showMessage(err.message || "保存失败", true);
+            }).finally(function () {
+                setBusy(false);
+            });
+        }
+
+        function saveRelationship() {
+            if (busy || !currentVolume) return;
+            var source = nrSource.value;
+            var target = nrTarget.value;
+            if (!source || !target) { showMessage("请先添加至少两个角色。", true); return; }
+            if (source === target) { showMessage("请选择两个不同的角色。", true); return; }
+            var payload = {
+                source: source,
+                target: target,
+                type: nrType.value.trim(),
+                description: nrDesc.value.trim()
+            };
+            setBusy(true);
+            showMessage("保存中…", false);
+            request(companionUrl("/relationships"), {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload)
+            }).then(function (data) {
+                applyState(data);
+                nrType.value = "";
+                nrDesc.value = "";
+                showMessage("已保存关系 " + source + " — " + target + "。", false);
+            }).catch(function (err) {
+                showMessage(err.message || "保存失败", true);
+            }).finally(function () {
+                setBusy(false);
+            });
+        }
+
+        function deleteCharacter(name) {
+            if (busy || !currentVolume) return;
+            if (!confirm("删除角色「" + name + "」？与 ta 相关的关系也会一并删除。")) return;
+            setBusy(true);
+            showMessage("删除中…", false);
+            request(companionUrl("/characters/" + encodeURIComponent(name)), { method: "DELETE" })
+                .then(function (data) {
+                    applyState(data);
+                    showMessage("已删除角色「" + name + "」。", false);
+                })
+                .catch(function (err) {
+                    showMessage(err.message || "删除失败", true);
+                })
+                .finally(function () {
+                    setBusy(false);
+                });
+        }
+
+        function deleteRelationship(rel) {
+            if (busy || !currentVolume) return;
+            var label = rel.source + " — " + rel.target + (rel.type ? "（" + rel.type + "）" : "");
+            if (!confirm("删除关系「" + label + "」？")) return;
+            var params = new URLSearchParams({
+                source: rel.source,
+                target: rel.target,
+                type: rel.type || "",
+                chapter: String(currentVolume.start)
+            });
+            setBusy(true);
+            showMessage("删除中…", false);
+            request("/api/companion/" + encodeURIComponent(currentBook) + "/relationships?" + params.toString(), { method: "DELETE" })
+                .then(function (data) {
+                    applyState(data);
+                    showMessage("已删除关系「" + label + "」。", false);
+                })
+                .catch(function (err) {
+                    showMessage(err.message || "删除失败", true);
+                })
+                .finally(function () {
+                    setBusy(false);
+                });
+        }
+
+        bookSel.addEventListener("change", function () {
+            if (bookSel.value) loadBook(bookSel.value);
+        });
+        volSel.addEventListener("change", function () {
+            var index = Number(volSel.value);
+            if (!Number.isInteger(index) || !volumes[index]) return;
+            currentVolume = volumes[index];
+            state = null;
+            renderAll();
+            loadState();
+        });
+        ncSave.addEventListener("click", saveCharacter);
+        nrSave.addEventListener("click", saveRelationship);
+
+        document.getElementById("back-link").addEventListener("click", function (e) {
+            var ref = document.referrer;
+            if (ref && ref.indexOf(location.origin) === 0
+                && ref.indexOf("/companion") === -1) {
+                e.preventDefault();
+                location.href = ref;
+            }
+        });
+
+        if (!BOOKS.length) {
+            bookSel.innerHTML = '<option value="">书库暂无书籍</option>';
+            volSel.innerHTML = '<option value="">—</option>';
+            bookSel.disabled = true;
+            volSel.disabled = true;
+            renderAll();
+            showMessage("书库暂无书籍，先导入一本书吧。", true);
+            return;
+        }
+
+        bookSel.innerHTML = BOOKS.map(function (b) {
+            var label = b.title || "未命名";
+            if (b.author) label += " · " + b.author;
+            return '<option value="' + esc(b.id) + '">' + esc(label) + '</option>';
+        }).join("");
+        var wanted = new URLSearchParams(location.search).get("book");
+        var picked = BOOKS.find(function (b) { return b.id === wanted; }) || BOOKS[0];
+        bookSel.value = picked.id;
+        loadBook(picked.id);
+    })();
+    </script>
+</body>
+</html>

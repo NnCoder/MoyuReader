@@ -636,7 +636,7 @@
   <div class="cp-header">
     <strong class="cp-title" title="小说模式">小说模式<span id="cp-volume" style="font-weight:normal;color:#999"></span></strong>
     <div class="cp-actions">
-      <a class="cp-settings" href="/settings?book={{ book_id | urlencode }}&amp;tab=companion" target="_blank" rel="noopener" title="角色与关系设置" aria-label="角色与关系设置">⚙</a>
+      <a class="cp-settings" href="/companion?book={{ book_id | urlencode }}" target="_blank" rel="noopener" title="角色与关系管理" aria-label="角色与关系管理">⚙</a>
       <span class="close" id="cp-close">✕</span>
     </div>
   </div>
@@ -1882,11 +1882,10 @@
   }
 
   // ---------- 渲染 ----------
-  // 角色与关系的编辑入口统一放在设置页（/settings），伴读面板只负责展示。
-  const settingsHref = "/settings?book=" + encodeURIComponent(BOOK_ID);
-  const companionSettingsHref = settingsHref + "&tab=companion";
+  // 角色与关系的编辑入口是独立的 /companion 页面，伴读面板只负责展示。
+  const companionSettingsHref = "/companion?book=" + encodeURIComponent(BOOK_ID);
   function settingsLink() {
-    return '<a href="' + companionSettingsHref + '" target="_blank" rel="noopener">设置页</a>';
+    return '<a href="' + companionSettingsHref + '" target="_blank" rel="noopener">角色与关系页</a>';
   }
 
   function renderCharsTab() {

@@ -691,11 +691,19 @@ async def batch_delete_books(payload: dict):
 
 @app.get("/settings", response_class=HTMLResponse)
 async def settings_view(request: Request):
-    """AI Key 等本地设置页，同时提供角色/关系的手动维护入口。"""
-    books = await run_in_threadpool(list_books)
+    """AI Key 等本地设置页。角色/关系维护在独立的 /companion 页面。"""
     return templates.TemplateResponse("settings.html", {
         "request": request,
         "ai": settings.ai_status(),
+    })
+
+
+@app.get("/companion", response_class=HTMLResponse)
+async def companion_admin_view(request: Request):
+    """角色与关系管理页（按书、按卷手动维护），入口在书库卡片菜单和阅读面板。"""
+    books = await run_in_threadpool(list_books)
+    return templates.TemplateResponse("companion_admin.html", {
+        "request": request,
         "books": books,
     })
 

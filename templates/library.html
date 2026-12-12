@@ -548,6 +548,7 @@
                             aria-label="管理《{{ book.title }}》" title="管理书籍">⋯</button>
                 </div>
                 <div class="card-menu" role="menu" hidden>
+                    <a role="menuitem" href="/companion?book={{ book.id | urlencode }}">角色与关系</a>
                     <button type="button" role="menuitem" data-action="rename">重命名</button>
                     <button type="button" role="menuitem" data-action="cover">替换封面</button>
                     {% if book.cover %}<button type="button" role="menuitem" data-action="cover-reset">恢复默认封面</button>{% endif %}
