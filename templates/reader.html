@@ -13,6 +13,9 @@
             --page-text: #212529;
             --graph-canvas: #F8FAFC;
             --graph-dot: #E2E8F0;
+            /* 侧栏与伴读面板随窗口宽度伸缩，正文在两者之间居中 */
+            --sidebar-w: clamp(220px, 21vw, 300px);
+            --panel-w: clamp(300px, 26vw, 360px);
         }
         html[data-theme="sepia"] { --page-bg: #f6efe2; --page-text: #3f3628; }
         html[data-theme="green"] { --page-bg: #e8f2e4; --page-text: #2f3a2b; }
@@ -22,7 +25,10 @@
         body { margin: 0; padding: 0; display: flex; height: 100vh; overflow: hidden; font-family: "Georgia", serif; background: var(--page-bg); color: var(--page-text); }
 
         /* Sidebar */
-        #sidebar { width: 300px; background: #f8f9fa; border-right: 1px solid #e9ecef; overflow-y: auto; padding: 20px; flex-shrink: 0; }
+        #sidebar { width: var(--sidebar-w); background: #f8f9fa; border-right: 1px solid #e9ecef; overflow-y: auto; padding: 20px; flex-shrink: 0; }
+        @media (max-width: 1024px) {
+            #sidebar { padding: 14px; }
+        }
         .nav-header { font-family: -apple-system, sans-serif; font-weight: bold; color: #495057; margin-bottom: 15px; padding-bottom: 10px; border-bottom: 1px solid #dee2e6; }
         .nav-home { display: block; margin-bottom: 20px; color: #3498db; text-decoration: none; font-family: -apple-system, sans-serif; font-size: 0.9em; }
 
@@ -37,12 +43,12 @@
         /* Main Content */
         #main { flex-grow: 1; overflow-y: auto; position: relative; scroll-behavior: smooth; transition: padding-right 0.25s ease; }
         /* 小说模式面板是 fixed 浮层，给 #main 让出同宽右侧内边距，让正文在「侧栏~面板」之间居中 */
-        body.novel-mode #main { padding-right: 360px; }
-        /* 窄屏（侧栏 + 面板占去太多宽度）时退回浮层覆盖，避免正文被挤成一条细线 */
-        @media (max-width: 1199px) {
+        body.novel-mode #main { padding-right: var(--panel-w); }
+        /* 手机等极窄屏：面板改为浮层覆盖，避免正文被挤成一条细线 */
+        @media (max-width: 900px) {
             body.novel-mode #main { padding-right: 0; }
         }
-        .content-container { max-width: 700px; margin: 0 auto; padding: 60px 40px; line-height: var(--reader-line-height); font-size: var(--reader-font-size); color: var(--page-text); }
+        .content-container { max-width: 700px; margin: 0 auto; padding: 60px clamp(18px, 3.2vw, 40px); line-height: var(--reader-line-height); font-size: var(--reader-font-size); color: var(--page-text); }
 
         /* Content Styling (Basic normalization for the book HTML) */
         .book-content img { max-width: 100%; height: auto; display: block; margin: 20px auto; }
@@ -64,10 +70,10 @@
         /* 阅读设置（主题 / 字号 / 行距） */
         #reading-settings-toggle { position: fixed; top: 16px; right: 16px; z-index: 120; width: 40px; height: 34px; border: 1px solid #e5e7eb; border-radius: 6px; background: #fff; color: #444; cursor: pointer; font-family: -apple-system, sans-serif; font-weight: 700; font-size: 0.95em; box-shadow: 0 2px 6px rgba(0,0,0,0.15); }
         #reading-settings-toggle:hover { color: #d63384; border-color: #d63384; }
-        body.novel-mode #reading-settings-toggle { right: 376px; }
+        body.novel-mode #reading-settings-toggle { right: calc(var(--panel-w) + 16px); }
         #reading-settings { position: fixed; top: 60px; right: 16px; z-index: 121; width: 238px; background: #fff; border: 1px solid #e9ecef; border-radius: 12px; box-shadow: 0 8px 30px rgba(0,0,0,0.18); padding: 14px; font-family: -apple-system, sans-serif; display: none; }
         #reading-settings.open { display: block; }
-        body.novel-mode #reading-settings { right: 376px; }
+        body.novel-mode #reading-settings { right: calc(var(--panel-w) + 16px); }
         .rs-head { display: flex; align-items: center; justify-content: space-between; font-size: 0.9em; color: #333; }
         .rs-head .rs-close { cursor: pointer; color: #94A3B8; }
         .rs-head .rs-close:hover { color: #d63384; }
@@ -95,7 +101,7 @@
         html[data-theme="night"] body.novel-mode .char-mention { background: rgba(255, 193, 7, 0.18); color: #ffd54f; }
         html[data-theme="night"] body.novel-mode .char-mention[data-role="protagonist"] { background: rgba(214, 51, 132, 0.26); color: #ff9ec4; }
 
-        #companion-panel { position: fixed; top: 0; right: 0; width: 360px; height: 100vh; background: #fff; box-shadow: -2px 0 10px rgba(0,0,0,0.15); transform: translateX(100%); transition: transform 0.25s; z-index: 99; display: flex; flex-direction: column; overflow: hidden; }
+        #companion-panel { position: fixed; top: 0; right: 0; width: var(--panel-w); height: 100vh; background: #fff; box-shadow: -2px 0 10px rgba(0,0,0,0.15); transform: translateX(100%); transition: transform 0.25s; z-index: 99; display: flex; flex-direction: column; overflow: hidden; }
         body.novel-mode #companion-panel { transform: translateX(0); }
 
         .cp-header { padding: 14px 16px; border-bottom: 1px solid #eee; display: flex; align-items: center; justify-content: space-between; font-family: -apple-system, sans-serif; }
