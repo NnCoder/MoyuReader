@@ -37,7 +37,7 @@ uv run migrate_storage.py --dry-run   # report what would be converted
 uv run migrate_storage.py             # convert, keeping book.pkl.bak
 ```
 
-While reading, a translucent top bar shows the book/chapter title and chapter/book progress. Use `←`/`→` for previous/next chapter, `Home`/`End` for the start/end of the current chapter, and the bar buttons to copy the whole chapter or the current selection. On narrow windows the table of contents becomes a drawer opened with ☰; the TOC also has a filter box, marks finished chapters, and scrolls to the current chapter automatically.
+While reading, a translucent top bar shows the book/chapter title and chapter/book progress. Use `←`/`→` for previous/next chapter, `Home`/`End` for the start/end of the current chapter, and the bar button to copy the current selection. Click the text to open a quick page-turn panel with previous/next links, so you do not have to scroll to the bottom. On narrow windows the table of contents becomes a drawer opened with ☰; the TOC also has a filter box, marks finished chapters, and scrolls to the current chapter automatically.
 
 ## Remote book sources (optional)
 
@@ -79,6 +79,12 @@ and API base URL. The key is stored locally in `reader3_settings.json`, which
 is git-ignored; environment variables (`DEEPSEEK_API_KEY`, `DEEPSEEK_MODEL`,
 `DEEPSEEK_BASE_URL`, or a `.env` file) still work as a fallback. Changes take
 effect immediately, without restarting the server.
+
+The same page has a 角色与关系 tab for manually maintaining a book's characters
+and relationships by volume (add/update/delete). The novel-mode relationship
+graph starts empty and only appears after you click a character name in the
+text or a character tag in the timeline; the reading panel itself has no editing
+controls.
 
 ## License
 

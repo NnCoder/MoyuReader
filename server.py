@@ -250,7 +250,6 @@ async def read_chapter(request: Request, book_id: str, chapter_index: int):
 
     toc_title, _ = _find_toc_title(book.toc, current_chapter.href)
     current_title = (toc_title or getattr(current_chapter, "title", "") or "").lstrip("/").strip()
-    chapter_text = current_chapter.text or ""
 
     return templates.TemplateResponse("reader.html", {
         "request": request,
@@ -261,7 +260,6 @@ async def read_chapter(request: Request, book_id: str, chapter_index: int):
         "prev_idx": prev_idx,
         "next_idx": next_idx,
         "current_title": current_title,
-        "chapter_text": chapter_text,
     })
 
 @app.get("/read/{book_id}/images/{image_name}")
@@ -399,8 +397,13 @@ async def import_book(file: UploadFile = File(...)):
 
 @app.get("/settings", response_class=HTMLResponse)
 async def settings_view(request: Request):
-    """AI Key 等本地设置页。"""
-    return templates.TemplateResponse("settings.html", {"request": request, "ai": settings.ai_status()})
+    """AI Key 等本地设置页，同时提供角色/关系的手动维护入口。"""
+    books = await run_in_threadpool(list_books)
+    return templates.TemplateResponse("settings.html", {
+        "request": request,
+        "ai": settings.ai_status(),
+        "books": books,
+    })
 
 
 @app.get("/api/settings/ai")
