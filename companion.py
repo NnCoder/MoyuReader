@@ -55,6 +55,9 @@ class CompanionState:
     characters: List[Character] = field(default_factory=list)
     relationships: List[Relationship] = field(default_factory=list)
     timeline: List[TimelineEvent] = field(default_factory=list)
+    # 按章记录「有歧义的称谓/头衔」指向哪个角色，如 {"12": {"教父": "迈克尔·柯里昂"}}。
+    # 同一个「教父」在不同章可能指不同人，全局别名映射无法表达这种差异。
+    chapter_aliases: Dict[int, Dict[str, str]] = field(default_factory=dict)
 
 
 @dataclass
@@ -71,6 +74,28 @@ def _state_path(book_dir: str, volume_index: int) -> str:
     return os.path.join(book_dir, f"{STATE_FILE_PREFIX}.{volume_index}.json")
 
 
+def _normalize_chapter_aliases(raw) -> Dict[int, Dict[str, str]]:
+    """把 JSON 里的章序号（字符串键）规范成 int，并丢弃空值/非法项。"""
+    out: Dict[int, Dict[str, str]] = {}
+    if not isinstance(raw, dict):
+        return out
+    for chapter, mapping in raw.items():
+        try:
+            idx = int(chapter)
+        except (TypeError, ValueError):
+            continue
+        if not isinstance(mapping, dict):
+            continue
+        clean = {}
+        for alias, name in mapping.items():
+            a, n = str(alias or "").strip(), str(name or "").strip()
+            if a and n:
+                clean[a] = n
+        if clean:
+            out[idx] = clean
+    return out
+
+
 def _state_from_raw(raw: dict) -> CompanionState:
     return CompanionState(
         version=raw.get("version", "1.0"),
@@ -83,6 +108,7 @@ def _state_from_raw(raw: dict) -> CompanionState:
         characters=[Character(**c) for c in raw.get("characters", [])],
         relationships=[Relationship(**r) for r in raw.get("relationships", [])],
         timeline=[TimelineEvent(**t) for t in raw.get("timeline", [])],
+        chapter_aliases=_normalize_chapter_aliases(raw.get("chapter_aliases", {})),
     )
 
 
@@ -202,6 +228,7 @@ def merge_states(existing: CompanionState, incoming: dict) -> CompanionState:
         characters=list(existing.characters),
         relationships=list(existing.relationships),
         timeline=list(existing.timeline),
+        chapter_aliases={ch: dict(m) for ch, m in existing.chapter_aliases.items()},
     )
 
     by_name: Dict[str, Character] = {c.name: c for c in existing.characters}
@@ -224,6 +251,17 @@ def merge_states(existing: CompanionState, incoming: dict) -> CompanionState:
         )
         by_name[name] = c
     merged.characters = list(by_name.values())
+
+    # 按章记录歧义称谓的指向：同一章同一称谓以最新分析为准，其它称谓保留，
+    # 这样超长章分多段分析时不会互相覆盖；指向不存在的角色则丢弃。
+    known = set(by_name)
+    for chapter, mapping in _normalize_chapter_aliases(incoming.get("chapter_aliases", {})).items():
+        target = merged.chapter_aliases.setdefault(chapter, {})
+        for alias, name in mapping.items():
+            if name in known:
+                target[alias] = name
+        if not target:
+            merged.chapter_aliases.pop(chapter, None)
 
     # 关系表示「当前状态」：模型一旦输出某对角色（不分 source/target 方向）的新关系，
     # 就用它替换这对角色此前的全部旧关系，避免「敌人」和「盟友」并存。
@@ -275,8 +313,9 @@ SYSTEM_PROMPT = """你是一名中文小说阅读助手。你的任务是根据�
 3. 关系：source/target 用人物标准名，type 用简短关系类型（父子、母子、师徒、朋友、恋人、敌人、同事、上下级、仇人、主仆等），description 用一句话说明「当前」的关系状态。关系有变化时只输出当前的关系（程序会替换这对角色之前的旧关系）。不要为同一段关系输出多个并列的 type（如「父子」「父子与保护者」「父子与继承者」只保留最贴切的一个，其余细节写进 description）；只有确实同时成立的多重关系（如既是亲戚又是上下级）才分开列出。
 4. 时间线：按章节顺序记录每个角色的关键事件，character 必须是该角色的标准名（不要输出 character 为空字符串的全局剧情事件，也不要为同一事件重复输出多个角色条目，选择最相关的角色）。chapter_index 用给到的章节序号（整数），chapter_title 用给到的章节标题。
 5. 增量：你会看到「当前已有的人物/关系/时间线」和「新增章节内容」。只输出「新增」或「需要修正」的条目，已有且没有变化的角色、关系、时间线不要重复输出——程序会自动与已有数据合并。若同一角色有新信息（含定位变化），输出该角色以覆盖旧简介/定位；若两人的关系发生变化（如敌人→盟友、师徒→决裂），直接输出变化后的新关系即可，程序会用这对角色的新关系替换其此前记录的所有旧关系（不必再输出旧关系）。
-6. 只输出一个 JSON 对象，不要输出任何其它文字、解释或 markdown 代码块。JSON 顶层结构必须严格为：
-{"characters":[{"name":"标准名","role":"protagonist|supporting|antagonist|minor","aliases":["别名"],"description":"一句话简介"}],"relationships":[{"source":"A","target":"B","type":"关系类型","description":"一句话说明"}],"timeline":[{"character":"角色标准名","chapter_index":0,"chapter_title":"章节标题","event":"事件简述"}]}
+6. 称谓指向（chapter_aliases）：像「教父」「老板」「医生」「先生」「父亲」「老大」这类称谓/头衔，可能在不同章节指不同角色（例如前一章指老教父，后一章指继任者）。当本章上下文能确定某个歧义称谓指谁时，按章记录「章序号 → {称谓: 角色标准名}」。只记录有歧义且本章能确定的称谓，普通别名不要重复记录；角色标准名必须出现在 characters 中。
+7. 只输出一个 JSON 对象，不要输出任何其它文字、解释或 markdown 代码块。JSON 顶层结构必须严格为：
+{"characters":[{"name":"标准名","role":"protagonist|supporting|antagonist|minor","aliases":["别名"],"description":"一句话简介"}],"relationships":[{"source":"A","target":"B","type":"关系类型","description":"一句话说明"}],"timeline":[{"character":"角色标准名","chapter_index":0,"chapter_title":"章节标题","event":"事件简述"}],"chapter_aliases":{"12":{"教父":"角色标准名"}}}
 """
 
 
@@ -289,6 +328,7 @@ def build_user_prompt(state: CompanionState, segments: List[tuple], volume_title
         "characters": [asdict(c) for c in state.characters],
         "relationships": [asdict(r) for r in state.relationships],
         "timeline": [asdict(t) for t in state.timeline],
+        "chapter_aliases": {str(ch): m for ch, m in state.chapter_aliases.items()},
     }, ensure_ascii=False))
     parts.append("")
     parts.append("【新增章节内容】")

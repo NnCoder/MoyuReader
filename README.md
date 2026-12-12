@@ -88,7 +88,10 @@ book card's `⋯` menu ("角色与关系") or the novel-mode panel's ⚙ link. I
 add, update, and delete characters and relationships per book and per volume.
 The novel-mode relationship graph starts empty and only appears after you click
 a character name in the text or a character tag in the timeline; the reading
-panel itself has no editing controls.
+panel itself has no editing controls. Ambiguous titles such as 教父 can refer to
+different people in different chapters: the AI records the referent per chapter,
+and when it cannot, clicking the highlighted word asks which character you mean
+(the choice is remembered for that chapter in your browser).
 
 ## License
 

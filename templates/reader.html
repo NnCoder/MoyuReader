@@ -175,6 +175,9 @@
         body.novel-mode .char-mention:hover { outline: 1px solid #d63384; }
         html[data-theme="night"] body.novel-mode .char-mention { background: rgba(255, 193, 7, 0.18); color: #ffd54f; }
         html[data-theme="night"] body.novel-mode .char-mention[data-role="protagonist"] { background: rgba(214, 51, 132, 0.26); color: #ff9ec4; }
+        /* 歧义称谓（同一别名可能指多个角色）：不按角色着色，点击后让用户选择 */
+        body.novel-mode .char-mention.ambiguous { background: rgba(120, 120, 120, .10); text-decoration: underline dotted #a1887f; }
+        html[data-theme="night"] body.novel-mode .char-mention.ambiguous { background: rgba(255, 255, 255, .07); color: inherit; text-decoration-color: #8d97a5; }
 
         #companion-panel { position: fixed; top: 0; right: 0; width: var(--panel-w); height: 100vh; background: #fff; box-shadow: -2px 0 10px rgba(0,0,0,0.15); transform: translateX(100%); transition: transform 0.25s; z-index: 99; display: flex; flex-direction: column; overflow: hidden; }
         body.novel-mode #companion-panel { transform: translateX(0); }
@@ -236,6 +239,12 @@
         #char-popup .cp-more { display: inline-block; margin-top: 8px; font-size: 0.8em; color: #d63384; cursor: pointer; }
         #char-popup .cp-graph { margin-top: 8px; border: 1px solid #E2E8F0; border-radius: 10px; padding: 4px; background-color: var(--graph-canvas); background-image: radial-gradient(var(--graph-dot) 1.25px, transparent 1.25px); background-size: 18px 18px; }
         #char-popup .cp-graph svg { width: 100%; height: auto; display: block; }
+        #char-popup .alias-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+        #char-popup .alias-pick { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 6px 8px; border: 1px solid #e5e7eb; border-radius: 6px; background: #fff; color: inherit; font: inherit; font-size: .88em; text-align: left; cursor: pointer; }
+        #char-popup .alias-pick:hover { border-color: #d63384; background: #fff5f8; }
+        #char-popup .alias-hint { margin-top: 8px; font-size: .74em; color: #999; line-height: 1.4; }
+        html[data-theme="night"] #char-popup .alias-pick { background: #222a31; border-color: #37404a; }
+        html[data-theme="night"] #char-popup .alias-pick:hover { border-color: #d63384; background: #2b2029; }
 
         /* 关系图放大浮层 */
         #graph-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 300; display: none; align-items: center; justify-content: center; }
@@ -1332,16 +1341,41 @@
 
   // ---------- 角色名高亮 ----------
   function buildNameMap(chars) {
+    // 同一别名可能被多个角色共用（如「教父」在不同章指不同人），因此保留全部候选，
+    // 由 resolveAlias() 再结合本章的指向记录决定最终角色。
     const map = {}; const names = [];
     for (const c of chars) {
       for (const n of [c.name, ...(c.aliases || [])]) {
         const k = (n || "").trim();
         if (k.length < 2) continue;
-        map[k] = c.name;
+        if (!map[k]) map[k] = [];
+        if (!map[k].includes(c.name)) map[k].push(c.name);
         names.push(k);
       }
     }
     return { map, names: [...new Set(names)].sort((a, b) => b.length - a.length) };
+  }
+
+  // 用户在本章点选过的歧义称谓指向（优先级最高，按书存在 localStorage）。
+  const BINDINGS_KEY = "reader3-alias-bindings:" + BOOK_ID;
+  function loadBindings() {
+    try { return JSON.parse(localStorage.getItem(BINDINGS_KEY) || "{}") || {}; } catch (e) { return {}; }
+  }
+  function saveBinding(alias, name) {
+    const all = loadBindings();
+    const ch = String(CURRENT_CHAPTER);
+    all[ch] = all[ch] || {};
+    all[ch][alias] = name;
+    try { localStorage.setItem(BINDINGS_KEY, JSON.stringify(all)); } catch (e) { /* 配额/隐私模式下忽略 */ }
+  }
+  function resolveAlias(alias, candidates) {
+    if (!candidates || !candidates.length) return null;
+    const local = (loadBindings()[String(CURRENT_CHAPTER)] || {})[alias];
+    if (local && candidates.includes(local)) return local;
+    const perChapter = ((companionState && companionState.chapter_aliases) || {})[String(CURRENT_CHAPTER)] || {};
+    const bound = perChapter[alias];
+    if (bound && candidates.includes(bound)) return bound;
+    return candidates.length === 1 ? candidates[0] : null;
   }
 
   function unwrapHighlights() {
@@ -1379,18 +1413,29 @@
       let last = 0, m;
       while ((m = re.exec(text)) !== null) {
         if (m.index > last) frag.appendChild(document.createTextNode(text.slice(last, m.index)));
-        const canonical = map[m[0]];
-        const ch = chars.find(c => c.name === canonical);
+        const alias = m[0];
+        const candidates = map[alias] || [];
+        const canonical = resolveAlias(alias, candidates);
+        const ch = canonical ? chars.find(c => c.name === canonical) : null;
         const span = document.createElement("span");
-        span.className = "char-mention";
-        span.setAttribute("data-char", canonical);
+        span.className = canonical ? "char-mention" : "char-mention ambiguous";
         span.setAttribute("data-role", ch ? ch.role : "minor");
-        span.textContent = m[0];
-        span.addEventListener("click", (e) => {
-          e.stopPropagation();
-          showCharPopup(canonical, span);
-          selectCharacter(canonical, false);
-        });
+        span.textContent = alias;
+        if (canonical) {
+          span.setAttribute("data-char", canonical);
+          span.addEventListener("click", (e) => {
+            e.stopPropagation();
+            showCharPopup(canonical, span);
+            selectCharacter(canonical, false);
+          });
+        } else {
+          span.setAttribute("data-alias", alias);
+          span.title = "可能指：" + candidates.join(" / ");
+          span.addEventListener("click", (e) => {
+            e.stopPropagation();
+            showAliasChooser(alias, candidates, span);
+          });
+        }
         frag.appendChild(span);
         last = m.index + m[0].length;
         if (m.index === re.lastIndex) re.lastIndex++;
@@ -1450,12 +1495,43 @@
     popupEl.style.top = top + "px";
   }
 
+  function showCharPopupAt(name, x, y) {
+    if (!buildPopup(name)) { hideCharPopup(); return; }
+    lastPopupPos = { x, y };
+    placePopupAt(x, y);
+  }
+
   function showCharPopup(name, anchorEl) {
-    if (!buildPopup(name)) return;
+    const r = anchorEl.getBoundingClientRect();
+    showCharPopupAt(name, r.left + r.width / 2, r.bottom);
+  }
+
+  // 同一个称谓可能指多个角色时，先让用户在本章选定，之后本章的提及都指向 ta。
+  function showAliasChooser(alias, candidates, anchorEl) {
+    const chars = (companionState && companionState.characters) || [];
+    const rows = candidates.map(name => {
+      const ch = chars.find(c => c.name === name) || { role: "minor" };
+      return '<button type="button" class="alias-pick" data-name="' + esc(name) + '">'
+        + '<span>' + esc(name) + '</span>'
+        + '<span class="role-badge role-' + esc(ch.role) + '">' + (ROLE_LABELS[ch.role] || "次要") + '</span>'
+        + '</button>';
+    }).join("");
+    popupEl.innerHTML = '<span class="char-name">「' + esc(alias) + '」可能指</span>'
+      + '<div class="alias-list">' + rows + '</div>'
+      + '<div class="alias-hint">选择后记住本章，其它章节会单独判断。</div>';
     const r = anchorEl.getBoundingClientRect();
     const x = r.left + r.width / 2, y = r.bottom;
     lastPopupPos = { x, y };
     placePopupAt(x, y);
+    popupEl.querySelectorAll(".alias-pick").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const name = btn.dataset.name;
+        saveBinding(alias, name);
+        highlightCharacters(companionState.characters);
+        showCharPopupAt(name, x, y);
+        selectCharacter(name, false);
+      });
+    });
   }
 
   function refreshPopup() {
