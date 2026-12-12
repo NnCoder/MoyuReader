@@ -755,7 +755,7 @@
       popupEl.innerHTML = head;
       return true;
     }
-    const svg = graphSvg(ch, 260, 200, { compact: true, maxNeighbors: 6, maxNameChars: 5, maxTypeChars: 6 });
+    const svg = graphSvg(ch, 260, 200, { compact: true, maxNeighbors: 6, maxNameChars: 5, maxTypeChars: 14 });
     popupEl.innerHTML = head
       + (svg ? '<div class="cp-graph" id="popup-graph">' + svg + '</div>'
              : '<div class="cp-empty" style="font-size:0.8em;margin-top:8px">暂无关系。</div>')
@@ -904,6 +904,19 @@
     return (!maxChars || name.length <= maxChars) ? name : name.slice(0, maxChars) + "…";
   }
 
+  // 连线描述：简短的关系类型即可（如「刺杀者与目标」「收买关系」），不写整句说明；
+  // 小图只取第一个类型，大图合并同一对角色的多个类型。
+  // 没有类型时退回描述的第一个分句，两者都为空时给占位，避免连线上什么都不显示
+  function edgeLabel(item, maxChars, firstOnly) {
+    let label = firstOnly ? (item.types[0] || "") : item.types.join("、");
+    if (!label) {
+      const desc = item.descs.length ? item.descs[0] : "";
+      label = desc ? (desc.split(/[，。；,;]/)[0].trim() || desc) : "关系";
+    }
+    if (maxChars && label.length > maxChars) label = label.slice(0, maxChars) + "…";
+    return label;
+  }
+
   function graphSvg(center, width, height, opts) {
     opts = opts || {};
     const compact = !!opts.compact;   // 侧栏 / 浮窗用小尺寸样式，放大浮层用设计稿尺寸
@@ -920,12 +933,14 @@
       if (!other || other === center.name) continue;
       if (!info.has(other)) {
         const c = chars.find(x => x.name === other);
-        info.set(other, { types: [], count: 0, role: c ? c.role : "minor" });
+        info.set(other, { types: [], descs: [], count: 0, role: c ? c.role : "minor" });
       }
       const item = info.get(other);
       item.count++;
       const t = (r.type || "").trim();
       if (t && !item.types.includes(t)) item.types.push(t);
+      const d = (r.description || "").trim();
+      if (d && !item.descs.includes(d)) item.descs.push(d);
     }
     if (!info.size) return "";
 
@@ -943,12 +958,12 @@
     const n = neighbors.length;
 
     const F_NAME = compact ? 9.5 : 10.5;
-    const F_EDGE = compact ? 9 : 10;
+    const F_EDGE = compact ? 8 : 10;
     const F_CENTER_INIT = compact ? 13 : 20;
     const F_SAT_INIT = compact ? 10 : 14;
     const CENTER_R = compact ? 22 : 38;
     const SAT_R = compact ? 15 : 25;
-    const PILL_H = compact ? 18 : 20;
+    const PILL_H = compact ? 14 : 20;
     const GAP = compact ? 10 : 16;
     const R0 = compact ? 72 : 170;
 
@@ -995,22 +1010,22 @@
       const cat = GRAPH_LINK_META[item.types.length ? relCategory(item.types[0]) : "ally"] || GRAPH_LINK_META.ally;
       svg += '<line x1="' + sx.toFixed(1) + '" y1="' + sy.toFixed(1) + '" x2="' + ex.toFixed(1) + '" y2="' + ey.toFixed(1) + '" stroke="' + cat.color + '" stroke-width="' + (compact ? 1.2 : 1.5) + '"' + (cat.dash ? ' stroke-dasharray="5,4"' : '') + '/>';
 
-      // 小图空间有限，只保留语义色连线；胶囊关系标签只在放大图里显示
-      if (!compact && item.types.length) {
-        let label = item.types.join("、");
-        if (label.length > maxTypeChars) label = label.slice(0, maxTypeChars) + "…";
-        // 胶囊沿「圆心→节点」整条线分远近两层 + 法向错开，避免互相遮挡；靠节点一侧要留出圆圈。
-        // 节点数为奇数时，最后一个节点与第一个节点相邻，需强行换到另一层，否则会叠在一起。
-        const oddWrap = n % 2 === 1 && i === n - 1;
-        const band = (i % 2 === 0) !== oddWrap ? 0 : 1;
-        const t = band === 0 ? 0.58 : 0.78;
-        const side = band === 0 ? 1 : -1;
-        const px = cx + dx * t - uy * 9 * side;
-        const py = cy + dy * t + ux * 9 * side;
-        const pillW = Math.max(46, estTextW(label, F_EDGE) + 14);
-        svg += '<rect class="edge-pill" x="' + (px - pillW / 2).toFixed(1) + '" y="' + (py - PILL_H / 2).toFixed(1) + '" width="' + pillW.toFixed(1) + '" height="' + PILL_H + '" rx="' + (PILL_H / 2) + '" fill="#fff" stroke="#E2E8F0" stroke-width="1"/>';
-        svg += '<text x="' + px.toFixed(1) + '" y="' + (py + F_EDGE * 0.35).toFixed(1) + '" font-size="' + F_EDGE + '" font-weight="500" fill="' + cat.color + '" text-anchor="middle">' + esc(label) + '</text>';
-      }
+      // 连线描述：简短的关系类型。小图默认隐藏（空间小），放大后再显示
+      const label = edgeLabel(item, maxTypeChars, compact);
+      // 胶囊沿「圆心→节点」整条线分远近两层 + 法向错开，避免互相遮挡；靠节点一侧要留出圆圈。
+      // 节点数为奇数时，最后一个节点与第一个节点相邻，需强行换到另一层，否则会叠在一起。
+      const oddWrap = n % 2 === 1 && i === n - 1;
+      const band = (i % 2 === 0) !== oddWrap ? 0 : 1;
+      // 小图环半径小，胶囊放得靠内一点，避免被节点圆盖住
+      const t = compact ? (band === 0 ? 0.52 : 0.62) : (band === 0 ? 0.58 : 0.78);
+      const side = band === 0 ? 1 : -1;
+      const px = cx + dx * t - uy * 9 * side;
+      const py = cy + dy * t + ux * 9 * side;
+      const pillW = Math.max(compact ? 26 : 46, estTextW(label, F_EDGE) + (compact ? 10 : 14));
+      let pill = '<rect class="edge-pill" x="' + (px - pillW / 2).toFixed(1) + '" y="' + (py - PILL_H / 2).toFixed(1) + '" width="' + pillW.toFixed(1) + '" height="' + PILL_H + '" rx="' + (PILL_H / 2) + '" fill="#fff" stroke="#E2E8F0" stroke-width="1"/>'
+        + '<text x="' + px.toFixed(1) + '" y="' + (py + F_EDGE * 0.35).toFixed(1) + '" font-size="' + F_EDGE + '" font-weight="500" fill="' + cat.color + '" text-anchor="middle">' + esc(label) + '</text>';
+      if (compact) pill = '<g class="edge-detail" style="display:none">' + pill + '</g>';
+      svg += pill;
     }
     // 节点：纯白底 + 语义彩色描边，圆内大号首字
     for (const nd of nodes) {
@@ -1023,7 +1038,7 @@
       svg += '<text y="' + (isCenter ? F_CENTER_INIT * 0.36 : F_SAT_INIT * 0.36).toFixed(1) + '" font-size="' + (isCenter ? F_CENTER_INIT : F_SAT_INIT) + '" font-weight="700" fill="' + meta.text + '" text-anchor="middle">' + esc(nd.name.slice(0, 1)) + '</text>';
       if (isCenter) {
         const fits = estTextW(nd.name, F_NAME) <= 2 * (CENTER_R - 6);
-        svg += '<text y="' + (fits ? Math.round(CENTER_R * 0.56) : CENTER_R + 16) + '" font-size="' + F_NAME + '" font-weight="600" fill="#334155" text-anchor="middle"' + (fits ? '' : ' class="graph-center-name" stroke="#fff" stroke-width="3" paint-order="stroke"') + '>' + esc(nd.name) + '</text>';
+        svg += '<text class="graph-center-label' + (fits ? '' : ' graph-center-name') + '" y="' + (fits ? Math.round(CENTER_R * 0.56) : CENTER_R + 16) + '" font-size="' + F_NAME + '" font-weight="600" fill="#334155" text-anchor="middle"' + (fits ? '' : ' stroke="#fff" stroke-width="3" paint-order="stroke"') + '>' + esc(nd.name) + '</text>';
       } else if (inside.get(nd.name)) {
         const y = SAT_R * 0.56 + F_NAME * 0.4;
         svg += '<text class="graph-name" data-full="' + esc(nd.name) + '" data-short="' + esc(shownName.get(nd.name)) + '" y="' + y.toFixed(1) + '" font-size="' + F_NAME + '" font-weight="500" fill="#475569" text-anchor="middle">' + esc(shownName.get(nd.name)) + '</text>';
@@ -1067,7 +1082,7 @@
     const c = getCenter();
     if (!c) return;
     let inner = centerCard(c.center);
-    inner += graphSvg(c.center, 820, 560, { compact: false, maxNeighbors: 30, maxTypeChars: 16 }) || '<div class="cp-empty">该角色暂无关系。</div>';
+    inner += graphSvg(c.center, 820, 560, { compact: false, maxNeighbors: 30, maxTypeChars: 22 }) || '<div class="cp-empty">该角色暂无关系。</div>';
     document.getElementById("go-title").textContent = c.center.name + " · 关系图";
     document.getElementById("go-body").innerHTML = inner;
     const svgEl = document.querySelector("#go-body .graph-svg");
@@ -1122,13 +1137,23 @@
     function apply() {
       view.setAttribute("transform", "translate(" + tx + "," + ty + ") scale(" + scale + ")");
     }
-    // 放大后名字有空间了：省略号换回完整角色名；缩回原尺寸时恢复简写
-    function syncNameLabels() {
-      const showFull = scale > 1.05;
+    // 放大后空间够了：名字去掉省略号、连线描述显示出来；缩回原尺寸时恢复简写
+    function syncZoomDetail() {
+      const zoomedIn = scale > 1.05;
       svgEl.querySelectorAll(".graph-name").forEach(t => {
-        const want = showFull ? t.getAttribute("data-full") : t.getAttribute("data-short");
+        const want = zoomedIn ? t.getAttribute("data-full") : t.getAttribute("data-short");
         if (want && t.textContent !== want) t.textContent = want;
       });
+      const hasEdgeDetail = !!svgEl.querySelector(".edge-detail");
+      svgEl.querySelectorAll(".edge-detail").forEach(g => {
+        g.style.display = zoomedIn ? "" : "none";
+      });
+      // 小图放大后显示连线描述，中心名会和描述撞在一起（上方卡片已有名字），先隐藏
+      if (hasEdgeDetail) {
+        svgEl.querySelectorAll(".graph-center-label").forEach(t => {
+          t.style.display = zoomedIn ? "none" : "";
+        });
+      }
     }
     svgEl.addEventListener("pointerdown", (e) => {
       if (e.target.closest(".graph-node")) return;
@@ -1157,7 +1182,7 @@
       ty = p.y - (p.y - ty) * (ns / scale);
       scale = ns;
       apply();
-      syncNameLabels();
+      syncZoomDetail();
     }, { passive: false });
   }
 
