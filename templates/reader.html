@@ -998,7 +998,8 @@
     let svg = '<svg class="graph-svg" viewBox="0 0 ' + vbW + ' ' + vbH + '" xmlns="http://www.w3.org/2000/svg"><g class="graph-view">';
     // 同心圆辅助轨道
     svg += '<circle class="graph-orbit" cx="' + cx + '" cy="' + cy + '" r="' + R.toFixed(1) + '" fill="none" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="4,6"/>';
-    // 连线：起止落在两圆边缘；关系标签用白色胶囊
+    // 连线：起止落在两圆边缘；关系标签用白色胶囊。胶囊先收集、等节点画完再叠上去，避免被节点圆盖住
+    const edgePills = [];
     for (let i = 0; i < neighbors.length; i++) {
       const nd = nodes[i + 1];
       const item = info.get(neighbors[i]);
@@ -1012,22 +1013,42 @@
 
       // 连线描述：简短的关系类型。小图默认隐藏（空间小），放大后再显示
       const label = edgeLabel(item, maxTypeChars, compact);
-      // 胶囊沿「圆心→节点」整条线分远近两层 + 法向错开，避免互相遮挡；靠节点一侧要留出圆圈。
       // 节点数为奇数时，最后一个节点与第一个节点相邻，需强行换到另一层，否则会叠在一起。
       const oddWrap = n % 2 === 1 && i === n - 1;
       const band = (i % 2 === 0) !== oddWrap ? 0 : 1;
-      // 小图环半径小，胶囊放得靠内一点，避免被节点圆盖住
-      const t = compact ? (band === 0 ? 0.52 : 0.62) : (band === 0 ? 0.58 : 0.78);
       const side = band === 0 ? 1 : -1;
-      const px = cx + dx * t - uy * 9 * side;
-      const py = cy + dy * t + ux * 9 * side;
       const pillW = Math.max(compact ? 26 : 46, estTextW(label, F_EDGE) + (compact ? 10 : 14));
-      let pill = '<rect class="edge-pill" x="' + (px - pillW / 2).toFixed(1) + '" y="' + (py - PILL_H / 2).toFixed(1) + '" width="' + pillW.toFixed(1) + '" height="' + PILL_H + '" rx="' + (PILL_H / 2) + '" fill="#fff" stroke="#E2E8F0" stroke-width="1"/>'
-        + '<text x="' + px.toFixed(1) + '" y="' + (py + F_EDGE * 0.35).toFixed(1) + '" font-size="' + F_EDGE + '" font-weight="500" fill="' + cat.color + '" text-anchor="middle">' + esc(label) + '</text>';
-      if (compact) pill = '<g class="edge-detail" style="display:none">' + pill + '</g>';
-      svg += pill;
+      // 沿连线在「中心圆外、节点圆内」的空隙里给胶囊找位置：
+      // extent 是胶囊在连线方向上的外廓（横向胶囊斜着放时更宽），据此保证胶囊不与两个圆相交。
+      const extent = (pillW / 2) * Math.abs(ux) + (PILL_H / 2) * Math.abs(uy);
+      const clearance = compact ? 2 : 3;
+      const dMin = CENTER_R + clearance + extent;
+      const dMax = R - SAT_R - clearance - extent;
+      // 候选位置：靠节点一侧 / 靠圆心一侧（都放不下时退回环中间）。
+      // 两端按顺序试，选不与已放置胶囊重叠的那端，避免标签互相压字。
+      const candidates = dMin <= dMax
+        ? [dMin + (dMax - dMin) * 0.85, dMin + (dMax - dMin) * 0.15]
+        : [(CENTER_R + R - SAT_R) / 2];
+      let spot = null, bestArea = Infinity;
+      for (const cd of candidates) {
+        const t = cd / R;
+        // 再沿法向错开一点，减少相邻连线胶囊在角度方向上的冲突
+        const px = cx + dx * t - uy * 9 * side;
+        const py = cy + dy * t + ux * 9 * side;
+        const rect = { x: px - pillW / 2, y: py - PILL_H / 2, w: pillW, h: PILL_H };
+        let area = 0;
+        for (const ep of edgePills) {
+          const ox = Math.min(rect.x + rect.w, ep.rect.x + ep.rect.w) - Math.max(rect.x, ep.rect.x);
+          const oy = Math.min(rect.y + rect.h, ep.rect.y + ep.rect.h) - Math.max(rect.y, ep.rect.y);
+          if (ox > 0 && oy > 0) area += ox * oy;
+        }
+        if (area < bestArea) { bestArea = area; spot = { px, py, rect }; }
+        if (area === 0) break;
+      }
+      edgePills.push({ label, color: cat.color, px: spot.px, py: spot.py, rect: spot.rect });
     }
     // 节点：纯白底 + 语义彩色描边，圆内大号首字
+    let centerLabel = "";
     for (const nd of nodes) {
       const isCenter = nd.name === center.name;
       const rr = isCenter ? CENTER_R : SAT_R;
@@ -1038,7 +1059,8 @@
       svg += '<text y="' + (isCenter ? F_CENTER_INIT * 0.36 : F_SAT_INIT * 0.36).toFixed(1) + '" font-size="' + (isCenter ? F_CENTER_INIT : F_SAT_INIT) + '" font-weight="700" fill="' + meta.text + '" text-anchor="middle">' + esc(nd.name.slice(0, 1)) + '</text>';
       if (isCenter) {
         const fits = estTextW(nd.name, F_NAME) <= 2 * (CENTER_R - 6);
-        svg += '<text class="graph-center-label' + (fits ? '' : ' graph-center-name') + '" y="' + (fits ? Math.round(CENTER_R * 0.56) : CENTER_R + 16) + '" font-size="' + F_NAME + '" font-weight="600" fill="#334155" text-anchor="middle"' + (fits ? '' : ' stroke="#fff" stroke-width="3" paint-order="stroke"') + '>' + esc(nd.name) + '</text>';
+        const ly = fits ? Math.round(CENTER_R * 0.56) : CENTER_R + 16;
+        centerLabel = '<text class="graph-center-label' + (fits ? '' : ' graph-center-name') + '" x="' + cx.toFixed(1) + '" y="' + (cy + ly).toFixed(1) + '" font-size="' + F_NAME + '" font-weight="600" fill="#334155" text-anchor="middle"' + (fits ? '' : ' stroke="#fff" stroke-width="3" paint-order="stroke"') + '>' + esc(nd.name) + '</text>';
       } else if (inside.get(nd.name)) {
         const y = SAT_R * 0.56 + F_NAME * 0.4;
         svg += '<text class="graph-name" data-full="' + esc(nd.name) + '" data-short="' + esc(shownName.get(nd.name)) + '" y="' + y.toFixed(1) + '" font-size="' + F_NAME + '" font-weight="500" fill="#475569" text-anchor="middle">' + esc(shownName.get(nd.name)) + '</text>';
@@ -1052,6 +1074,15 @@
       }
       svg += '</g>';
     }
+    // 连线胶囊画在节点之后：位置受限时也不会被节点圆盖住；中心角色名再叠在最上层
+    for (const ep of edgePills) {
+      let pill = '<rect class="edge-pill" x="' + ep.rect.x.toFixed(1) + '" y="' + ep.rect.y.toFixed(1) + '" width="' + ep.rect.w.toFixed(1) + '" height="' + PILL_H + '" rx="' + (PILL_H / 2) + '" fill="#fff" stroke="#E2E8F0" stroke-width="1"/>'
+        + '<text x="' + ep.px.toFixed(1) + '" y="' + (ep.py + F_EDGE * 0.35).toFixed(1) + '" font-size="' + F_EDGE + '" font-weight="500" fill="' + ep.color + '" text-anchor="middle">' + esc(ep.label) + '</text>';
+      // pointer-events:none 让胶囊不挡住下方节点的点击
+      svg += '<g class="edge-label' + (compact ? ' edge-detail' : '') + '"'
+        + (compact ? ' style="display:none"' : '') + ' pointer-events="none">' + pill + '</g>';
+    }
+    svg += centerLabel;
     svg += '</g>';
     if (hidden > 0) {
       svg += '<text x="' + cx + '" y="' + (vbH - 7) + '" font-size="9" fill="#94A3B8" text-anchor="middle">'
