@@ -91,8 +91,11 @@ another app has focus. While the strip is focused, `↓`/`PageDown`/`Space` also
 move to the next sentence and `↑`/`PageUp`/`Shift+Space` to the previous one. `Esc`, the hover `⌂` button, or
 closing the window all return to the main reader at the same point; `Alt+M`
 opens the same entry dialog from the reading page (or shows/hides the strip
-once open) and the strip reopens at its last sentence. Chapters advance
-automatically at the last sentence.
+once open) and the strip reopens at its last sentence. Launching the app again
+while it is already running has exactly the same effect as one `Alt+M` press
+(it does not start a second window), which is a convenient way to bring back a
+boss-key-hidden window when there is no taskbar entry to click. Chapters
+advance automatically at the last sentence.
 
 The **摸鱼模式** tab on the settings page controls whether the reader shows
 the entry at all, the background (semi-transparent with an adjustable overlay

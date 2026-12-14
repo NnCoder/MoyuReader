@@ -529,6 +529,11 @@ fn stop_server(app: &tauri::AppHandle) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
+        // 应用已在运行时再次启动 exe（快捷方式/开始菜单）不再开第二个窗口，
+        // 而是在已有实例里执行一次和 Alt+M 完全相同的切换。
+        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+            toggle_mini(app);
+        }))
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, shortcut, event| {
