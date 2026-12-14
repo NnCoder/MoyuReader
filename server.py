@@ -317,8 +317,14 @@ async def serve_cover(book_id: str):
 
 
 @app.get("/read/{book_id}/{chapter_index}", response_class=HTMLResponse)
-async def read_chapter(request: Request, book_id: str, chapter_index: int):
-    """The main reader interface."""
+async def read_chapter(
+    request: Request,
+    book_id: str,
+    chapter_index: int,
+    mini: bool = False,
+    ratio: str | None = None,
+):
+    """The main reader interface (``?mini=1`` renders the slacking-off sentence strip)."""
     book = load_book_cached(book_id)
     if not book:
         raise HTTPException(status_code=404, detail="Book not found")
@@ -337,6 +343,26 @@ async def read_chapter(request: Request, book_id: str, chapter_index: int):
 
     toc_title, _ = _find_toc_title(book.toc, current_chapter.href)
     current_title = (toc_title or getattr(current_chapter, "title", "") or "").lstrip("/").strip()
+
+    if mini:
+        initial_ratio = None
+        if ratio not in (None, ""):
+            try:
+                initial_ratio = min(1.0, max(0.0, float(ratio)))
+            except (TypeError, ValueError):
+                initial_ratio = None
+        return templates.TemplateResponse("mini.html", {
+            "request": request,
+            "book_id": book_id,
+            "book_title": book.metadata.title or "",
+            "chapter_index": chapter_index,
+            "chapter_title": current_title,
+            "total_chapters": len(book.spine),
+            "prev_idx": prev_idx,
+            "next_idx": next_idx,
+            "chapter_text": getattr(current_chapter, "text", "") or "",
+            "initial_ratio": initial_ratio,
+        })
 
     return templates.TemplateResponse("reader.html", {
         "request": request,

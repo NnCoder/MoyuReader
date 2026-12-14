@@ -43,6 +43,34 @@
         .message.ok { color: #1e8449; }
         .message.err { color: #c0392b; }
         .note { margin-top: 22px; padding-top: 16px; border-top: 1px solid #eee; color: #777; font-size: 0.82em; line-height: 1.6; }
+
+        /* 设置页 Tab */
+        .tabs { display: flex; gap: 6px; margin: 0 0 14px; flex-wrap: wrap; }
+        .tab-btn { background: #fff; color: #556; border: 1px solid #d9dee5; padding: 7px 16px; border-radius: 6px; font-size: 0.9em; }
+        .tab-btn:hover { border-color: #3498db; color: #2980b9; }
+        .tab-btn.active { background: #3498db; color: #fff; border-color: #3498db; }
+        .tab-panel[hidden] { display: none; }
+        .section-title { margin: 0 0 4px; font-size: 1.05em; color: #2c3e50; }
+        .section-sub { margin: 0 0 8px; color: #777; font-size: 0.84em; line-height: 1.6; }
+        .option-row { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 13px 0; border-bottom: 1px solid #f0f2f5; }
+        .option-row:last-of-type { border-bottom: none; }
+        .option-row .opt-main { min-width: 0; }
+        .option-row strong { font-size: 0.9em; color: #2c3e50; font-weight: 600; }
+        .option-row .hint { margin-top: 3px; }
+        .option-row select { width: auto; min-width: 112px; }
+        .option-row input[type="range"] { width: 190px; max-width: 45vw; accent-color: #3498db; }
+        .range-val { font-variant-numeric: tabular-nums; }
+        .mini-actions { display: flex; align-items: center; gap: 10px; margin-top: 20px; flex-wrap: wrap; }
+        .preview-wrap { margin-top: 22px; padding: 22px 18px; border-radius: 10px; background: repeating-conic-gradient(#e9edf2 0% 25%, #f7f9fb 0% 50%) 50% / 16px 16px; border: 1px solid #e5e9ef; }
+        .preview-label { font-size: 0.76em; color: #8a94a3; margin-bottom: 10px; }
+        .mini-preview { width: 100%; padding: 12px 18px; border-radius: 12px; background: rgba(18, 20, 24, .62); color: #fff; font-size: 16px; line-height: 1.5; text-align: center; box-shadow: 0 8px 24px rgba(0, 0, 0, .22); word-break: break-word; }
+        .mini-preview.clear { background: transparent; box-shadow: none; }
+        .mini-preview.clear.light { color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .9), 0 0 10px rgba(0, 0, 0, .6); }
+        .mini-preview.clear.dark { color: #17191f; text-shadow: 0 1px 2px rgba(255, 255, 255, .95), 0 0 10px rgba(255, 255, 255, .9); }
+        @media (max-width: 560px) {
+            .option-row { align-items: flex-start; flex-direction: column; gap: 8px; }
+            .option-row input[type="range"] { width: 100%; max-width: none; }
+        }
     </style>
 </head>
 <body>
@@ -52,7 +80,12 @@
             <a class="back" href="/" id="back-link">← 返回书库</a>
         </div>
 
-        <div class="card" id="settings-card">
+        <div class="tabs" role="tablist" aria-label="设置分类">
+            <button type="button" class="tab-btn active" data-tab="ai" role="tab" aria-selected="true">AI 设置</button>
+            <button type="button" class="tab-btn" data-tab="mini" role="tab" aria-selected="false">摸鱼模式</button>
+        </div>
+
+        <div class="card tab-panel" id="tab-ai">
             <div class="status">
                 <span class="dot {{ 'ok' if ai.configured else '' }}" id="status-dot"></span>
                 <div id="status-text">
@@ -90,6 +123,95 @@
             <div class="note">
                 Key 以明文保存在本机 <code>reader3_settings.json</code>（已加入 <code>.gitignore</code>），
                 仅用于调用上面填写的 API 地址。修改后立即生效，无需重启服务。
+            </div>
+        </div>
+
+        <div class="card tab-panel" id="tab-mini" hidden>
+            <h2 class="section-title">摸鱼模式</h2>
+            <p class="section-sub">
+                桌面版点击阅读设置里的「进入摸鱼」打开只显示一句话的置顶透明小窗；
+                聚焦后滚轮或 ↑/↓ 翻句，Esc 回主界面，Alt+M 全局显示/隐藏。
+                下面的选项保存在本机浏览器，下次打开立即生效。
+            </p>
+
+            <div class="option-row">
+                <div class="opt-main">
+                    <strong>背景</strong>
+                    <div class="hint">半透明底更容易看清；纯透明只显示文字，适合放在文档旁边。</div>
+                </div>
+                <select id="mini-mode">
+                    <option value="semi">半透明底</option>
+                    <option value="clear">纯透明</option>
+                </select>
+            </div>
+
+            <div class="option-row">
+                <div class="opt-main">
+                    <strong>文字颜色</strong>
+                    <div class="hint">纯透明时按桌面背景选择；自动 = 半透明白字、纯透明深色字。</div>
+                </div>
+                <select id="mini-tone">
+                    <option value="auto">自动</option>
+                    <option value="light">白色</option>
+                    <option value="dark">深色</option>
+                </select>
+            </div>
+
+            <div class="option-row">
+                <div class="opt-main">
+                    <strong>字号</strong>
+                    <div class="hint">长句会按「单句最多字数」自动拆分。</div>
+                </div>
+                <input type="range" id="mini-font" min="16" max="34" step="1" value="22">
+                <span class="range-val" id="mini-font-val">22 px</span>
+            </div>
+
+            <div class="option-row">
+                <div class="opt-main">
+                    <strong>单句最多字数</strong>
+                    <div class="hint">超过后在逗号、分号等位置拆成多次显示。</div>
+                </div>
+                <input type="range" id="mini-maxlen" min="30" max="120" step="5" value="60">
+                <span class="range-val" id="mini-maxlen-val">60 字</span>
+            </div>
+
+            <div class="option-row">
+                <div class="opt-main">
+                    <strong>窗口宽度</strong>
+                    <div class="hint">高度固定约 140px；宽度和默认位置在下次打开摸鱼小窗时生效，也可以在桌面上直接拖动小窗。</div>
+                </div>
+                <input type="range" id="mini-width" min="360" max="900" step="20" value="560">
+                <span class="range-val" id="mini-width-val">560 px</span>
+            </div>
+
+            <div class="option-row">
+                <div class="opt-main">
+                    <strong>默认位置</strong>
+                    <div class="hint">仅在第一次打开摸鱼小窗时使用。</div>
+                </div>
+                <select id="mini-anchor">
+                    <option value="br">右下角</option>
+                    <option value="bl">左下角</option>
+                    <option value="tr">右上角</option>
+                    <option value="tl">左上角</option>
+                </select>
+            </div>
+
+            <div class="mini-actions">
+                <button type="button" class="primary" id="mini-save">保存</button>
+                <button type="button" class="danger" id="mini-reset">恢复默认</button>
+                <span class="message" id="mini-message" style="margin: 0;"></span>
+            </div>
+
+            <div class="preview-wrap">
+                <div class="preview-label">预览</div>
+                <div class="mini-preview" id="mini-preview">他站在门口，没有回头。</div>
+            </div>
+
+            <div class="note">
+                快捷键：聚焦小窗后 <code>↓ / PageDown / Space</code> 下一句，
+                <code>↑ / PageUp / Shift+Space</code> 上一句；不聚焦时不响应，避免和办公软件冲突。
+                小窗悬浮在所有窗口上方，屏幕共享时仍会被看到。
             </div>
         </div>
     </div>
@@ -193,6 +315,161 @@
         fetch("/api/settings/ai").then(function (res) { return res.json(); })
             .then(render)
             .catch(function () { /* 页面已经有服务端渲染的状态，忽略 */ });
+    })();
+    </script>
+
+    <script>
+    // 设置页 Tab：AI 设置 / 摸鱼模式
+    (function () {
+        var tabs = Array.prototype.slice.call(document.querySelectorAll(".tab-btn"));
+        var panels = { ai: document.getElementById("tab-ai"), mini: document.getElementById("tab-mini") };
+
+        function selectTab(name, updateHash) {
+            if (!panels[name]) name = "ai";
+            tabs.forEach(function (btn) {
+                var active = btn.dataset.tab === name;
+                btn.classList.toggle("active", active);
+                btn.setAttribute("aria-selected", active ? "true" : "false");
+            });
+            Object.keys(panels).forEach(function (key) {
+                panels[key].hidden = key !== name;
+            });
+            if (updateHash) {
+                try { history.replaceState(null, "", "#" + name); } catch (e) { /* 忽略 */ }
+            }
+        }
+
+        tabs.forEach(function (btn) {
+            btn.addEventListener("click", function () { selectTab(btn.dataset.tab, true); });
+        });
+        selectTab(location.hash === "#mini" ? "mini" : "ai", false);
+        window.addEventListener("hashchange", function () {
+            selectTab(location.hash === "#mini" ? "mini" : "ai", false);
+        });
+    })();
+
+    // 摸鱼模式选项：保存在 localStorage，和阅读页共享
+    (function () {
+        var KEY = "reader3-mini-settings";
+        var DEFAULTS = { mode: "semi", tone: "auto", font: 22, maxLen: 60, width: 560, anchor: "br" };
+        var modeEl = document.getElementById("mini-mode");
+        var toneEl = document.getElementById("mini-tone");
+        var fontEl = document.getElementById("mini-font");
+        var maxLenEl = document.getElementById("mini-maxlen");
+        var widthEl = document.getElementById("mini-width");
+        var anchorEl = document.getElementById("mini-anchor");
+        var fontVal = document.getElementById("mini-font-val");
+        var maxLenVal = document.getElementById("mini-maxlen-val");
+        var widthVal = document.getElementById("mini-width-val");
+        var preview = document.getElementById("mini-preview");
+        var messageEl = document.getElementById("mini-message");
+        var saveBtn = document.getElementById("mini-save");
+        var resetBtn = document.getElementById("mini-reset");
+        var messageTimer = null;
+
+        function clampInt(value, min, max, fallback) {
+            var n = parseInt(value, 10);
+            if (!isFinite(n)) n = fallback;
+            return Math.min(max, Math.max(min, n));
+        }
+
+        function readSettings() {
+            var raw = {};
+            try { raw = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { raw = {}; }
+            return {
+                mode: raw.mode === "clear" ? "clear" : "semi",
+                tone: ["auto", "light", "dark"].indexOf(raw.tone) >= 0 ? raw.tone : DEFAULTS.tone,
+                font: clampInt(raw.font, 16, 34, DEFAULTS.font),
+                maxLen: clampInt(raw.maxLen, 30, 120, DEFAULTS.maxLen),
+                width: clampInt(raw.width, 360, 900, DEFAULTS.width),
+                anchor: ["br", "bl", "tr", "tl"].indexOf(raw.anchor) >= 0 ? raw.anchor : DEFAULTS.anchor
+            };
+        }
+
+        function formSettings() {
+            return {
+                mode: modeEl.value === "clear" ? "clear" : "semi",
+                tone: ["auto", "light", "dark"].indexOf(toneEl.value) >= 0 ? toneEl.value : "auto",
+                font: clampInt(fontEl.value, 16, 34, DEFAULTS.font),
+                maxLen: clampInt(maxLenEl.value, 30, 120, DEFAULTS.maxLen),
+                width: clampInt(widthEl.value, 360, 900, DEFAULTS.width),
+                anchor: ["br", "bl", "tr", "tl"].indexOf(anchorEl.value) >= 0 ? anchorEl.value : "br"
+            };
+        }
+
+        function fillForm(value) {
+            modeEl.value = value.mode;
+            toneEl.value = value.tone;
+            fontEl.value = value.font;
+            maxLenEl.value = value.maxLen;
+            widthEl.value = value.width;
+            anchorEl.value = value.anchor;
+            updateLabels();
+            updatePreview();
+        }
+
+        function updateLabels() {
+            fontVal.textContent = fontEl.value + " px";
+            maxLenVal.textContent = maxLenEl.value + " 字";
+            widthVal.textContent = widthEl.value + " px";
+        }
+
+        function updatePreview() {
+            var value = formSettings();
+            preview.textContent = "他站在门口，没有回头。";
+            preview.style.fontSize = value.font + "px";
+            preview.classList.toggle("clear", value.mode === "clear");
+            var tone = value.mode === "clear"
+                ? (value.tone === "auto" ? "dark" : value.tone)
+                : "light";
+            preview.classList.toggle("dark", tone === "dark");
+            preview.classList.toggle("light", tone !== "dark");
+        }
+
+        function showMessage(text, isError) {
+            messageEl.textContent = text;
+            messageEl.className = "message" + (isError ? " err" : " ok");
+            if (messageTimer) clearTimeout(messageTimer);
+            messageTimer = setTimeout(function () {
+                messageEl.textContent = "";
+                messageEl.className = "message";
+            }, 2200);
+        }
+
+        function persist(value) {
+            try {
+                localStorage.setItem(KEY, JSON.stringify(value));
+                return true;
+            } catch (e) {
+                return false;
+            }
+        }
+
+        saveBtn.addEventListener("click", function () {
+            var value = formSettings();
+            if (!persist(value)) {
+                showMessage("保存失败：浏览器禁用了本地存储。", true);
+                return;
+            }
+            updateLabels();
+            updatePreview();
+            showMessage("已保存，下次打开摸鱼小窗生效。", false);
+        });
+
+        resetBtn.addEventListener("click", function () {
+            fillForm(DEFAULTS);
+            persist(DEFAULTS);
+            showMessage("已恢复默认。", false);
+        });
+
+        [fontEl, maxLenEl, widthEl].forEach(function (el) {
+            el.addEventListener("input", function () { updateLabels(); updatePreview(); });
+        });
+        [modeEl, toneEl, anchorEl].forEach(function (el) {
+            el.addEventListener("change", updatePreview);
+        });
+
+        fillForm(readSettings());
     })();
     </script>
 </body>

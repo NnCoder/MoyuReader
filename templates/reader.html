@@ -168,6 +168,12 @@
         .rs-lines { display: flex; gap: 6px; }
         .rs-line { flex: 1; height: 28px; border: 1px solid #d1d5db; background: #fff; border-radius: 6px; cursor: pointer; font-size: 0.72em; color: #475569; font-family: inherit; }
         .rs-line.active { border-color: #d63384; color: #d63384; background: #fff5f8; }
+        .rs-mini-row { display: flex; align-items: center; gap: 8px; }
+        .rs-mini-row .rs-btn { flex: 1; }
+        .rs-mini-link { font-size: 0.7em; color: #94A3B8; text-decoration: none; white-space: nowrap; }
+        .rs-mini-link:hover { color: #d63384; text-decoration: underline; }
+        .rs-hint { margin-top: 6px; font-size: 0.66em; line-height: 1.5; color: #94A3B8; }
+        html[data-theme="night"] .rs-mini-link, html[data-theme="night"] .rs-hint { color: #8b949e; }
 
         .char-mention { cursor: pointer; }
         body.novel-mode .char-mention { background: #fff3cd; border-radius: 3px; padding: 0 1px; }
@@ -730,6 +736,12 @@
       <button class="rs-line" data-line="1.8" type="button">标准</button>
       <button class="rs-line" data-line="2.1" type="button">宽松</button>
     </div>
+    <div class="rs-label">摸鱼模式</div>
+    <div class="rs-mini-row">
+      <button class="rs-btn" id="rs-mini-start" type="button">进入摸鱼</button>
+      <a class="rs-mini-link" href="/settings#mini">选项</a>
+    </div>
+    <div class="rs-hint">Alt+M 显示/隐藏 · 聚焦后滚轮或 ↑↓ 翻句</div>
   </div>
 </div>
 
@@ -811,6 +823,59 @@
     settings = Object.assign({}, settings, { font: Math.min(FONT_MAX, settings.font + 1) });
     apply(); persist();
   });
+
+  // ---------- 摸鱼模式：开一个置顶透明小窗，只显示一句 ----------
+  const MINI_KEY = "reader3-mini-settings";
+  const BOOK_ID = "{{ book_id }}";
+  const CURRENT_CHAPTER = {{ chapter_index }};
+  const MINI_DEFAULTS = { mode: "semi", tone: "auto", font: 22, maxLen: 60, width: 560, anchor: "br" };
+
+  function readMiniOptions() {
+    let raw = {};
+    try { raw = JSON.parse(localStorage.getItem(MINI_KEY) || "{}") || {}; } catch (e) { raw = {}; }
+    return {
+      width: Math.min(900, Math.max(360, parseInt(raw.width, 10) || MINI_DEFAULTS.width)),
+      anchor: ["br", "bl", "tr", "tl"].indexOf(raw.anchor) >= 0 ? raw.anchor : MINI_DEFAULTS.anchor,
+    };
+  }
+
+  function currentRatio() {
+    const mainEl = document.getElementById("main");
+    if (!mainEl) return 0;
+    const max = mainEl.scrollHeight - mainEl.clientHeight;
+    return max > 0 ? Math.min(1, Math.max(0, mainEl.scrollTop / max)) : 0;
+  }
+
+  function miniUrl() {
+    return location.origin + "/read/" + encodeURIComponent(BOOK_ID) + "/" + CURRENT_CHAPTER
+      + "?mini=1&ratio=" + currentRatio().toFixed(4);
+  }
+
+  function openMiniPopup(url, opts) {
+    const width = opts.width, height = 140;
+    const sw = window.screen.availWidth, sh = window.screen.availHeight;
+    const left = (opts.anchor === "bl" || opts.anchor === "tl") ? 40 : Math.max(0, sw - width - 40);
+    const top = (opts.anchor === "tl" || opts.anchor === "tr") ? 80 : Math.max(0, sh - height - 120);
+    window.open(url, "reader3-mini",
+      "popup=yes,width=" + width + ",height=" + height + ",left=" + left + ",top=" + top);
+  }
+
+  const miniBtn = document.getElementById("rs-mini-start");
+  if (miniBtn) {
+    miniBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const opts = readMiniOptions();
+      const url = miniUrl();
+      const tauri = window.__TAURI__;
+      setOpen(false);
+      if (tauri && tauri.core && typeof tauri.core.invoke === "function") {
+        tauri.core.invoke("open_mini", { url: url, width: opts.width, height: 140, anchor: opts.anchor })
+          .catch(() => openMiniPopup(url, opts));
+        return;
+      }
+      openMiniPopup(url, opts);
+    });
+  }
 })();
 </script>
 
@@ -942,7 +1007,20 @@
   function applySavedPosition() {
     if (userMoved || restoreApplied) return;
     restoreApplied = true;
-    const pos = readPos();
+    // 摸鱼模式退出时用 ?pos= 明确带回落点，避免旧页面的 pagehide 把位置覆盖掉
+    let pos = null;
+    const query = new URLSearchParams(location.search);
+    const queryRatio = parseFloat(query.get("pos"));
+    if (isFinite(queryRatio)) {
+      pos = { chapter: CURRENT_CHAPTER, ratio: clampRatio(queryRatio) };
+      query.delete("pos");
+      const search = query.toString();
+      try {
+        history.replaceState(null, "", location.pathname + (search ? "?" + search : "") + location.hash);
+      } catch (e) { /* 忽略 */ }
+    } else {
+      pos = readPos();
+    }
     const max = main.scrollHeight - main.clientHeight;
     if (pos && pos.chapter === CURRENT_CHAPTER && max > 0) {
       targetRatio = clampRatio(pos.ratio);

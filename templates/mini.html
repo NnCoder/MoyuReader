@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{ book_title }} · 摸鱼</title>
+<style>
+    :root { color-scheme: light dark; --mini-font: 22px; --mini-bg: rgba(18, 20, 24, .62); --mini-fg: #fff; --mini-shadow: 0 1px 3px rgba(0, 0, 0, .8); }
+    * { box-sizing: border-box; }
+    html, body {
+        margin: 0; padding: 0; width: 100%; height: 100%;
+        background: transparent !important; overflow: hidden;
+    }
+    body {
+        font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        -webkit-user-select: none; user-select: none; cursor: default;
+    }
+    body.tone-light { --mini-fg: #fff; --mini-shadow: 0 1px 3px rgba(0, 0, 0, .9), 0 0 10px rgba(0, 0, 0, .6); }
+    body.tone-dark { --mini-fg: #17191f; --mini-shadow: 0 1px 2px rgba(255, 255, 255, .95), 0 0 10px rgba(255, 255, 255, .9); }
+    body.semi { --mini-bg: rgba(18, 20, 24, .62); --mini-fg: #fff; --mini-shadow: 0 1px 3px rgba(0, 0, 0, .8); }
+    body.clear { --mini-bg: transparent; }
+
+    #strip {
+        position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+        padding: 8px 48px 8px 20px;
+        border-radius: 14px;
+        background: var(--mini-bg);
+        box-shadow: 0 8px 28px rgba(0, 0, 0, .28);
+        transition: background-color .2s ease;
+    }
+    body.clear #strip { box-shadow: none; }
+
+    #sentence {
+        max-width: 100%; max-height: 100%;
+        font-size: var(--mini-font); line-height: 1.46; letter-spacing: .01em;
+        text-align: center; word-break: break-word; white-space: pre-wrap;
+        color: var(--mini-fg); text-shadow: var(--mini-shadow);
+    }
+
+    #meta {
+        position: absolute; left: 12px; bottom: 4px;
+        font-size: 10px; line-height: 1.2; white-space: nowrap;
+        color: var(--mini-fg); opacity: 0; transition: opacity .15s ease;
+        text-shadow: var(--mini-shadow);
+    }
+    #strip:hover #meta, #strip:focus-within #meta { opacity: .58; }
+
+    #controls {
+        position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+        display: flex; flex-direction: column; gap: 4px;
+        opacity: 0; transition: opacity .15s ease;
+    }
+    #strip:hover #controls, #strip:focus-within #controls { opacity: 1; }
+    #controls button {
+        width: 24px; height: 24px; padding: 0; border-radius: 50%;
+        display: flex; align-items: center; justify-content: center;
+        font: inherit; font-size: 14px; line-height: 1;
+        color: var(--mini-fg); cursor: pointer;
+        background: rgba(0, 0, 0, .22); border: 1px solid rgba(255, 255, 255, .22);
+    }
+    body.tone-dark #controls button { background: rgba(255, 255, 255, .55); border-color: rgba(0, 0, 0, .18); }
+    #controls button:hover { filter: brightness(1.15); }
+
+    #toast {
+        position: fixed; left: 50%; bottom: 8px; transform: translateX(-50%);
+        padding: 3px 10px; border-radius: 999px; font-size: 11px; white-space: nowrap;
+        color: var(--mini-fg); background: rgba(0, 0, 0, .45);
+        opacity: 0; pointer-events: none; transition: opacity .18s ease;
+    }
+    #toast.show { opacity: 1; }
+    body.tone-dark #toast { background: rgba(255, 255, 255, .65); }
+</style>
+</head>
+<body class="semi tone-light">
+<div id="strip" data-tauri-drag-region>
+    <div id="sentence" data-tauri-drag-region>…</div>
+    <div id="meta" data-tauri-drag-region></div>
+    <div id="controls">
+        <button type="button" id="btn-main" title="回主界面（Esc）" aria-label="回主界面">⌂</button>
+        <button type="button" id="btn-close" title="退出摸鱼（Esc）" aria-label="退出摸鱼">×</button>
+    </div>
+    <div id="toast" role="status" aria-live="polite"></div>
+</div>
+<script id="mini-data" type="application/json">
+{{ {
+    "book_id": book_id,
+    "book_title": book_title,
+    "chapter": chapter_index,
+    "chapter_title": chapter_title,
+    "total": total_chapters,
+    "prev": prev_idx,
+    "next": next_idx,
+    "text": chapter_text,
+    "ratio": initial_ratio
+} | tojson }}
+</script>
+<script>
+(function () {
+    "use strict";
+
+    const DATA = JSON.parse(document.getElementById("mini-data").textContent || "{}");
+    const BOOK_ID = DATA.book_id || "";
+    const CHAPTER = Number(DATA.chapter) || 0;
+    const TOTAL = Number(DATA.total) || 0;
+    const PREV = (typeof DATA.prev === "number") ? DATA.prev : null;
+    const NEXT = (typeof DATA.next === "number") ? DATA.next : null;
+    const TEXT = DATA.text || "";
+
+    const SETTINGS_KEY = "reader3-mini-settings";
+    const POS_KEY = "reader3-mini-pos:" + BOOK_ID;
+    const LAST_KEY = "reader3-last-position:" + BOOK_ID;
+    const CHAPTERS_KEY = "reader3-chapters:" + BOOK_ID;
+    const DEFAULTS = { mode: "semi", tone: "auto", font: 22, maxLen: 60, width: 560, anchor: "br" };
+
+    const sentenceEl = document.getElementById("sentence");
+    const metaEl = document.getElementById("meta");
+    const toastEl = document.getElementById("toast");
+
+    function readSettings() {
+        let raw = {};
+        try { raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}") || {}; } catch (e) { raw = {}; }
+        return {
+            mode: raw.mode === "clear" ? "clear" : "semi",
+            tone: ["auto", "light", "dark"].indexOf(raw.tone) >= 0 ? raw.tone : DEFAULTS.tone,
+            font: Math.min(34, Math.max(16, parseInt(raw.font, 10) || DEFAULTS.font)),
+            maxLen: Math.min(120, Math.max(30, parseInt(raw.maxLen, 10) || DEFAULTS.maxLen)),
+            width: Math.min(900, Math.max(360, parseInt(raw.width, 10) || DEFAULTS.width)),
+            anchor: ["br", "bl", "tr", "tl"].indexOf(raw.anchor) >= 0 ? raw.anchor : DEFAULTS.anchor,
+        };
+    }
+
+    const settings = readSettings();
+
+    function applyAppearance() {
+        const clear = settings.mode === "clear";
+        document.body.classList.toggle("clear", clear);
+        document.body.classList.toggle("semi", !clear);
+        const tone = clear
+            ? (settings.tone === "auto" ? "dark" : settings.tone)
+            : "light";
+        document.body.classList.toggle("tone-dark", tone === "dark");
+        document.body.classList.toggle("tone-light", tone !== "dark");
+        document.documentElement.style.setProperty("--mini-font", settings.font + "px");
+    }
+
+    // ---------------- 分句 ----------------
+
+    let segmenter = null;
+    try {
+        if (typeof Intl !== "undefined" && Intl.Segmenter) {
+            segmenter = new Intl.Segmenter("zh", { granularity: "sentence" });
+        }
+    } catch (e) { segmenter = null; }
+
+    const END_PUNCT = "。！？!?…";
+    const CLOSERS = "”’\"』」）)]】";
+    // 章节标题单独成行（第X章 / Chapter N），不当作正文句子
+    const HEADING_RE = /^(第\s*[0-9零一二三四五六七八九十百千万两]+\s*[章节回卷部篇话集]|chapter\s+[0-9ivxlcdm]+|part\s+[0-9ivxlcdm]+)(\s|$|[：:·—\-])/i;
+
+    function splitByPunctuation(par) {
+        const out = [];
+        let buf = "";
+        for (let i = 0; i < par.length; i++) {
+            const ch = par[i];
+            buf += ch;
+            if (END_PUNCT.indexOf(ch) >= 0) {
+                while (i + 1 < par.length && END_PUNCT.indexOf(par[i + 1]) >= 0) buf += par[++i];
+                while (i + 1 < par.length && CLOSERS.indexOf(par[i + 1]) >= 0) buf += par[++i];
+                const t = buf.trim();
+                if (t) out.push(t);
+                buf = "";
+            } else if (ch === "." && /\s/.test(par[i + 1] || "")) {
+                const t = buf.trim();
+                if (t) out.push(t);
+                buf = "";
+            }
+        }
+        const tail = buf.trim();
+        if (tail) out.push(tail);
+        return out;
+    }
+
+    function splitLong(sentence, maxLen) {
+        if (sentence.length <= maxLen) return [sentence];
+        const out = [];
+        let rest = sentence;
+        while (rest.length > maxLen) {
+            let cut = -1;
+            const floor = Math.max(12, maxLen - 24);
+            for (let i = Math.min(maxLen, rest.length - 1); i >= floor; i--) {
+                if ("，,；;：:、".indexOf(rest[i]) >= 0) { cut = i + 1; break; }
+            }
+            if (cut < 0) {
+                const space = rest.lastIndexOf(" ", maxLen);
+                if (space > maxLen * 0.5) cut = space + 1;
+            }
+            if (cut <= 0) cut = maxLen;
+            out.push(rest.slice(0, cut).trim());
+            rest = rest.slice(cut).trim();
+        }
+        if (rest) out.push(rest);
+        return out;
+    }
+
+    function buildSentences(text) {
+        const result = [];
+        const paragraphs = String(text || "").split(/\n+/);
+        for (const raw of paragraphs) {
+            const par = raw.replace(/\s+/g, " ").trim();
+            if (!par) continue;
+            if (par.length <= 40 && HEADING_RE.test(par)) continue;
+            let parts;
+            if (segmenter) {
+                parts = [];
+                for (const seg of segmenter.segment(par)) {
+                    const s = String(seg.segment || "").trim();
+                    if (s) parts.push(s);
+                }
+            } else {
+                parts = splitByPunctuation(par);
+            }
+            for (const part of parts) {
+                for (const piece of splitLong(part, settings.maxLen)) {
+                    if (piece) result.push(piece);
+                }
+            }
+        }
+        return result;
+    }
+
+    const sentences = buildSentences(TEXT);
+
+    // ---------------- 位置 ----------------
+
+    function readPos() {
+        try {
+            const p = JSON.parse(localStorage.getItem(POS_KEY) || "null");
+            return p && typeof p.chapter === "number" && typeof p.sentence === "number" ? p : null;
+        } catch (e) { return null; }
+    }
+
+    function clampIndex(value) {
+        if (!sentences.length) return 0;
+        return Math.min(sentences.length - 1, Math.max(0, value));
+    }
+
+    function initialIndex() {
+        const atEnd = new URLSearchParams(location.search).get("at") === "end";
+        if (atEnd) return clampIndex(sentences.length - 1);
+        if (typeof DATA.ratio === "number" && sentences.length) {
+            return clampIndex(Math.round(DATA.ratio * (sentences.length - 1)));
+        }
+        const pos = readPos();
+        if (pos && pos.chapter === CHAPTER) return clampIndex(pos.sentence);
+        return 0;
+    }
+
+    let index = initialIndex();
+
+    function savePosition() {
+        const n = sentences.length;
+        const ratio = n > 1 ? index / (n - 1) : 1;
+        try {
+            localStorage.setItem(POS_KEY, JSON.stringify({ chapter: CHAPTER, sentence: index, at: Date.now() }));
+            localStorage.setItem(LAST_KEY, JSON.stringify({ chapter: CHAPTER, ratio: ratio, at: Date.now() }));
+            const map = JSON.parse(localStorage.getItem(CHAPTERS_KEY) || "{}") || {};
+            map[CHAPTER] = Math.max(Number(map[CHAPTER]) || 0, ratio);
+            localStorage.setItem(CHAPTERS_KEY, JSON.stringify(map));
+        } catch (e) { /* 隐私模式忽略 */ }
+    }
+
+    // ---------------- 渲染与导航 ----------------
+
+    let toastTimer = null;
+    function toast(text) {
+        toastEl.textContent = text;
+        toastEl.classList.add("show");
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { toastEl.classList.remove("show"); }, 1300);
+    }
+
+    function render() {
+        const text = sentences.length ? sentences[index] : "（本章无正文）";
+        sentenceEl.textContent = text;
+
+        // 长句自动缩小一点，避免在小窗里被裁掉
+        let size = settings.font;
+        if (text.length > 90) size = Math.max(14, Math.round(settings.font * 0.72));
+        else if (text.length > 60) size = Math.max(15, Math.round(settings.font * 0.85));
+        sentenceEl.style.fontSize = size + "px";
+        // 仍然放不下时继续缩，保证整句可见
+        let guard = 0;
+        while (sentenceEl.scrollHeight > sentenceEl.clientHeight + 1 && size > 12 && guard < 24) {
+            size -= 1;
+            sentenceEl.style.fontSize = size + "px";
+            guard += 1;
+        }
+
+        const pct = sentences.length ? Math.round(((index + 1) / sentences.length) * 100) : 0;
+        const title = DATA.chapter_title ? " · " + DATA.chapter_title : "";
+        metaEl.textContent = "第 " + (CHAPTER + 1) + "/" + TOTAL + " 节" + title + " · " + pct + "%";
+        document.title = (DATA.book_title || "Reader3") + " · 摸鱼";
+    }
+
+    function chapterUrl(target, atEnd) {
+        const url = new URL(location.href);
+        url.pathname = "/read/" + encodeURIComponent(BOOK_ID) + "/" + target;
+        url.search = "?mini=1" + (atEnd ? "&at=end" : "");
+        url.hash = "";
+        return url.toString();
+    }
+
+    function next() {
+        if (index < sentences.length - 1) {
+            index += 1;
+            render();
+            savePosition();
+            return;
+        }
+        if (NEXT !== null) {
+            savePosition();
+            location.href = chapterUrl(NEXT, false);
+            return;
+        }
+        toast("已经是最后一节");
+    }
+
+    function prev() {
+        if (index > 0) {
+            index -= 1;
+            render();
+            savePosition();
+            return;
+        }
+        if (PREV !== null) {
+            savePosition();
+            location.href = chapterUrl(PREV, true);
+            return;
+        }
+        toast("已经是第一节");
+    }
+
+    function mainUrl() {
+        const n = sentences.length;
+        const ratio = n > 1 ? index / (n - 1) : 1;
+        return location.origin + "/read/" + encodeURIComponent(BOOK_ID) + "/" + CHAPTER
+            + "?pos=" + ratio.toFixed(6);
+    }
+
+    function isTauri() {
+        const t = window.__TAURI__;
+        return !!(t && t.core && typeof t.core.invoke === "function");
+    }
+
+    let exiting = false;
+    function exitToMain() {
+        if (exiting) return;
+        exiting = true;
+        savePosition();
+        if (isTauri()) {
+            window.__TAURI__.core.invoke("exit_mini", { mainUrl: mainUrl() }).catch(function () {
+                exiting = false;
+            });
+            return;
+        }
+        // 浏览器兜底：把主窗口带回当前章节，然后关掉浮窗
+        try {
+            if (window.opener && !window.opener.closed) {
+                window.opener.location.href = mainUrl();
+                window.opener.focus();
+                window.close();
+                return;
+            }
+        } catch (e) { /* 跨域或已被关闭 */ }
+        location.href = mainUrl();
+    }
+
+    // ---------------- 输入 ----------------
+
+    let lastWheel = 0;
+    window.addEventListener("wheel", function (e) {
+        if (!document.hasFocus()) return;           // 只在聚焦时翻句
+        if (Math.abs(e.deltaY) < 2) return;
+        e.preventDefault();
+        const now = performance.now();
+        if (now - lastWheel < 110) return;
+        lastWheel = now;
+        if (e.deltaY > 0) next(); else prev();
+    }, { passive: false });
+
+    document.addEventListener("keydown", function (e) {
+        if (e.altKey || e.ctrlKey || e.metaKey) return;
+        switch (e.key) {
+            case "Escape":
+                e.preventDefault();
+                exitToMain();
+                break;
+            case "ArrowDown":
+            case "PageDown":
+                e.preventDefault();
+                next();
+                break;
+            case "ArrowUp":
+            case "PageUp":
+                e.preventDefault();
+                prev();
+                break;
+            case " ":
+                e.preventDefault();
+                if (e.shiftKey) prev(); else next();
+                break;
+            case "Home":
+                e.preventDefault();
+                index = 0;
+                render();
+                savePosition();
+                break;
+            case "End":
+                e.preventDefault();
+                index = clampIndex(sentences.length - 1);
+                render();
+                savePosition();
+                break;
+            default:
+                break;
+        }
+    });
+
+    document.getElementById("btn-main").addEventListener("click", exitToMain);
+    document.getElementById("btn-close").addEventListener("click", exitToMain);
+
+    window.addEventListener("pagehide", function () {
+        if (!exiting) savePosition();
+    });
+
+    applyAppearance();
+    render();
+})();
+</script>
+</body>
+</html>

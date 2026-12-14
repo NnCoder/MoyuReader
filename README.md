@@ -73,6 +73,23 @@ somewhere unusual. To build an installer, run
 source checkout (Python server and `.venv`) on the target machine; bundling
 Python into a fully standalone app is not implemented yet.
 
+### Slacking-off strip (摸鱼模式)
+
+In the desktop app, open the `Aa` reading settings and click **进入摸鱼**. The
+main window is hidden and a small always-on-top strip shows one sentence at a
+time; drag it wherever it is least conspicuous. While the strip is focused,
+use the mouse wheel or `↓`/`PageDown`/`Space` for the next sentence and
+`↑`/`PageUp`/`Shift+Space` for the previous one. `Esc` (or the hover `⌂`/`×`
+buttons) returns to the main reader at the same point, and `Alt+M` shows/hides
+the strip globally. Chapters advance automatically at the last sentence.
+
+The **摸鱼模式** tab on the settings page controls the background
+(semi-transparent or fully transparent), text colour, font size, maximum
+sentence length, window width, and default corner. A pure-transparent strip
+shows only text (dark text with a light glow by default, for Word/Excel). The
+same URL works in a normal browser via a popup, but it cannot stay on top or be
+transparent there. The strip is visible to screen sharing.
+
 ## AI settings
 
 Open [localhost:8123/settings](http://localhost:8123/settings) (also linked
@@ -80,7 +97,8 @@ from the library and the novel-mode panel) to save a DeepSeek API key, model,
 and API base URL. The key is stored locally in `reader3_settings.json`, which
 is git-ignored; environment variables (`DEEPSEEK_API_KEY`, `DEEPSEEK_MODEL`,
 `DEEPSEEK_BASE_URL`, or a `.env` file) still work as a fallback. Changes take
-effect immediately, without restarting the server.
+effect immediately, without restarting the server. The same page has a
+**摸鱼模式** tab for the slacking-off strip options described above.
 
 Characters and relationships are maintained on a separate
 [localhost:8123/companion](http://localhost:8123/companion) page, opened from a

@@ -90,9 +90,9 @@ Remote book sources, import records and favorites live in the git-ignored `reade
   - `POST /api/books/batch-delete` — JSON `{ids: [...]}` (1–200, deduped) for the library's selection mode. Deletes under one `_IMPORT_LOCK` and reports per book (`deleted` / `failed` with `detail`), so a book that is missing or still downloading does not abort the rest; clears the cache only if something was deleted.
   - `/read/{book_id}` — redirects to chapter 0
   - `/read/{book_id}/cover` — serves the custom cover (`cover.<ext>` in the book folder); cards use `/read/{id}/cover?v=<mtime>` for cache busting
-  - `/read/{book_id}/{chapter_index}` — reader page (`reader.html`)
+  - `/read/{book_id}/{chapter_index}` — reader page (`reader.html`); `?mini=1` renders the one-sentence slacking-off strip (`mini.html`) with an optional `ratio` start position
   - `/read/{book_id}/images/{image_name}` — serves extracted images via `FileResponse`
-  - `/settings` — settings page (`settings.html`), AI key/model only
+  - `/settings` — settings page (`settings.html`) with two tabs: AI key/model and 摸鱼模式 (client-side options in `localStorage`)
   - `/companion?book=<id>` — standalone 角色与关系 page (`companion_admin.html`): per-book / per-volume manual character & relationship management; entry points are the library card `⋯` menu and the reader's companion panel ⚙ link
   - `GET/POST /api/settings/ai` — read/update AI settings; POST is JSON, never returns the raw key
   - `/sources` — remote source page (`sources.html`)
@@ -117,9 +117,10 @@ Reading position is remembered in `localStorage["reader3-last-position:<book_id>
 
 ### Desktop shell (`desktop/`, Tauri 2)
 
-`desktop/` is an optional thin Tauri 2 shell, not a second frontend: the main window ends up loading the server directly, so routing, templates, reading position, and novel mode all stay in `server.py` + `templates/`. There is no IPC.
+`desktop/` is an optional thin Tauri 2 shell, not a second frontend: the main window ends up loading the server directly, so routing, templates, reading position, and novel mode all stay in `server.py` + `templates/`. The only IPC is the mini-mode window (`open_mini` / `exit_mini`); everything else is plain HTTP.
 
 - `app.windows[0].url` in `desktop/src-tauri/tauri.conf.json` is `index.html`: the bundled splash (`desktop/src/index.html`) shows while the server starts. `desktop/src-tauri/src/lib.rs` then navigates the window to `http://127.0.0.1:8123/`.
+- `"withGlobalTauri": true` exposes `window.__TAURI__` (including `core.invoke`) to the server-rendered pages so the reader can call `open_mini`. The capability in `capabilities/default.json` covers both `main` and `mini`, and its `remote.urls` grants IPC to `http://127.0.0.1:8123/*` and `http://localhost:8123/*` — without that, IPC from the server pages is blocked.
 - The window sets `"dragDropEnabled": false`. Tauri's native drag-drop handler is on by default and swallows OS file drops before the webview sees them, which made the library's HTML5 drag-and-drop import do nothing in the desktop app (it worked in a normal browser). The app does not use Tauri's native drag-drop events, so disabling it restores the web handlers.
 - Auto-start (`launch_server` in `lib.rs`): if the port is already listening it just navigates and does **not** own that process; otherwise it finds the repo root (`READER3_REPO`, cwd, exe ancestors, and in debug `CARGO_MANIFEST_DIR`), prefers `.venv/Scripts/python.exe server.py`, falls back to `uv run server.py`, polls TCP readiness for up to 45s, and reports failures/timeouts to the splash via `window.reader3Status(...)`.
 - The spawned `Child` is kept in `ServerState` and killed with `taskkill /PID <pid> /T /F` on `RunEvent::Exit` (the tree matters because `uv run`/the venv launcher may spawn the real Python). An attached server is left running.
@@ -127,6 +128,17 @@ Reading position is remembered in `localStorage["reader3-last-position:<book_id>
 - `pnpm --dir desktop install`, then `pnpm --dir desktop run tauri dev`; `pnpm --dir desktop run tauri build` produces an installer.
 - `desktop/src-tauri/.cargo/config.toml` is git-ignored and may hold a crates.io mirror for slow networks.
 - Changing the server host/port requires updating `SERVER_PORT`/`SERVER_URL` in `lib.rs`, the splash URL in `desktop/src/index.html`, and the `uvicorn.run` bind in `server.py`.
+
+### 摸鱼模式（桌面端）
+
+The reading settings (`Aa`) popover has a `进入摸鱼` button (plus an `选项` link to `/settings#mini`). In the desktop app it calls the Rust `open_mini` command, which creates a second `mini` `WebviewWindow` — borderless, transparent, always-on-top, `skipTaskbar`, no shadow — loading `/read/{book_id}/{chapter}?mini=1&ratio=<current scroll ratio>`. The main window is hidden; the mini window is ~560×140 by default (width/anchor come from the settings tab).
+
+- `templates/mini.html` is a standalone, AI-free page: it splits the chapter plain text into sentences (`Intl.Segmenter`, falling back to punctuation scanning; long sentences are split at commas up to `maxLen`) and shows exactly one. Chapter headings such as `第X章` / `Chapter N` are skipped. Crossing a chapter boundary navigates to the next/previous chapter with `?at=end` when going back.
+- Input only works while the strip is focused: wheel, `↓/PageDown/Space`, `↑/PageUp/Shift+Space`, `Home/End`; there are no global next/prev hotkeys. `Esc`, the hover `⌂`/`×` buttons, and closing the window all return to the main reader.
+- `Alt+M` is a global shortcut registered with `tauri-plugin-global-shortcut`: it shows/hides the mini window (or, when no mini window exists, hides/restores the main window). The shortcut is registered in `lib.rs`; a conflict only logs a warning.
+- Position handoff uses the existing keys: mini writes `reader3-mini-pos:<book>` (`{chapter, sentence}`) and `reader3-last-position:<book>` (`{chapter, ratio}`) on navigation and before exiting; `exit_mini` navigates the main window back to the mini's chapter, so the reader's normal restore logic lands near the same sentence.
+- Appearance options (`reader3-mini-settings`): semi-transparent dark background (default) or fully transparent; font size; max sentence length; window width; default anchor. They live in the settings page's 摸鱼模式 tab and are read by both `mini.html` and the reader's start button. Pure-transparent mode defaults to dark text with a white glow so it reads over Word/Excel; the option can force white or dark.
+- Browser fallback (no Tauri): the same URL opens in a `window.open` popup; it cannot stay on top or be transparent, and `Esc`/`×` navigates the opener back to the chapter when possible.
 
 ## Porting / replication
 

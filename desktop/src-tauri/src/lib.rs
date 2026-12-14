@@ -4,10 +4,14 @@ use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use tauri::{Manager, RunEvent};
+use tauri::{Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
+use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
 const SERVER_PORT: u16 = 8123;
 const SERVER_URL: &str = "http://127.0.0.1:8123/";
+const MINI_LABEL: &str = "mini";
+const MINI_WIDTH: f64 = 560.0;
+const MINI_HEIGHT: f64 = 140.0;
 const READY_TIMEOUT: Duration = Duration::from_secs(45);
 
 #[derive(Default)]
@@ -174,6 +178,136 @@ fn show_status(window: &tauri::WebviewWindow, message: &str, is_error: bool) {
     let _ = window.eval(&script);
 }
 
+// ---------- 摸鱼模式：置顶透明单句小窗 ----------
+
+/// 只允许小窗加载本机阅读器页面，避免网页内容借 IPC 打开任意地址。
+fn is_reader_url(url: &str) -> bool {
+    const PREFIXES: [&str; 2] = [
+        "http://127.0.0.1:8123/read/",
+        "http://localhost:8123/read/",
+    ];
+    PREFIXES.iter().any(|prefix| url.starts_with(prefix))
+}
+
+fn anchor_position(
+    app: &tauri::AppHandle,
+    width: f64,
+    height: f64,
+    anchor: &str,
+) -> Option<(f64, f64)> {
+    let main = app.get_webview_window("main")?;
+    let monitor = main.primary_monitor().ok().flatten()?;
+    let scale = monitor.scale_factor();
+    let size = monitor.size();
+    let screen_w = size.width as f64 / scale;
+    let screen_h = size.height as f64 / scale;
+    let margin = 40.0;
+    let x = if anchor == "bl" || anchor == "tl" {
+        margin
+    } else {
+        screen_w - width - margin
+    };
+    let y = if anchor == "tl" || anchor == "tr" {
+        margin + 40.0
+    } else {
+        screen_h - height - 120.0
+    };
+    Some((x.max(0.0), y.max(0.0)))
+}
+
+#[tauri::command]
+fn open_mini(
+    app: tauri::AppHandle,
+    url: String,
+    width: Option<f64>,
+    height: Option<f64>,
+    anchor: Option<String>,
+) -> Result<(), String> {
+    if !is_reader_url(&url) {
+        return Err("只允许打开本机阅读页面".to_string());
+    }
+    let parsed = tauri::Url::parse(&url).map_err(|err| err.to_string())?;
+
+    // 已经开过就复用（可能被 Alt+M 隐藏），同时导航到当前章节
+    if let Some(mini) = app.get_webview_window(MINI_LABEL) {
+        let _ = mini.navigate(parsed);
+        let _ = mini.show();
+        if let Some(main) = app.get_webview_window("main") {
+            let _ = main.hide();
+        }
+        let _ = mini.set_focus();
+        return Ok(());
+    }
+
+    let width = width.unwrap_or(MINI_WIDTH).clamp(320.0, 1200.0);
+    let height = height.unwrap_or(MINI_HEIGHT).clamp(90.0, 400.0);
+
+    let mut builder = WebviewWindowBuilder::new(&app, MINI_LABEL, WebviewUrl::External(parsed))
+        .title("Reader3")
+        .inner_size(width, height)
+        .min_inner_size(280.0, 80.0)
+        .resizable(true)
+        .decorations(false)
+        .transparent(true)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .shadow(false)
+        .focused(true);
+
+    if let Some((x, y)) = anchor_position(&app, width, height, anchor.as_deref().unwrap_or("br")) {
+        builder = builder.position(x, y);
+    }
+
+    let mini = builder.build().map_err(|err| err.to_string())?;
+
+    if let Some(main) = app.get_webview_window("main") {
+        let _ = main.hide();
+    }
+    let _ = mini.set_focus();
+    Ok(())
+}
+
+#[tauri::command]
+fn exit_mini(app: tauri::AppHandle, main_url: Option<String>) -> Result<(), String> {
+    if let Some(mini) = app.get_webview_window(MINI_LABEL) {
+        let _ = mini.close();
+    }
+    if let Some(main) = app.get_webview_window("main") {
+        if let Some(url) = main_url {
+            if is_reader_url(&url) {
+                if let Ok(parsed) = tauri::Url::parse(&url) {
+                    let _ = main.navigate(parsed);
+                }
+            }
+        }
+        let _ = main.show();
+        let _ = main.set_focus();
+    }
+    Ok(())
+}
+
+/// Alt+M：摸鱼条显示/隐藏；没有摸鱼条时临时隐藏/恢复主窗口。
+fn toggle_mini(app: &tauri::AppHandle) {
+    if let Some(mini) = app.get_webview_window(MINI_LABEL) {
+        if mini.is_visible().unwrap_or(false) {
+            let _ = mini.hide();
+        } else {
+            let _ = mini.show();
+            let _ = mini.set_focus();
+        }
+        return;
+    }
+
+    if let Some(main) = app.get_webview_window("main") {
+        if main.is_visible().unwrap_or(false) {
+            let _ = main.hide();
+        } else {
+            let _ = main.show();
+            let _ = main.set_focus();
+        }
+    }
+}
+
 fn launch_server(app: tauri::AppHandle) {
     let Some(window) = app.get_webview_window("main") else {
         return;
@@ -289,8 +423,25 @@ fn stop_server(app: &tauri::AppHandle) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, shortcut, event| {
+                    if event.state() == ShortcutState::Pressed
+                        && shortcut.matches(Modifiers::ALT, Code::KeyM)
+                    {
+                        toggle_mini(app);
+                    }
+                })
+                .build(),
+        )
+        .invoke_handler(tauri::generate_handler![open_mini, exit_mini])
         .manage(ServerState::default())
         .setup(|app| {
+            let shortcut = Shortcut::new(Some(Modifiers::ALT), Code::KeyM);
+            if let Err(err) = app.global_shortcut().register(shortcut) {
+                eprintln!("[reader3] 注册摸鱼快捷键 Alt+M 失败：{err}");
+            }
+
             let handle = app.handle().clone();
             std::thread::spawn(move || launch_server(handle));
             Ok(())
@@ -298,9 +449,19 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building Reader3 desktop");
 
-    app.run(|app_handle, event| {
-        if matches!(event, RunEvent::Exit) {
-            stop_server(app_handle);
+    app.run(|app_handle, event| match event {
+        RunEvent::WindowEvent {
+            label,
+            event: tauri::WindowEvent::Destroyed,
+            ..
+        } if label == MINI_LABEL => {
+            // 用户直接关掉摸鱼窗时恢复主窗口，避免应用“消失”在后台
+            if let Some(main) = app_handle.get_webview_window("main") {
+                let _ = main.show();
+                let _ = main.set_focus();
+            }
         }
+        RunEvent::Exit => stop_server(app_handle),
+        _ => {}
     });
 }
