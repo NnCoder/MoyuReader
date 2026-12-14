@@ -79,9 +79,10 @@ In the desktop app, first enable **显示「进入摸鱼」按钮** on the setti
 摸鱼模式 tab (it is off by default), then open the `Aa` reading settings and
 click **进入摸鱼**. The
 main window is hidden and a small always-on-top strip shows one sentence at a
-time; drag it wherever it is least conspicuous. While the strip is focused,
-use the mouse wheel or `↓`/`PageDown`/`Space` for the next sentence and
-`↑`/`PageUp`/`Shift+Space` for the previous one. `Esc`, the hover `⌂` button, or
+time; drag it wherever it is least conspicuous. Put the mouse over the strip
+and turn the wheel for the next/previous sentence — no click needed, even when
+another app has focus. While the strip is focused, `↓`/`PageDown`/`Space` also
+move to the next sentence and `↑`/`PageUp`/`Shift+Space` to the previous one. `Esc`, the hover `⌂` button, or
 closing the window all return to the main reader at the same point; `Alt+M`
 enters the strip directly from the reading page (or shows/hides it once open)
 and the strip reopens at its last sentence. Chapters advance automatically at
