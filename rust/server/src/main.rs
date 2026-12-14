@@ -1,13 +1,16 @@
-//! reader3 的 Rust 后端（阶段 1：只读服务）。
+//! reader3 的 Rust 后端。
 //!
 //! 目标是与 server.py 保持同一套 URL、模板与数据格式：书库页、阅读页、封面/图片、
-//! 设置页、伴读管理页、`/api/settings/ai` 与 `/api/companion/{id}` 已迁移；
-//! 导入、删除、伴读分析与远程书源等写接口暂时返回 501。
+//! 设置页、伴读管理页、书籍管理（重命名/封面/删除/批量删除）与 TXT 导入已迁移；
+//! EPUB 导入、伴读分析与远程书源等接口暂时返回 501。
 
 mod book;
 mod companion;
+mod import;
 mod settings;
+mod store;
 mod text;
+mod txt_import;
 
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -38,11 +41,11 @@ const MAX_COVER_BYTES: usize = 8 * 1024 * 1024;
 const MAX_BATCH_DELETE: usize = 200;
 
 #[derive(Clone)]
-struct AppState {
-    root: Arc<PathBuf>,
-    env: Arc<Environment<'static>>,
+pub(crate) struct AppState {
+    pub(crate) root: Arc<PathBuf>,
+    pub(crate) env: Arc<Environment<'static>>,
     /// 与 server.py 的 `_IMPORT_LOCK` 对应：导入/删除/批量删除互斥。
-    import_lock: Arc<tokio::sync::Mutex<()>>,
+    pub(crate) import_lock: Arc<tokio::sync::Mutex<()>>,
 }
 
 fn find_root() -> PathBuf {
@@ -696,7 +699,7 @@ fn router(state: AppState) -> Router {
             "/api/sources/download/{job_id}",
             get(not_implemented),
         )
-        .route("/api/books/import", post(not_implemented))
+        .route("/api/books/import", post(import::import_book))
         .route("/api/books/batch-delete", post(batch_delete_books))
         .route("/api/books/{book_id}/rename", post(rename_book))
         .route(

@@ -512,7 +512,7 @@ pub fn write_summary(folder: &Path, summary: &BookSummary) -> std::io::Result<()
 }
 
 /// 先写同目录临时文件再 rename，避免留下半截文件。
-fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
     let folder = path.parent().unwrap_or(Path::new("."));
     let mut tmp = tempfile::NamedTempFile::new_in(folder)?;

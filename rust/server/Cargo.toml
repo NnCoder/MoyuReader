@@ -6,7 +6,7 @@ description = "Rust port of the reader3 web server (phase 1: read-only)"
 
 [dependencies]
 axum = { version = "0.8", features = ["multipart"] }
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "fs", "io-util"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 minijinja = { version = "2", features = ["loader", "json", "urlencode"] }
@@ -15,3 +15,6 @@ percent-encoding = "2"
 mime_guess = "2"
 html-escape = "0.2"
 tempfile = "3"
+regex = "1"
+encoding_rs = "0.8"
+chrono = "0.4"
