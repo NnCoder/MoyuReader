@@ -295,6 +295,29 @@ def _find_toc_title(entries, href: str, depth: int = 0, best=None, best_depth: i
     return best, best_depth
 
 
+def _find_toc_path(entries, href: str, path: tuple[str, ...] = ()) -> tuple[str, ...]:
+    """Deepest TOC path (root → leaf) pointing at href.
+
+    Used to show the volume tag above the chapter title; the first element is
+    only a volume when it is not the book title itself (flat/synthetic TOCs).
+    """
+    target = (href or "").split("#", 1)[0]
+    best: tuple[str, ...] = ()
+
+    def walk(nodes, node_path: tuple[str, ...]) -> None:
+        nonlocal best
+        for entry in nodes or []:
+            title = (getattr(entry, "title", "") or "").strip()
+            next_path = node_path + (title,) if title else node_path
+            file_href = (getattr(entry, "file_href", "") or "").split("#", 1)[0]
+            if file_href == target and next_path and len(next_path) > len(best):
+                best = next_path
+            walk(getattr(entry, "children", None), next_path)
+
+    walk(entries, path)
+    return best
+
+
 @app.get("/read/{book_id}", response_class=HTMLResponse)
 async def redirect_to_first_chapter(book_id: str):
     """Helper to just go to chapter 0."""
@@ -335,8 +358,24 @@ async def read_chapter(
     prev_idx = chapter_index - 1 if chapter_index > 0 else None
     next_idx = chapter_index + 1 if chapter_index < len(book.spine) - 1 else None
 
-    toc_title, _ = _find_toc_title(book.toc, current_chapter.href)
+    toc_path = _find_toc_path(book.toc, current_chapter.href)
+    toc_title = toc_path[-1] if toc_path else None
     current_title = (toc_title or getattr(current_chapter, "title", "") or "").lstrip("/").strip()
+    current_volume = ""
+    if len(toc_path) > 1:
+        volume_title = toc_path[0].lstrip("/").strip()
+        if volume_title and volume_title != (book.metadata.title or "").strip():
+            current_volume = volume_title
+
+    def _spine_title(idx: int | None) -> str:
+        if idx is None:
+            return ""
+        item = book.spine[idx]
+        title, _ = _find_toc_title(book.toc, getattr(item, "href", "") or "")
+        return (title or getattr(item, "title", "") or "").lstrip("/").strip()
+
+    prev_title = _spine_title(prev_idx)
+    next_title = _spine_title(next_idx)
 
     if mini:
         initial_ratio = None
@@ -367,6 +406,9 @@ async def read_chapter(
         "prev_idx": prev_idx,
         "next_idx": next_idx,
         "current_title": current_title,
+        "current_volume": current_volume,
+        "prev_title": prev_title,
+        "next_title": next_title,
     })
 
 @app.get("/read/{book_id}/images/{image_name}")
