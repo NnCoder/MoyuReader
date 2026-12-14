@@ -741,7 +741,7 @@
       <button class="rs-btn" id="rs-mini-start" type="button">进入摸鱼</button>
       <a class="rs-mini-link" href="/settings#mini">选项</a>
     </div>
-    <div class="rs-hint">Alt+M 显示/隐藏 · 聚焦后滚轮或 ↑↓ 翻句</div>
+    <div class="rs-hint">Alt+M 进入/隐藏摸鱼 · 聚焦后滚轮或 ↑↓ 翻句</div>
   </div>
 </div>
 
@@ -851,31 +851,46 @@
       + "?mini=1&ratio=" + currentRatio().toFixed(4);
   }
 
+  function miniNotice(text) {
+    const el = document.getElementById("reader-toast");
+    if (!el) return;
+    el.textContent = text;
+    el.classList.add("show");
+    clearTimeout(miniNotice.timer);
+    miniNotice.timer = setTimeout(() => el.classList.remove("show"), 3200);
+  }
+
   function openMiniPopup(url, opts) {
     const width = opts.width, height = 140;
     const sw = window.screen.availWidth, sh = window.screen.availHeight;
     const left = (opts.anchor === "bl" || opts.anchor === "tl") ? 40 : Math.max(0, sw - width - 40);
     const top = (opts.anchor === "tl" || opts.anchor === "tr") ? 80 : Math.max(0, sh - height - 120);
-    window.open(url, "reader3-mini",
+    const win = window.open(url, "reader3-mini",
       "popup=yes,width=" + width + ",height=" + height + ",left=" + left + ",top=" + top);
+    if (!win) miniNotice("浏览器拦截了弹窗，请允许本站弹窗后重试");
+  }
+
+  function openMini() {
+    const opts = readMiniOptions();
+    const url = miniUrl();
+    const tauri = window.__TAURI__;
+    setOpen(false);
+    if (tauri && tauri.core && typeof tauri.core.invoke === "function") {
+      tauri.core.invoke("open_mini", { url: url, width: opts.width, height: 140, anchor: opts.anchor })
+        .catch((err) => {
+          console.warn("open_mini 调用失败：", err);
+          miniNotice("摸鱼窗口打开失败：" + (err && err.message ? err.message : err));
+        });
+      return;
+    }
+    openMiniPopup(url, opts);
   }
 
   const miniBtn = document.getElementById("rs-mini-start");
-  if (miniBtn) {
-    miniBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      const opts = readMiniOptions();
-      const url = miniUrl();
-      const tauri = window.__TAURI__;
-      setOpen(false);
-      if (tauri && tauri.core && typeof tauri.core.invoke === "function") {
-        tauri.core.invoke("open_mini", { url: url, width: opts.width, height: 140, anchor: opts.anchor })
-          .catch(() => openMiniPopup(url, opts));
-        return;
-      }
-      openMiniPopup(url, opts);
-    });
-  }
+  if (miniBtn) miniBtn.addEventListener("click", (e) => { e.stopPropagation(); openMini(); });
+
+  // 桌面端 Alt+M 由 Rust 端调用：让当前阅读页按实时滚动位置唤起摸鱼条
+  window.reader3StartMini = openMini;
 })();
 </script>
 

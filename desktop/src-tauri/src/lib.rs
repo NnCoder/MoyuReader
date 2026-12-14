@@ -216,17 +216,22 @@ fn anchor_position(
 }
 
 #[tauri::command]
-fn open_mini(
+async fn open_mini(
     app: tauri::AppHandle,
     url: String,
     width: Option<f64>,
     height: Option<f64>,
     anchor: Option<String>,
 ) -> Result<(), String> {
+    eprintln!("[reader3] open_mini 请求：{url}");
     if !is_reader_url(&url) {
+        eprintln!("[reader3] open_mini 已拒绝：只允许打开本机阅读页面");
         return Err("只允许打开本机阅读页面".to_string());
     }
-    let parsed = tauri::Url::parse(&url).map_err(|err| err.to_string())?;
+    let parsed = tauri::Url::parse(&url).map_err(|err| {
+        eprintln!("[reader3] open_mini 地址解析失败：{err}");
+        err.to_string()
+    })?;
 
     // 已经开过就复用（可能被 Alt+M 隐藏），同时导航到当前章节
     if let Some(mini) = app.get_webview_window(MINI_LABEL) {
@@ -236,6 +241,7 @@ fn open_mini(
             let _ = main.hide();
         }
         let _ = mini.set_focus();
+        eprintln!("[reader3] 已复用摸鱼窗口");
         return Ok(());
     }
 
@@ -258,7 +264,16 @@ fn open_mini(
         builder = builder.position(x, y);
     }
 
-    let mini = builder.build().map_err(|err| err.to_string())?;
+    let mini = match builder.build() {
+        Ok(mini) => {
+            eprintln!("[reader3] 已创建摸鱼窗口 {width}x{height}");
+            mini
+        }
+        Err(err) => {
+            eprintln!("[reader3] 创建摸鱼窗口失败：{err}");
+            return Err(err.to_string());
+        }
+    };
 
     if let Some(main) = app.get_webview_window("main") {
         let _ = main.hide();
@@ -268,7 +283,7 @@ fn open_mini(
 }
 
 #[tauri::command]
-fn exit_mini(app: tauri::AppHandle, main_url: Option<String>) -> Result<(), String> {
+async fn exit_mini(app: tauri::AppHandle, main_url: Option<String>) -> Result<(), String> {
     if let Some(mini) = app.get_webview_window(MINI_LABEL) {
         let _ = mini.close();
     }
@@ -286,7 +301,10 @@ fn exit_mini(app: tauri::AppHandle, main_url: Option<String>) -> Result<(), Stri
     Ok(())
 }
 
-/// Alt+M：摸鱼条显示/隐藏；没有摸鱼条时临时隐藏/恢复主窗口。
+/// Alt+M：
+/// - 已有摸鱼条：显示/隐藏它；
+/// - 没有摸鱼条且在阅读页：让阅读页按当前章节和滚动比例打开摸鱼条（快速进入）；
+/// - 其它情况仍是老板键：隐藏/恢复主窗口。
 fn toggle_mini(app: &tauri::AppHandle) {
     if let Some(mini) = app.get_webview_window(MINI_LABEL) {
         if mini.is_visible().unwrap_or(false) {
@@ -298,14 +316,28 @@ fn toggle_mini(app: &tauri::AppHandle) {
         return;
     }
 
-    if let Some(main) = app.get_webview_window("main") {
-        if main.is_visible().unwrap_or(false) {
-            let _ = main.hide();
-        } else {
-            let _ = main.show();
-            let _ = main.set_focus();
-        }
+    let Some(main) = app.get_webview_window("main") else {
+        return;
+    };
+
+    if !main.is_visible().unwrap_or(false) {
+        let _ = main.show();
+        let _ = main.set_focus();
+        return;
     }
+
+    let on_reader_page = main
+        .url()
+        .map(|url| url.path().starts_with("/read/"))
+        .unwrap_or(false);
+
+    if on_reader_page {
+        // reader.html 暴露的入口：当前章节 + 实时滚动比例一起带进小窗
+        let _ = main.eval("window.reader3StartMini && window.reader3StartMini();");
+        return;
+    }
+
+    let _ = main.hide();
 }
 
 fn launch_server(app: tauri::AppHandle) {

@@ -80,8 +80,9 @@ main window is hidden and a small always-on-top strip shows one sentence at a
 time; drag it wherever it is least conspicuous. While the strip is focused,
 use the mouse wheel or `↓`/`PageDown`/`Space` for the next sentence and
 `↑`/`PageUp`/`Shift+Space` for the previous one. `Esc` (or the hover `⌂`/`×`
-buttons) returns to the main reader at the same point, and `Alt+M` shows/hides
-the strip globally. Chapters advance automatically at the last sentence.
+buttons) returns to the main reader at the same point, and `Alt+M` enters the
+strip directly from the reading page (or shows/hides it once open). Chapters
+advance automatically at the last sentence.
 
 The **摸鱼模式** tab on the settings page controls the background
 (semi-transparent or fully transparent), text colour, font size, maximum
