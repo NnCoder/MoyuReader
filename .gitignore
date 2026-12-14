@@ -22,3 +22,6 @@ reader3_sources/
 reader3_sources.json
 reader3_sources.json.bak*
 .reader3_sources.*.tmp
+
+# Rust 服务端构建产物
+rust/server/target/
