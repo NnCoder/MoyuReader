@@ -4,7 +4,9 @@ use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use tauri::{Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
+use tauri::{
+    Manager, PhysicalPosition, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent,
+};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
 const SERVER_PORT: u16 = 8123;
@@ -189,6 +191,49 @@ fn is_reader_url(url: &str) -> bool {
     PREFIXES.iter().any(|prefix| url.starts_with(prefix))
 }
 
+/// 摸鱼窗口最近一次的位置（物理像素，左上角）。用来区分「程序摆放」和「用户拖动」：
+/// 只有和这里记录不一致的移动才视为用户拖动并落盘。
+static LAST_MINI_POSITION: Mutex<Option<(i32, i32)>> = Mutex::new(None);
+
+fn mini_position_file(app: &tauri::AppHandle) -> Option<PathBuf> {
+    app.path()
+        .app_config_dir()
+        .ok()
+        .map(|dir| dir.join("mini-window.txt"))
+}
+
+/// 读取上次拖动后的位置；落在所有显示器之外（例如副屏被拔掉）时返回 None。
+fn load_mini_position(app: &tauri::AppHandle) -> Option<(i32, i32)> {
+    let text = std::fs::read_to_string(mini_position_file(app)?).ok()?;
+    let (x, y) = text.trim().split_once(',')?;
+    let pos = (x.trim().parse::<i32>().ok()?, y.trim().parse::<i32>().ok()?);
+    let visible = app.available_monitors().map(|monitors| {
+        monitors.iter().any(|m| {
+            let origin = m.position();
+            let size = m.size();
+            pos.0 >= origin.x - 40
+                && pos.1 >= origin.y - 40
+                && (pos.0 as i64) < origin.x as i64 + size.width as i64 - 60
+                && (pos.1 as i64) < origin.y as i64 + size.height as i64 - 40
+        })
+    });
+    if visible.unwrap_or(false) {
+        Some(pos)
+    } else {
+        None
+    }
+}
+
+fn save_mini_position(app: &tauri::AppHandle, pos: (i32, i32)) {
+    let Some(file) = mini_position_file(app) else {
+        return;
+    };
+    if let Some(dir) = file.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let _ = std::fs::write(file, format!("{},{}", pos.0, pos.1));
+}
+
 fn anchor_position(
     app: &tauri::AppHandle,
     width: f64,
@@ -248,6 +293,9 @@ async fn open_mini(
     let width = width.unwrap_or(MINI_WIDTH).clamp(320.0, 1200.0);
     let height = height.unwrap_or(MINI_HEIGHT).clamp(90.0, 400.0);
 
+    // 上次拖动到的位置优先；没有记录（或记录的位置已不在任何屏幕上）时按默认角落摆放。
+    let saved_position = load_mini_position(&app);
+
     let mut builder = WebviewWindowBuilder::new(&app, MINI_LABEL, WebviewUrl::External(parsed))
         .title("Reader3")
         .inner_size(width, height)
@@ -258,10 +306,15 @@ async fn open_mini(
         .always_on_top(true)
         .skip_taskbar(true)
         .shadow(false)
+        .visible(false)
         .focused(true);
 
-    if let Some((x, y)) = anchor_position(&app, width, height, anchor.as_deref().unwrap_or("br")) {
-        builder = builder.position(x, y);
+    if saved_position.is_none() {
+        if let Some((x, y)) =
+            anchor_position(&app, width, height, anchor.as_deref().unwrap_or("br"))
+        {
+            builder = builder.position(x, y);
+        }
     }
 
     let mini = match builder.build() {
@@ -275,6 +328,27 @@ async fn open_mini(
         }
     };
 
+    // 恢复位置用物理坐标，避免多屏不同缩放时逻辑坐标换算偏差。
+    if let Some((x, y)) = saved_position {
+        let _ = mini.set_position(PhysicalPosition::new(x, y));
+    }
+
+    // 记录程序刚摆好的位置，并监听窗口移动：用户拖动后把新位置落盘，下次进入直接复用。
+    if let Ok(pos) = mini.outer_position() {
+        *LAST_MINI_POSITION.lock().unwrap() = Some((pos.x, pos.y));
+    }
+    let event_app = app.clone();
+    mini.on_window_event(move |event| {
+        if let WindowEvent::Moved(pos) = event {
+            let mut last = LAST_MINI_POSITION.lock().unwrap();
+            if last.as_ref() != Some(&(pos.x, pos.y)) {
+                *last = Some((pos.x, pos.y));
+                save_mini_position(&event_app, (pos.x, pos.y));
+            }
+        }
+    });
+
+    let _ = mini.show();
     if let Some(main) = app.get_webview_window("main") {
         let _ = main.hide();
     }

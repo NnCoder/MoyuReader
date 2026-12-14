@@ -81,7 +81,9 @@ bar. A dialog first explains the controls and offers quick appearance
 settings (background, opacity, font size, sentence length, window width and
 corner) with a live preview; click **确认进入** to enter. The main window is
 hidden and a small always-on-top strip shows one sentence at a
-time; drag it wherever it is least conspicuous. Put the mouse over the strip
+time; drag it wherever it is least conspicuous — the strip reopens at the last
+position you dragged it to, and the default corner in the settings is only the
+fallback before the first drag. Put the mouse over the strip
 and turn the wheel for the next/previous sentence — no click needed, even when
 another app has focus. While the strip is focused, `↓`/`PageDown`/`Space` also
 move to the next sentence and `↑`/`PageUp`/`Shift+Space` to the previous one. `Esc`, the hover `⌂` button, or
