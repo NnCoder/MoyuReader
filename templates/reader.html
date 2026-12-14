@@ -439,11 +439,7 @@
         }
         .rs-line:hover { border-color: var(--primary); }
         .rs-line.active { border-color: var(--primary); color: var(--primary); background: var(--primary-soft); font-weight: 600; }
-        .rs-mini-row { display: flex; align-items: center; gap: 8px; }
-        .rs-mini-row .rs-btn { flex: 1; }
-        .rs-mini-link { font-size: .7em; color: var(--text-muted); text-decoration: none; white-space: nowrap; }
-        .rs-mini-link:hover { color: var(--primary); text-decoration: underline; }
-        .rs-hint { margin-top: 6px; font-size: .66em; line-height: 1.5; color: var(--text-muted); }
+        #bar-mini[hidden] { display: none; }
 
         /* ===== 轻提示 ===== */
         #reader-toast {
@@ -781,6 +777,10 @@
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
                 <span class="rb-text">复制</span>
             </button>
+            <button type="button" class="rb-btn" id="bar-mini" title="进入摸鱼模式（Alt+M）" hidden>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/><path d="M6 2v2M10 2v2M14 2v2"/></svg>
+                <span class="rb-text">摸鱼</span>
+            </button>
             <button type="button" class="rb-btn" id="quick-nav-toggle" title="翻页与阅读设置"
                     aria-label="翻页与阅读设置" aria-expanded="false">
                 <span class="rb-aa" aria-hidden="true">Aa</span>
@@ -990,14 +990,6 @@
       <button class="rs-line" data-line="1.8" type="button">标准</button>
       <button class="rs-line" data-line="2.1" type="button">宽松</button>
     </div>
-    <div id="rs-mini-section">
-      <div class="rs-label">摸鱼模式</div>
-      <div class="rs-mini-row">
-        <button class="rs-btn" id="rs-mini-start" type="button">进入摸鱼</button>
-        <a class="rs-mini-link" href="/settings#mini">选项</a>
-      </div>
-      <div class="rs-hint">Alt+M 进入/隐藏摸鱼 · 聚焦后滚轮或 ↑↓ 翻句</div>
-    </div>
   </div>
 </div>
 
@@ -1147,12 +1139,15 @@
     openMiniPopup(url, opts);
   }
 
-  const miniBtn = document.getElementById("rs-mini-start");
+  const miniBtn = document.getElementById("bar-mini");
   if (miniBtn) miniBtn.addEventListener("click", (e) => { e.stopPropagation(); openMini(); });
 
-  // 设置里默认关闭摸鱼入口：阅读设置面板不显示这一块
-  const miniSection = document.getElementById("rs-mini-section");
-  if (miniSection && !readMiniOptions().showEntry) miniSection.hidden = true;
+  // 设置里默认关闭摸鱼入口：顶部栏不显示「摸鱼」按钮（Alt+M 仍会提示去设置开启）
+  function syncMiniEntry() {
+    if (miniBtn) miniBtn.hidden = !readMiniOptions().showEntry;
+  }
+  syncMiniEntry();
+  window.addEventListener("storage", (e) => { if (e.key === MINI_KEY) syncMiniEntry(); });
 
   // 桌面端 Alt+M 由 Rust 端调用：让当前阅读页按实时滚动位置唤起摸鱼条
   window.reader3StartMini = openMini;

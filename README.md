@@ -75,9 +75,9 @@ Python into a fully standalone app is not implemented yet.
 
 ### Slacking-off strip (摸鱼模式)
 
-In the desktop app, first enable **显示「进入摸鱼」按钮** on the settings page's
-摸鱼模式 tab (it is off by default), then open the `Aa` reading settings and
-click **进入摸鱼**. The
+In the desktop app, first enable **显示「摸鱼」按钮** on the settings page's
+摸鱼模式 tab (it is off by default), then click **摸鱼** in the reader's top
+bar. The
 main window is hidden and a small always-on-top strip shows one sentence at a
 time; drag it wherever it is least conspicuous. Put the mouse over the strip
 and turn the wheel for the next/previous sentence — no click needed, even when
