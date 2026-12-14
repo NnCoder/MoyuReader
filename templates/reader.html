@@ -131,10 +131,9 @@
             border-bottom: 1px solid var(--border-subtle);
             color: var(--text-main);
             font-size: 12.5px;
-            transition: transform .22s ease, background-color .25s ease;
+            transition: background-color .25s ease;
             pointer-events: none;
         }
-        #reading-bar.is-hidden { transform: translateY(-110%); }
         .rb-left, .rb-right { display: flex; align-items: center; gap: 4px; min-width: 0; }
         .rb-left { flex: 1 1 0; }
         .rb-right { flex: 0 0 auto; gap: 6px; }
@@ -1326,7 +1325,6 @@
   const READ_KEY = "reader3-chapters:" + BOOK_ID;
 
   const main = document.getElementById("main");
-  const bar = document.getElementById("reading-bar");
   const sidebar = document.getElementById("sidebar");
   const chapterPctEl = document.getElementById("rb-chapter-pct");
   const bookPctEl = document.getElementById("rb-book-pct");
@@ -1334,7 +1332,7 @@
   const qnBookPctEl = document.getElementById("qn-book-pct");
   const qnBarFillEl = document.getElementById("qn-bar-fill");
   const toastEl = document.getElementById("reader-toast");
-  if (!main || !bar) return;
+  if (!main) return;
 
   // ---------- 轻提示 ----------
   let toastTimer = null;
@@ -1364,27 +1362,6 @@
     if (qnBarFillEl) qnBarFillEl.style.width = bookPct + "%";
   }
 
-  // ---------- 顶部条随滚动隐藏 ----------
-  let lastTop = main.scrollTop;
-  let barHidden = false;
-  let barReadyAt = performance.now() + 1800; // 初始恢复位置期间不要隐藏
-  function setBarHidden(hidden) {
-    if (barHidden === hidden) return;
-    barHidden = hidden;
-    bar.classList.toggle("is-hidden", hidden);
-  }
-  function trackBar() {
-    const top = main.scrollTop;
-    if (performance.now() < barReadyAt) {
-      setBarHidden(false);
-      lastTop = top;
-      return;
-    }
-    if (top < 40) setBarHidden(false);
-    else if (top > lastTop + 4) setBarHidden(true);
-    else if (top < lastTop - 4) setBarHidden(false);
-    lastTop = top;
-  }
   let rafPending = false;
   main.addEventListener("scroll", () => {
     if (rafPending) return;
@@ -1392,19 +1369,8 @@
     requestAnimationFrame(() => {
       rafPending = false;
       updateProgress();
-      trackBar();
     });
   }, { passive: true });
-  document.addEventListener("mousemove", (e) => {
-    if (e.clientY <= 60 && barHidden) {
-      setBarHidden(false);
-      barReadyAt = 0;
-    }
-  }, { passive: true });
-  bar.addEventListener("focusin", () => {
-    setBarHidden(false);
-    barReadyAt = 0;
-  });
   setTimeout(updateProgress, 300);
   window.addEventListener("load", updateProgress);
   window.addEventListener("reader3-ready", updateProgress);
@@ -1620,7 +1586,6 @@
     if (topToggle) topToggle.setAttribute("aria-expanded", open ? "true" : "false");
     if (open) {
       updateProgress();
-      setBarHidden(false);
     } else if (typeof window.reader3CloseReadingSettings === "function") {
       window.reader3CloseReadingSettings();
     }
