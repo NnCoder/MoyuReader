@@ -185,11 +185,6 @@ def _cover_file(folder: str) -> Optional[str]:
 
 def _decorate_summary(summary: dict) -> dict:
     title = summary["title"] or "Untitled"
-    initial = "书"
-    for ch in title:
-        if ch.isalnum():
-            initial = ch.upper()
-            break
     palette = _COVER_PALETTES[zlib.crc32(title.encode("utf-8")) % len(_COVER_PALETTES)]
     cover_url = ""
     cover = _cover_file(os.path.join(BOOKS_DIR, summary["id"]))
@@ -201,7 +196,6 @@ def _decorate_summary(summary: dict) -> dict:
         cover_url = f"/read/{quote(summary['id'])}/cover?v={version}"
     return {
         **summary,
-        "initial": initial,
         "cover": cover_url,
         "cover_from": palette[0],
         "cover_to": palette[1],
