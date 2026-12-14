@@ -677,7 +677,7 @@
                     <a role="menuitem" href="/companion?book={{ book.id | urlencode }}">角色与关系</a>
                     <button type="button" role="menuitem" data-action="rename">重命名</button>
                     <button type="button" role="menuitem" data-action="cover">替换封面</button>
-                    {% if book.cover %}<button type="button" role="menuitem" data-action="cover-reset">恢复默认封面</button>{% endif %}
+                    {% if book.cover %}<button type="button" role="menuitem" data-action="cover-reset">删除自定义封面</button>{% endif %}
                     <button type="button" role="menuitem" data-action="delete" class="danger">删除书籍</button>
                 </div>
                 <div class="card-body">
@@ -1372,7 +1372,7 @@
         });
 
         function resetCover(card) {
-            if (!window.confirm("恢复为默认渐变封面？")) return;
+            if (!window.confirm("删除自定义封面？删除后将恢复为按书名生成的默认封面。")) return;
             var cover = card.querySelector(".cover");
             if (cover) cover.classList.add("cover-uploading");
             fetch(apiBookUrl(card, "/cover"), { method: "DELETE" })
@@ -1385,7 +1385,7 @@
                 })
                 .catch(function (err) {
                     if (cover) cover.classList.remove("cover-uploading");
-                    showToast("恢复默认封面失败：" + (err.message || "未知错误"));
+                    showToast("删除自定义封面失败：" + (err.message || "未知错误"));
                 });
         }
 

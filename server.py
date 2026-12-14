@@ -615,7 +615,7 @@ async def upload_cover(book_id: str, file: UploadFile = File(...)):
 
 @app.delete("/api/books/{book_id}/cover")
 async def delete_cover(book_id: str):
-    """恢复书库卡片默认的渐变封面。"""
+    """删除自定义封面（cover.*），恢复按书名生成的默认封面。"""
     folder = _book_dir(book_id)
     removed = False
     for ext in COVER_EXTS:
