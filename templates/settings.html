@@ -63,7 +63,7 @@
         .mini-actions { display: flex; align-items: center; gap: 10px; margin-top: 20px; flex-wrap: wrap; }
         .preview-wrap { margin-top: 22px; padding: 22px 18px; border-radius: 10px; background: repeating-conic-gradient(#e9edf2 0% 25%, #f7f9fb 0% 50%) 50% / 16px 16px; border: 1px solid #e5e9ef; }
         .preview-label { font-size: 0.76em; color: #8a94a3; margin-bottom: 10px; }
-        .mini-preview { width: 100%; padding: 12px 18px; border-radius: 12px; background: rgba(18, 20, 24, .5); color: #fff; font-size: 16px; line-height: 1.5; text-align: center; box-shadow: 0 8px 24px rgba(0, 0, 0, .22); word-break: break-word; }
+        .mini-preview { width: 100%; padding: 12px 18px; border-radius: 12px; background: rgba(18, 20, 24, .4); color: #fff; font-size: 16px; line-height: 1.5; text-align: center; box-shadow: 0 8px 24px rgba(0, 0, 0, .22); word-break: break-word; }
         .mini-preview.clear { background: transparent; box-shadow: none; }
         .mini-preview.clear.light { color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .9), 0 0 10px rgba(0, 0, 0, .6); }
         .mini-preview.clear.dark { color: #17191f; text-shadow: 0 1px 2px rgba(255, 255, 255, .95), 0 0 10px rgba(255, 255, 255, .9); }
@@ -155,6 +155,15 @@
                     <option value="semi">半透明底</option>
                     <option value="clear">纯透明</option>
                 </select>
+            </div>
+
+            <div class="option-row">
+                <div class="opt-main">
+                    <strong>遮罩透明度</strong>
+                    <div class="hint">数值越小越透明，可从 20% 调到 80%；只影响「半透明底」。</div>
+                </div>
+                <input type="range" id="mini-alpha" min="20" max="80" step="5" value="40">
+                <span class="range-val" id="mini-alpha-val">40%</span>
             </div>
 
             <div class="option-row">
@@ -363,15 +372,17 @@
     // 摸鱼模式选项：保存在 localStorage，和阅读页共享
     (function () {
         var KEY = "reader3-mini-settings";
-        var DEFAULTS = { mode: "semi", tone: "auto", font: 22, maxLen: 60, width: 560, anchor: "br", showEntry: false };
+        var DEFAULTS = { mode: "semi", tone: "auto", font: 22, maxLen: 60, width: 560, anchor: "br", showEntry: false, bgAlpha: 40 };
         var showEntryEl = document.getElementById("mini-show-entry");
         var modeEl = document.getElementById("mini-mode");
+        var alphaEl = document.getElementById("mini-alpha");
         var toneEl = document.getElementById("mini-tone");
         var fontEl = document.getElementById("mini-font");
         var maxLenEl = document.getElementById("mini-maxlen");
         var widthEl = document.getElementById("mini-width");
         var anchorEl = document.getElementById("mini-anchor");
         var fontVal = document.getElementById("mini-font-val");
+        var alphaVal = document.getElementById("mini-alpha-val");
         var maxLenVal = document.getElementById("mini-maxlen-val");
         var widthVal = document.getElementById("mini-width-val");
         var preview = document.getElementById("mini-preview");
@@ -396,7 +407,8 @@
                 maxLen: clampInt(raw.maxLen, 30, 120, DEFAULTS.maxLen),
                 width: clampInt(raw.width, 360, 900, DEFAULTS.width),
                 anchor: ["br", "bl", "tr", "tl"].indexOf(raw.anchor) >= 0 ? raw.anchor : DEFAULTS.anchor,
-                showEntry: raw.showEntry === true
+                showEntry: raw.showEntry === true,
+                bgAlpha: clampInt(raw.bgAlpha, 20, 80, DEFAULTS.bgAlpha)
             };
         }
 
@@ -408,13 +420,15 @@
                 font: clampInt(fontEl.value, 16, 34, DEFAULTS.font),
                 maxLen: clampInt(maxLenEl.value, 30, 120, DEFAULTS.maxLen),
                 width: clampInt(widthEl.value, 360, 900, DEFAULTS.width),
-                anchor: ["br", "bl", "tr", "tl"].indexOf(anchorEl.value) >= 0 ? anchorEl.value : "br"
+                anchor: ["br", "bl", "tr", "tl"].indexOf(anchorEl.value) >= 0 ? anchorEl.value : "br",
+                bgAlpha: clampInt(alphaEl.value, 20, 80, DEFAULTS.bgAlpha)
             };
         }
 
         function fillForm(value) {
             showEntryEl.value = value.showEntry ? "on" : "off";
             modeEl.value = value.mode;
+            alphaEl.value = value.bgAlpha;
             toneEl.value = value.tone;
             fontEl.value = value.font;
             maxLenEl.value = value.maxLen;
@@ -426,6 +440,7 @@
 
         function updateLabels() {
             fontVal.textContent = fontEl.value + " px";
+            alphaVal.textContent = alphaEl.value + "%";
             maxLenVal.textContent = maxLenEl.value + " 字";
             widthVal.textContent = widthEl.value + " px";
         }
@@ -434,6 +449,10 @@
             var value = formSettings();
             preview.textContent = "他站在门口，没有回头。";
             preview.style.fontSize = value.font + "px";
+            // 半透明底用当前透明度实时预览；纯透明交给 .clear 样式
+            preview.style.backgroundColor = value.mode === "clear"
+                ? ""
+                : "rgba(18, 20, 24, " + (value.bgAlpha / 100) + ")";
             preview.classList.toggle("clear", value.mode === "clear");
             var tone = value.mode === "clear"
                 ? (value.tone === "auto" ? "dark" : value.tone)
@@ -478,7 +497,7 @@
             showMessage("已恢复默认。", false);
         });
 
-        [fontEl, maxLenEl, widthEl].forEach(function (el) {
+        [fontEl, maxLenEl, widthEl, alphaEl].forEach(function (el) {
             el.addEventListener("input", function () { updateLabels(); updatePreview(); });
         });
         [modeEl, toneEl, anchorEl].forEach(function (el) {

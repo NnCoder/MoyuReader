@@ -88,8 +88,9 @@ and the strip reopens at its last sentence. Chapters advance automatically at
 the last sentence.
 
 The **摸鱼模式** tab on the settings page controls whether the reader shows
-the entry at all, the background (semi-transparent or fully transparent), text
-colour, font size, maximum sentence length, window width, and default corner. A pure-transparent strip
+the entry at all, the background (semi-transparent with an adjustable overlay
+opacity, or fully transparent), text colour, font size, maximum sentence
+length, window width, and default corner. A pure-transparent strip
 shows only text (dark text with a light glow by default, for Word/Excel). The
 same URL works in a normal browser via a popup, but it cannot stay on top or be
 transparent there. The strip is visible to screen sharing.
