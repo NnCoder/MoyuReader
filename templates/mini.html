@@ -76,8 +76,7 @@
     <div id="sentence" data-tauri-drag-region>…</div>
     <div id="meta" data-tauri-drag-region></div>
     <div id="controls">
-        <button type="button" id="btn-main" title="回主界面（Esc）" aria-label="回主界面">⌂</button>
-        <button type="button" id="btn-close" title="退出摸鱼（Esc）" aria-label="退出摸鱼">×</button>
+        <button type="button" id="btn-main" title="退出摸鱼，回主界面（Esc）" aria-label="退出摸鱼，回主界面">⌂</button>
     </div>
     <div id="toast" role="status" aria-live="polite"></div>
 </div>
@@ -247,11 +246,17 @@
     function initialIndex() {
         const atEnd = new URLSearchParams(location.search).get("at") === "end";
         if (atEnd) return clampIndex(sentences.length - 1);
-        if (typeof DATA.ratio === "number" && sentences.length) {
-            return clampIndex(Math.round(DATA.ratio * (sentences.length - 1)));
-        }
+        const ratioIndex = (typeof DATA.ratio === "number" && sentences.length)
+            ? clampIndex(Math.round(DATA.ratio * (sentences.length - 1)))
+            : null;
+        // 记住摸鱼条上一次的句子：和主界面位置基本一致时精确回到同一句；
+        // 相差较多说明又在主界面读到了别处，跟随主界面位置
         const pos = readPos();
-        if (pos && pos.chapter === CHAPTER) return clampIndex(pos.sentence);
+        if (pos && pos.chapter === CHAPTER) {
+            const saved = clampIndex(pos.sentence);
+            if (ratioIndex === null || Math.abs(ratioIndex - saved) <= 3) return saved;
+        }
+        if (ratioIndex !== null) return ratioIndex;
         return 0;
     }
 
@@ -375,6 +380,22 @@
         location.href = mainUrl();
     }
 
+    // 原生关闭（Alt+F4 / 系统关闭）和「回主界面」是同一个动作：
+    // 先带回摸鱼条当前位置，再关窗，避免主窗口停在旧位置
+    function bindCloseRequested() {
+        if (!isTauri() || !window.__TAURI__.window
+            || typeof window.__TAURI__.window.getCurrentWindow !== "function") return;
+        try {
+            const win = window.__TAURI__.window.getCurrentWindow();
+            if (!win || typeof win.onCloseRequested !== "function") return;
+            win.onCloseRequested(function (event) {
+                if (exiting) return; // exit_mini 自己会关闭窗口，放行
+                event.preventDefault();
+                exitToMain();
+            });
+        } catch (e) { /* 旧版 Tauri 无此 API：由 Rust 的 Destroyed 兜底显示主窗口 */ }
+    }
+
     // ---------------- 输入 ----------------
 
     let lastWheel = 0;
@@ -427,12 +448,12 @@
     });
 
     document.getElementById("btn-main").addEventListener("click", exitToMain);
-    document.getElementById("btn-close").addEventListener("click", exitToMain);
 
     window.addEventListener("pagehide", function () {
         if (!exiting) savePosition();
     });
 
+    bindCloseRequested();
     applyAppearance();
     render();
 })();
