@@ -1754,7 +1754,7 @@
     "教父", "教母", "神父", "牧师", "主教", "教皇", "修女",
     "老板", "老板娘", "老大", "首领", "族长", "掌门", "领主", "主公",
     "先生", "女士", "小姐", "夫人", "太太",
-    "医生", "博士", "教授", "老师", "校长",
+    "医生", "博士", "教授", "老师", "校长", "院长", "所长", "会长", "社长", "署长", "处长", "科长", "厅长", "镇长", "乡长",
     "总统", "首相", "总理", "议长", "部长", "局长", "市长", "州长", "县长", "村长",
     "将军", "元帅", "上校", "中校", "少校", "上尉", "中尉", "少尉", "队长", "船长", "机长",
     "董事长", "总裁", "经理", "主任", "法官", "律师", "警察", "警官", "警长", "侦探",
@@ -1764,12 +1764,31 @@
     "儿子", "女儿"
   ]);
 
+  // 标准名常带头衔（如「曼弗雷迪院长」）。除完整写法外，也识别去掉头衔的裸名
+  // （曼弗雷迪）和头衔前置写法（院长曼弗雷迪），否则正文里的「院长曼弗雷迪」
+  // 会被切成「院长」+「弗雷迪」，后者还可能撞上另一个角色。
+  function derivedTitleAliases(name) {
+    const out = [];
+    for (const title of GENERIC_TITLES) {
+      if (name.length <= title.length + 1) continue;
+      if (name.endsWith(title)) {
+        const stem = name.slice(0, -title.length);
+        out.push(stem, title + stem);
+      } else if (name.startsWith(title)) {
+        const stem = name.slice(title.length);
+        out.push(stem, stem + title);
+      }
+    }
+    return out;
+  }
+
   function buildNameMap(chars) {
     // 同一别名可能被多个角色共用（如「教父」在不同章指不同人），因此保留全部候选，
     // 由 resolveAlias() 再结合本章的指向记录决定最终角色。
     const map = {}; const names = [];
     for (const c of chars) {
       const entries = [{ n: c.name, isName: true }]
+        .concat(derivedTitleAliases(c.name).map(a => ({ n: a, isName: false })))
         .concat((c.aliases || []).map(a => ({ n: a, isName: false })));
       for (const { n, isName } of entries) {
         const k = (n || "").trim();

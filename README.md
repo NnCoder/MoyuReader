@@ -117,6 +117,9 @@ panel itself has no editing controls. Generic titles and honorifics such as
 国王 or 教父 are not highlighted at all: they can refer to different people even
 within one chapter, and readers can tell from the surrounding context. Only
 canonical names and distinctive aliases (nicknames, codenames) are clickable.
+A canonical name that carries a title (曼弗雷迪院长) is also matched without the
+title and with the title in front (曼弗雷迪 / 院长曼弗雷迪), so it is highlighted
+as one mention rather than split into fragments that could hit another character.
 A non-generic alias shared by several characters is still resolved per chapter:
 clicking an unresolved mention asks which character you mean (the choice is
 remembered for that chapter in your browser; tick 本卷都这样 to apply it to the
