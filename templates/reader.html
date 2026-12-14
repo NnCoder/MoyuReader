@@ -441,6 +441,62 @@
         .rs-line.active { border-color: var(--primary); color: var(--primary); background: var(--primary-soft); font-weight: 600; }
         #bar-mini[hidden] { display: none; }
 
+        /* ===== 进入摸鱼：操作提示 + 快速设置 ===== */
+        #mini-dialog {
+            border: 1px solid var(--border-strong);
+            border-radius: 14px;
+            background: var(--bg-elevated);
+            color: var(--text-main);
+            padding: 0;
+            width: min(460px, calc(100vw - 32px));
+            box-shadow: var(--shadow-popover);
+        }
+        #mini-dialog::backdrop { background: rgba(20, 20, 18, 0.34); }
+        .mini-dialog-inner { padding: 18px 20px 16px; display: flex; flex-direction: column; gap: 13px; }
+        .mini-dialog-head strong { font-size: 1.02em; }
+        .mini-dialog-sub { display: block; margin-top: 3px; font-size: .74em; color: var(--text-muted); }
+        .mini-dialog-tips {
+            margin: 0; padding: 9px 14px 9px 28px; border-radius: 10px;
+            background: var(--bg-sidebar); color: var(--text-secondary);
+            font-size: .77em; line-height: 1.75;
+        }
+        .mini-dialog-tips kbd {
+            font: inherit; padding: 0 4px; border: 1px solid var(--border-strong);
+            border-radius: 4px; background: var(--bg-elevated); font-size: .92em;
+        }
+        .mini-dialog-grid { display: grid; grid-template-columns: 1fr; gap: 9px; }
+        .mini-dialog-grid > label {
+            display: grid; grid-template-columns: 88px 1fr; align-items: center; gap: 10px;
+            font-size: .8em; color: var(--text-secondary);
+        }
+        .mini-dialog-grid select {
+            height: 30px; border: 1px solid var(--border-subtle); border-radius: 8px;
+            background: var(--bg-sidebar); color: var(--text-main); font: inherit; padding: 0 8px;
+        }
+        .md-range { display: flex; align-items: center; gap: 8px; }
+        .md-range input[type="range"] { flex: 1; accent-color: var(--primary); }
+        .md-range span {
+            width: 54px; text-align: right; font-variant-numeric: tabular-nums;
+            color: var(--text-muted); font-size: .92em;
+        }
+        .mini-dialog-grid .md-disabled { opacity: .45; }
+        .mini-dialog-preview {
+            margin: 0; padding: 10px 14px; border-radius: 10px; min-height: 56px;
+            display: flex; align-items: center; overflow: hidden; white-space: nowrap;
+            text-overflow: ellipsis; transition: background .15s;
+        }
+        .mini-dialog-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+        .mini-dialog-link { font-size: .76em; color: var(--text-muted); text-decoration: none; }
+        .mini-dialog-link:hover { color: var(--primary); text-decoration: underline; }
+        .mini-dialog-actions { display: flex; gap: 8px; }
+        .md-btn {
+            height: 32px; padding: 0 14px; border: 1px solid var(--border-subtle); border-radius: 8px;
+            background: var(--bg-sidebar); color: var(--text-main); font: inherit; font-size: .82em; cursor: pointer;
+        }
+        .md-btn:hover { border-color: var(--primary); color: var(--primary); }
+        .md-btn.md-primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+        .md-btn.md-primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); color: #fff; }
+
         /* ===== 轻提示 ===== */
         #reader-toast {
             position: fixed; left: 50%; bottom: 28px; z-index: 450;
@@ -993,6 +1049,56 @@
   </div>
 </div>
 
+<dialog id="mini-dialog" aria-labelledby="mini-dialog-title">
+  <div class="mini-dialog-inner">
+    <div class="mini-dialog-head">
+      <strong id="mini-dialog-title">进入摸鱼模式</strong>
+      <span class="mini-dialog-sub">只显示当前一句话的置顶小窗，可先调整样式再进入</span>
+    </div>
+    <ul class="mini-dialog-tips">
+      <li>鼠标悬停在小窗上，滚轮翻句（不用先点击）</li>
+      <li>聚焦后 <kbd>↑</kbd><kbd>↓</kbd>、<kbd>PageUp</kbd><kbd>PageDown</kbd>、<kbd>空格</kbd> 翻句</li>
+      <li><kbd>Esc</kbd> 或悬停的 <kbd>⌂</kbd> 返回主界面，<kbd>Alt+M</kbd> 再次显示/隐藏</li>
+    </ul>
+    <div class="mini-dialog-grid">
+      <label>背景
+        <select id="md-mode">
+          <option value="semi">半透明底</option>
+          <option value="clear">纯透明</option>
+        </select>
+      </label>
+      <label id="md-alpha-row">遮罩透明度
+        <span class="md-range"><input type="range" id="md-alpha" min="20" max="80" step="5" value="40"><span id="md-alpha-val">40%</span></span>
+      </label>
+      <label>字号
+        <span class="md-range"><input type="range" id="md-font" min="16" max="34" step="1" value="22"><span id="md-font-val">22 px</span></span>
+      </label>
+      <label>单句最多字数
+        <span class="md-range"><input type="range" id="md-maxlen" min="30" max="120" step="5" value="60"><span id="md-maxlen-val">60 字</span></span>
+      </label>
+      <label>窗口宽度
+        <span class="md-range"><input type="range" id="md-width" min="360" max="900" step="20" value="560"><span id="md-width-val">560 px</span></span>
+      </label>
+      <label>默认位置
+        <select id="md-anchor">
+          <option value="br">右下角</option>
+          <option value="bl">左下角</option>
+          <option value="tr">右上角</option>
+          <option value="tl">左上角</option>
+        </select>
+      </label>
+    </div>
+    <div class="mini-dialog-preview" id="md-preview">他站在门口，没有回头。</div>
+    <div class="mini-dialog-foot">
+      <a class="mini-dialog-link" href="/settings#mini">更多设置</a>
+      <span class="mini-dialog-actions">
+        <button type="button" class="md-btn" id="md-cancel">取消</button>
+        <button type="button" class="md-btn md-primary" id="md-enter">确认进入</button>
+      </span>
+    </div>
+  </div>
+</dialog>
+
 <div id="reader-toast" role="status" aria-live="polite"></div>
 
 <script>
@@ -1076,11 +1182,16 @@
   const MINI_KEY = "reader3-mini-settings";
   const BOOK_ID = "{{ book_id }}";
   const CURRENT_CHAPTER = {{ chapter_index }};
-  const MINI_DEFAULTS = { mode: "semi", tone: "auto", font: 22, maxLen: 60, width: 560, anchor: "br" };
+  const MINI_DEFAULTS = { mode: "semi", tone: "auto", font: 22, maxLen: 60, width: 560, anchor: "br", bgAlpha: 40 };
 
-  function readMiniOptions() {
+  function readMiniRaw() {
     let raw = {};
     try { raw = JSON.parse(localStorage.getItem(MINI_KEY) || "{}") || {}; } catch (e) { raw = {}; }
+    return raw;
+  }
+
+  function readMiniOptions() {
+    const raw = readMiniRaw();
     return {
       width: Math.min(900, Math.max(360, parseInt(raw.width, 10) || MINI_DEFAULTS.width)),
       anchor: ["br", "bl", "tr", "tl"].indexOf(raw.anchor) >= 0 ? raw.anchor : MINI_DEFAULTS.anchor,
@@ -1139,8 +1250,88 @@
     openMiniPopup(url, opts);
   }
 
+  // ---------- 进入摸鱼前的弹窗：操作提示 + 快速设置，确认后进入 ----------
+  const miniDialog = document.getElementById("mini-dialog");
+  const mdMode = document.getElementById("md-mode");
+  const mdAlpha = document.getElementById("md-alpha");
+  const mdFont = document.getElementById("md-font");
+  const mdMaxLen = document.getElementById("md-maxlen");
+  const mdWidth = document.getElementById("md-width");
+  const mdAnchor = document.getElementById("md-anchor");
+  const mdPreview = document.getElementById("md-preview");
+
+  function mdInt(value, fallback, lo, hi) {
+    const n = parseInt(value, 10);
+    return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : fallback;
+  }
+
+  function updateMiniDialogPreview() {
+    const alpha = mdInt(mdAlpha.value, MINI_DEFAULTS.bgAlpha, 20, 80);
+    document.getElementById("md-alpha-val").textContent = alpha + "%";
+    document.getElementById("md-font-val").textContent = mdInt(mdFont.value, MINI_DEFAULTS.font, 16, 34) + " px";
+    document.getElementById("md-maxlen-val").textContent = mdInt(mdMaxLen.value, MINI_DEFAULTS.maxLen, 30, 120) + " 字";
+    document.getElementById("md-width-val").textContent = mdInt(mdWidth.value, MINI_DEFAULTS.width, 360, 900) + " px";
+    const clear = mdMode.value === "clear";
+    mdAlpha.disabled = clear;
+    document.getElementById("md-alpha-row").classList.toggle("md-disabled", clear);
+    if (mdPreview) {
+      mdPreview.style.fontSize = mdInt(mdFont.value, MINI_DEFAULTS.font, 16, 34) + "px";
+      mdPreview.style.background = clear ? "transparent" : "rgba(18, 20, 24, " + (alpha / 100) + ")";
+      mdPreview.style.color = clear ? "#2c2c2c" : "#fff";
+      mdPreview.style.textShadow = clear ? "0 0 6px rgba(255,255,255,.9), 0 0 2px #fff" : "none";
+      mdPreview.style.border = clear ? "1px dashed var(--border-strong)" : "none";
+    }
+  }
+
+  function fillMiniDialog() {
+    const raw = readMiniRaw();
+    mdMode.value = raw.mode === "clear" ? "clear" : "semi";
+    mdAlpha.value = mdInt(raw.bgAlpha, MINI_DEFAULTS.bgAlpha, 20, 80);
+    mdFont.value = mdInt(raw.font, MINI_DEFAULTS.font, 16, 34);
+    mdMaxLen.value = mdInt(raw.maxLen, MINI_DEFAULTS.maxLen, 30, 120);
+    mdWidth.value = mdInt(raw.width, MINI_DEFAULTS.width, 360, 900);
+    mdAnchor.value = ["br", "bl", "tr", "tl"].indexOf(raw.anchor) >= 0 ? raw.anchor : MINI_DEFAULTS.anchor;
+    updateMiniDialogPreview();
+  }
+
+  function saveMiniDialog() {
+    const next = Object.assign({}, readMiniRaw(), {
+      mode: mdMode.value === "clear" ? "clear" : "semi",
+      bgAlpha: mdInt(mdAlpha.value, MINI_DEFAULTS.bgAlpha, 20, 80),
+      font: mdInt(mdFont.value, MINI_DEFAULTS.font, 16, 34),
+      maxLen: mdInt(mdMaxLen.value, MINI_DEFAULTS.maxLen, 30, 120),
+      width: mdInt(mdWidth.value, MINI_DEFAULTS.width, 360, 900),
+      anchor: ["br", "bl", "tr", "tl"].indexOf(mdAnchor.value) >= 0 ? mdAnchor.value : MINI_DEFAULTS.anchor,
+    });
+    try { localStorage.setItem(MINI_KEY, JSON.stringify(next)); } catch (e) { /* 隐私模式忽略 */ }
+  }
+
+  function openMiniDialog() {
+    if (!readMiniOptions().showEntry) {
+      miniNotice("摸鱼模式入口已关闭，可在设置 → 摸鱼模式中开启");
+      return;
+    }
+    setOpen(false);
+    fillMiniDialog();
+    if (miniDialog && !miniDialog.open) miniDialog.showModal();
+    const enter = document.getElementById("md-enter");
+    if (enter) enter.focus();
+  }
+
   const miniBtn = document.getElementById("bar-mini");
-  if (miniBtn) miniBtn.addEventListener("click", (e) => { e.stopPropagation(); openMini(); });
+  if (miniBtn) miniBtn.addEventListener("click", (e) => { e.stopPropagation(); openMiniDialog(); });
+
+  if (miniDialog) {
+    [mdAlpha, mdFont, mdMaxLen, mdWidth].forEach((el) => el.addEventListener("input", updateMiniDialogPreview));
+    mdMode.addEventListener("change", updateMiniDialogPreview);
+    document.getElementById("md-enter").addEventListener("click", () => {
+      saveMiniDialog();
+      miniDialog.close();
+      openMini();
+    });
+    document.getElementById("md-cancel").addEventListener("click", () => miniDialog.close());
+    miniDialog.addEventListener("click", (e) => { if (e.target === miniDialog) miniDialog.close(); });
+  }
 
   // 设置里默认关闭摸鱼入口：顶部栏不显示「摸鱼」按钮（Alt+M 仍会提示去设置开启）
   function syncMiniEntry() {
@@ -1149,8 +1340,8 @@
   syncMiniEntry();
   window.addEventListener("storage", (e) => { if (e.key === MINI_KEY) syncMiniEntry(); });
 
-  // 桌面端 Alt+M 由 Rust 端调用：让当前阅读页按实时滚动位置唤起摸鱼条
-  window.reader3StartMini = openMini;
+  // 桌面端 Alt+M 由 Rust 端调用：先弹确认/设置，确认后再按实时滚动位置进入
+  window.reader3StartMini = openMiniDialog;
 })();
 </script>
 

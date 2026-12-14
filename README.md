@@ -77,16 +77,18 @@ Python into a fully standalone app is not implemented yet.
 
 In the desktop app, first enable **显示「摸鱼」按钮** on the settings page's
 摸鱼模式 tab (it is off by default), then click **摸鱼** in the reader's top
-bar. The
-main window is hidden and a small always-on-top strip shows one sentence at a
+bar. A dialog first explains the controls and offers quick appearance
+settings (background, opacity, font size, sentence length, window width and
+corner) with a live preview; click **确认进入** to enter. The main window is
+hidden and a small always-on-top strip shows one sentence at a
 time; drag it wherever it is least conspicuous. Put the mouse over the strip
 and turn the wheel for the next/previous sentence — no click needed, even when
 another app has focus. While the strip is focused, `↓`/`PageDown`/`Space` also
 move to the next sentence and `↑`/`PageUp`/`Shift+Space` to the previous one. `Esc`, the hover `⌂` button, or
 closing the window all return to the main reader at the same point; `Alt+M`
-enters the strip directly from the reading page (or shows/hides it once open)
-and the strip reopens at its last sentence. Chapters advance automatically at
-the last sentence.
+opens the same entry dialog from the reading page (or shows/hides the strip
+once open) and the strip reopens at its last sentence. Chapters advance
+automatically at the last sentence.
 
 The **摸鱼模式** tab on the settings page controls whether the reader shows
 the entry at all, the background (semi-transparent with an adjustable overlay
