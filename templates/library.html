@@ -119,7 +119,8 @@
             transition: var(--transition);
         }
         .ghost-btn { background: var(--bg-card); color: var(--text-secondary); border-color: var(--border-medium); text-decoration: none; }
-        .ghost-btn:hover { background: var(--bg-subtle); color: var(--text-primary); border-color: #d5d9e2; }
+        .ghost-btn:hover:not(:disabled) { background: var(--bg-subtle); color: var(--text-primary); border-color: #d5d9e2; }
+        .ghost-btn:disabled { opacity: .55; cursor: default; }
         .ghost-btn[aria-pressed="true"] { background: var(--primary-soft); color: var(--primary); border-color: rgba(88, 86, 214, .3); }
         .primary-btn { background: var(--primary); color: #fff; font-weight: 600; box-shadow: 0 2px 8px rgba(88, 86, 214, .25); }
         .primary-btn:hover:not(:disabled) { background: var(--primary-hover); transform: translateY(-1px); box-shadow: 0 4px 12px rgba(88, 86, 214, .32); }
@@ -426,22 +427,43 @@
         .import-dialog {
             width: min(520px, calc(100vw - 32px));
             padding: 0;
+            overflow: hidden;
             border: none;
-            border-radius: 16px;
+            border-radius: 18px;
             color: var(--text-primary);
             background: var(--bg-card);
-            box-shadow: 0 24px 48px rgba(16, 24, 40, .16);
+            box-shadow: 0 24px 64px rgba(16, 24, 40, .22), 0 4px 14px rgba(16, 24, 40, .08);
         }
-        .import-dialog::backdrop { background: rgba(16, 20, 28, .42); backdrop-filter: blur(4px); }
+        .import-dialog[open] { animation: dialogIn .2s cubic-bezier(.22, 1, .36, 1); }
+        @keyframes dialogIn {
+            from { opacity: 0; transform: translateY(10px) scale(.97); }
+            to { opacity: 1; transform: none; }
+        }
+        .import-dialog::backdrop { background: rgba(16, 20, 28, .46); backdrop-filter: blur(6px); }
+        .import-dialog[open]::backdrop { animation: backdropIn .18s ease; }
+        @keyframes backdropIn { from { opacity: 0; } to { opacity: 1; } }
         .dialog-head {
             display: flex;
             align-items: center;
             justify-content: space-between;
+            gap: 12px;
             margin: 0;
-            padding: 18px 22px;
+            padding: 18px 24px;
             border-bottom: 1px solid var(--border-light);
         }
-        .dialog-head h2 { margin: 0; font-size: 1rem; font-weight: 700; color: var(--text-primary); }
+        .dialog-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
+        .dialog-icon {
+            flex: 0 0 auto;
+            width: 34px;
+            height: 34px;
+            display: grid;
+            place-items: center;
+            border-radius: 10px;
+            background: var(--primary-soft);
+            color: var(--primary);
+        }
+        .dialog-icon.danger { background: #fef2f2; color: var(--danger); }
+        .dialog-head h2 { margin: 0; font-size: 1.02rem; font-weight: 700; color: var(--text-primary); }
         .icon-btn {
             width: 30px;
             height: 30px;
@@ -457,22 +479,31 @@
             cursor: pointer;
         }
         .icon-btn:hover:not(:disabled) { background: var(--bg-subtle); color: var(--text-primary); }
-        .dialog-body { padding: 20px 22px 22px; }
+        .dialog-body { padding: 22px 24px; }
         .dropzone {
             display: flex;
             flex-direction: column;
             align-items: center;
             justify-content: center;
-            gap: 5px;
-            padding: 38px 20px;
+            gap: 6px;
+            padding: 34px 20px;
             border: 2px dashed var(--border-medium);
-            border-radius: 12px;
+            border-radius: 14px;
             text-align: center;
             cursor: pointer;
             transition: border-color .15s, background .15s;
         }
         .dropzone:hover, .dropzone.dragover { border-color: var(--primary); background: #f7f6ff; }
-        .drop-icon { font-size: 1.9rem; line-height: 1; color: var(--primary); }
+        .drop-icon {
+            width: 46px;
+            height: 46px;
+            margin-bottom: 4px;
+            display: grid;
+            place-items: center;
+            border-radius: 50%;
+            background: var(--primary-soft);
+            color: var(--primary);
+        }
         .drop-title { font-size: .86rem; font-weight: 600; color: var(--text-primary); }
         .drop-hint { font-size: .74rem; color: var(--text-muted); }
         .file-row {
@@ -482,11 +513,13 @@
             gap: 10px;
             margin-top: 12px;
             padding: 10px 12px;
-            border-radius: 8px;
+            border-radius: 10px;
             background: var(--bg-subtle);
             font-size: .81rem;
             color: var(--text-secondary);
         }
+        .file-info { display: flex; align-items: center; gap: 8px; min-width: 0; }
+        .file-info svg { flex-shrink: 0; color: var(--text-muted); }
         .file-name { overflow-wrap: anywhere; }
         .progress-wrap { margin-top: 14px; }
         .bar { height: 6px; border-radius: 99px; background: var(--border-light); overflow: hidden; }
@@ -502,7 +535,16 @@
             line-height: 1.55;
             white-space: pre-line;
         }
-        .dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
+        .dialog-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+            margin: 22px -24px -22px;
+            padding: 14px 24px;
+            border-top: 1px solid var(--border-light);
+            border-radius: 0 0 18px 18px;
+            background: #fafbfd;
+        }
         .text-input {
             width: 100%;
             height: 38px;
@@ -516,6 +558,7 @@
         }
         .text-input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
         .dialog-note { margin: 10px 0 0; font-size: .76rem; line-height: 1.6; color: var(--text-muted); }
+        .dialog-body > .dialog-note:first-child { margin-top: 0; font-size: .83rem; color: var(--text-secondary); }
         .delete-list {
             max-height: 180px;
             margin: 10px 0 0;
@@ -534,6 +577,10 @@
             align-items: center;
             gap: 8px;
             margin: 14px 0 0;
+            padding: 10px 12px;
+            border: 1px solid #fee2e2;
+            border-radius: 10px;
+            background: #fff8f8;
             font-size: .8rem;
             color: #b91c1c;
             cursor: pointer;
@@ -567,6 +614,18 @@
             .cover-title { font-size: 1.05rem; }
             .progress-meta { flex-wrap: wrap; row-gap: 2px; }
             .meta-dot { display: none; }
+            .import-dialog {
+                width: 100%;
+                max-width: 100%;
+                margin: auto 0 0;
+                border-radius: 18px 18px 0 0;
+            }
+            .import-dialog[open] { animation: sheetIn .24s cubic-bezier(.22, 1, .36, 1); }
+            @keyframes sheetIn {
+                from { opacity: 0; transform: translateY(24px); }
+                to { opacity: 1; transform: none; }
+            }
+            .dialog-actions { border-radius: 0; }
         }
     </style>
 </head>
@@ -709,19 +768,35 @@
 
     <dialog id="import-dialog" class="import-dialog" aria-labelledby="import-title">
         <form method="dialog" class="dialog-head">
-            <h2 id="import-title">导入书籍</h2>
+            <h2 id="import-title" class="dialog-title">
+                <span class="dialog-icon" aria-hidden="true">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 3v12"/><path d="m7 8 5-5 5 5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>
+                    </svg>
+                </span>
+                导入书籍
+            </h2>
             <button type="submit" class="icon-btn" id="close-import" aria-label="关闭">✕</button>
         </form>
         <div class="dialog-body">
             <label class="dropzone" id="dropzone" for="file-input">
                 <input type="file" id="file-input" accept=".epub,.txt,application/epub+zip,text/plain" hidden>
-                <span class="drop-icon" aria-hidden="true">⇪</span>
+                <span class="drop-icon" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 3v12"/><path d="m7 8 5-5 5 5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>
+                    </svg>
+                </span>
                 <span class="drop-title">点击选择，或把 EPUB / TXT 拖到这里</span>
                 <span class="drop-hint">支持 .epub / .txt；EPUB 最大 {{ max_import_mb }} MB，TXT 最大 {{ max_txt_mb }} MB</span>
             </label>
 
             <div class="file-row" id="file-row" hidden>
-                <span class="file-name" id="file-name"></span>
+                <span class="file-info">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>
+                    </svg>
+                    <span class="file-name" id="file-name"></span>
+                </span>
                 <button type="button" class="icon-btn" id="clear-file" aria-label="重新选择">✕</button>
             </div>
 
@@ -741,7 +816,14 @@
 
     <dialog id="rename-dialog" class="import-dialog" aria-labelledby="rename-title">
         <form method="dialog" class="dialog-head">
-            <h2 id="rename-title">重命名书籍</h2>
+            <h2 id="rename-title" class="dialog-title">
+                <span class="dialog-icon" aria-hidden="true">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>
+                    </svg>
+                </span>
+                重命名书籍
+            </h2>
             <button type="submit" class="icon-btn" aria-label="关闭">✕</button>
         </form>
         <div class="dialog-body">
@@ -758,7 +840,14 @@
 
     <dialog id="delete-dialog" class="import-dialog" aria-labelledby="delete-title">
         <form method="dialog" class="dialog-head">
-            <h2 id="delete-title">删除书籍</h2>
+            <h2 id="delete-title" class="dialog-title">
+                <span class="dialog-icon danger" aria-hidden="true">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="m19 6-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/>
+                    </svg>
+                </span>
+                删除书籍
+            </h2>
             <button type="submit" class="icon-btn" aria-label="关闭">✕</button>
         </form>
         <div class="dialog-body">
@@ -772,6 +861,28 @@
             <div class="dialog-actions">
                 <button type="button" class="ghost-btn" id="delete-cancel">取消</button>
                 <button type="button" class="danger-btn" id="delete-confirm" disabled>删除</button>
+            </div>
+        </div>
+    </dialog>
+
+    <dialog id="cover-delete-dialog" class="import-dialog" aria-labelledby="cover-delete-title">
+        <form method="dialog" class="dialog-head">
+            <h2 id="cover-delete-title" class="dialog-title">
+                <span class="dialog-icon danger" aria-hidden="true">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 15V5a2 2 0 0 0-2-2H9"/><path d="M3.59 3.59A2 2 0 0 0 3 5v14a2 2 0 0 0 2 2h14a2 2 0 0 0 1.41-.59"/><path d="m5 21 14-14"/><path d="M10.41 10.41a2 2 0 1 1-2.83-2.83"/>
+                    </svg>
+                </span>
+                删除自定义封面
+            </h2>
+            <button type="submit" class="icon-btn" aria-label="关闭">✕</button>
+        </form>
+        <div class="dialog-body">
+            <p class="dialog-note" id="cover-delete-text"></p>
+            <p class="dialog-error" id="cover-delete-error" role="alert" hidden></p>
+            <div class="dialog-actions">
+                <button type="button" class="ghost-btn" id="cover-delete-cancel">取消</button>
+                <button type="button" class="danger-btn" id="cover-delete-confirm">删除封面</button>
             </div>
         </div>
     </dialog>
@@ -1082,8 +1193,14 @@
         var deleteConfirm = document.getElementById("delete-confirm");
         var deleteCancel = document.getElementById("delete-cancel");
         var coverInput = document.getElementById("cover-input");
+        var coverDeleteDialog = document.getElementById("cover-delete-dialog");
+        var coverDeleteText = document.getElementById("cover-delete-text");
+        var coverDeleteError = document.getElementById("cover-delete-error");
+        var coverDeleteConfirm = document.getElementById("cover-delete-confirm");
+        var coverDeleteCancel = document.getElementById("cover-delete-cancel");
         var manageCard = null;
         var coverCard = null;
+        var pendingCoverCard = null;
         var pendingDelete = [];
 
         function showToast(text) {
@@ -1152,7 +1269,7 @@
                     coverInput.value = "";
                     coverInput.click();
                 } else if (action === "cover-reset") {
-                    resetCover(card);
+                    openCoverDelete(card);
                 } else if (action === "delete") {
                     openDelete([card]);
                 }
@@ -1371,10 +1488,26 @@
             if (e.target === deleteDialog) deleteDialog.close();
         });
 
-        function resetCover(card) {
-            if (!window.confirm("删除自定义封面？删除后将恢复为按书名生成的默认封面。")) return;
-            var cover = card.querySelector(".cover");
-            if (cover) cover.classList.add("cover-uploading");
+        function openCoverDelete(card) {
+            if (!coverDeleteDialog) return;
+            pendingCoverCard = card;
+            coverDeleteText.textContent = "确定要删除 “" + cardTitle(card)
+                + "” 的自定义封面吗？删除后将恢复为按书名生成的默认封面。";
+            manageError(coverDeleteError, "");
+            coverDeleteConfirm.disabled = false;
+            coverDeleteCancel.disabled = false;
+            coverDeleteConfirm.textContent = "删除封面";
+            if (typeof coverDeleteDialog.showModal === "function") coverDeleteDialog.showModal();
+            else coverDeleteDialog.setAttribute("open", "");
+        }
+
+        function confirmCoverDelete() {
+            if (!pendingCoverCard || coverDeleteConfirm.disabled) return;
+            var card = pendingCoverCard;
+            coverDeleteConfirm.disabled = true;
+            coverDeleteCancel.disabled = true;
+            coverDeleteConfirm.textContent = "删除中…";
+            manageError(coverDeleteError, "");
             fetch(apiBookUrl(card, "/cover"), { method: "DELETE" })
                 .then(function (res) {
                     if (!res.ok) return readError(res);
@@ -1384,10 +1517,18 @@
                     location.reload();
                 })
                 .catch(function (err) {
-                    if (cover) cover.classList.remove("cover-uploading");
-                    showToast("删除自定义封面失败：" + (err.message || "未知错误"));
+                    coverDeleteConfirm.disabled = false;
+                    coverDeleteCancel.disabled = false;
+                    coverDeleteConfirm.textContent = "删除封面";
+                    manageError(coverDeleteError, "删除自定义封面失败：" + (err.message || "未知错误"));
                 });
         }
+
+        coverDeleteConfirm.addEventListener("click", confirmCoverDelete);
+        coverDeleteCancel.addEventListener("click", function () { coverDeleteDialog.close(); });
+        coverDeleteDialog.addEventListener("click", function (e) {
+            if (e.target === coverDeleteDialog && !coverDeleteConfirm.disabled) coverDeleteDialog.close();
+        });
 
         coverInput.addEventListener("change", function () {
             var file = coverInput.files && coverInput.files[0];
