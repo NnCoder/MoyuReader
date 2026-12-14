@@ -75,18 +75,21 @@ Python into a fully standalone app is not implemented yet.
 
 ### Slacking-off strip (摸鱼模式)
 
-In the desktop app, open the `Aa` reading settings and click **进入摸鱼**. The
+In the desktop app, first enable **显示「进入摸鱼」按钮** on the settings page's
+摸鱼模式 tab (it is off by default), then open the `Aa` reading settings and
+click **进入摸鱼**. The
 main window is hidden and a small always-on-top strip shows one sentence at a
 time; drag it wherever it is least conspicuous. While the strip is focused,
 use the mouse wheel or `↓`/`PageDown`/`Space` for the next sentence and
-`↑`/`PageUp`/`Shift+Space` for the previous one. `Esc` (or the hover `⌂`/`×`
-buttons) returns to the main reader at the same point, and `Alt+M` enters the
-strip directly from the reading page (or shows/hides it once open). Chapters
-advance automatically at the last sentence.
+`↑`/`PageUp`/`Shift+Space` for the previous one. `Esc`, the hover `⌂` button, or
+closing the window all return to the main reader at the same point; `Alt+M`
+enters the strip directly from the reading page (or shows/hides it once open)
+and the strip reopens at its last sentence. Chapters advance automatically at
+the last sentence.
 
-The **摸鱼模式** tab on the settings page controls the background
-(semi-transparent or fully transparent), text colour, font size, maximum
-sentence length, window width, and default corner. A pure-transparent strip
+The **摸鱼模式** tab on the settings page controls whether the reader shows
+the entry at all, the background (semi-transparent or fully transparent), text
+colour, font size, maximum sentence length, window width, and default corner. A pure-transparent strip
 shows only text (dark text with a light glow by default, for Word/Excel). The
 same URL works in a normal browser via a popup, but it cannot stay on top or be
 transparent there. The strip is visible to screen sharing.
