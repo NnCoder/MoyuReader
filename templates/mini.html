@@ -456,6 +456,22 @@
         if (!exiting) savePosition();
     });
 
+    // 设置页改动即时写入 localStorage；已打开的摸鱼条也立即跟随外观和字号
+    window.addEventListener("storage", function (e) {
+        if (e.key !== SETTINGS_KEY) return;
+        const prevMaxLen = settings.maxLen;
+        Object.assign(settings, readSettings());
+        if (settings.maxLen !== prevMaxLen) {
+            // 单句长度变了：按当前进度比例重建句子，保持在书里的大致位置
+            const ratio = sentences.length > 1 ? index / (sentences.length - 1) : 0;
+            sentences.length = 0;
+            Array.prototype.push.apply(sentences, buildSentences(TEXT));
+            index = sentences.length ? clampIndex(Math.round(ratio * (sentences.length - 1))) : 0;
+        }
+        applyAppearance();
+        render();
+    });
+
     bindCloseRequested();
     applyAppearance();
     render();

@@ -132,7 +132,7 @@
                 桌面版开启下面的开关后，阅读设置里会出现「进入摸鱼」，点击打开只显示一句话的置顶透明小窗；
                 在阅读页按 Alt+M 也能直接进入（按当前进度定位），之后 Alt+M 显示/隐藏。
                 聚焦后滚轮或 ↑/↓ 翻句，Esc 回主界面。
-                下面的选项保存在本机浏览器，下次打开立即生效。
+                下面的选项保存在本机浏览器，修改后立即生效，无需点保存。
             </p>
 
             <div class="option-row">
@@ -480,6 +480,13 @@
             }
         }
 
+        function commit() {
+            // 改动即写入本地存储，不用点「保存」；保存按钮保留，用于显式确认
+            if (!persist(formSettings())) {
+                showMessage("保存失败：浏览器禁用了本地存储。", true);
+            }
+        }
+
         saveBtn.addEventListener("click", function () {
             var value = formSettings();
             if (!persist(value)) {
@@ -488,7 +495,7 @@
             }
             updateLabels();
             updatePreview();
-            showMessage("已保存，下次打开摸鱼小窗生效。", false);
+            showMessage("已保存。", false);
         });
 
         resetBtn.addEventListener("click", function () {
@@ -498,10 +505,10 @@
         });
 
         [fontEl, maxLenEl, widthEl, alphaEl].forEach(function (el) {
-            el.addEventListener("input", function () { updateLabels(); updatePreview(); });
+            el.addEventListener("input", function () { updateLabels(); updatePreview(); commit(); });
         });
-        [modeEl, toneEl, anchorEl].forEach(function (el) {
-            el.addEventListener("change", updatePreview);
+        [showEntryEl, modeEl, toneEl, anchorEl].forEach(function (el) {
+            el.addEventListener("change", function () { updatePreview(); commit(); });
         });
 
         fillForm(readSettings());
