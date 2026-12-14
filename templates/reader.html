@@ -151,7 +151,7 @@
         .rb-btn:hover { background: var(--bg-sidebar); color: var(--text-main); }
         .rb-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
         .rb-btn svg { flex: 0 0 auto; }
-        .rb-menu { display: none; width: 32px; padding: 0; }
+        .rb-menu { width: 32px; padding: 0; }
         .rb-aa { font-size: 13.5px; font-weight: 700; letter-spacing: 0; }
         .rb-crumb {
             display: flex; align-items: center; gap: 6px; min-width: 0;
@@ -180,8 +180,9 @@
             background: var(--bg-sidebar);
             border-right: 1px solid var(--border-subtle);
             position: relative;
-            transition: background-color .25s ease;
+            transition: margin-left .26s cubic-bezier(.22, 1, .36, 1), background-color .25s ease;
         }
+        html.toc-collapsed #sidebar { margin-left: calc(var(--sidebar-w) * -1); }
         .toc-header { padding: 14px 14px 10px; border-bottom: 1px solid var(--border-subtle); flex: 0 0 auto; }
         .toc-book-title {
             font-size: 13.5px; font-weight: 700; line-height: 1.35;
@@ -367,6 +368,8 @@
         }
         #quick-nav.open { opacity: 1; visibility: visible; pointer-events: auto; transform: translate(-50%, 0); }
         body.novel-mode #quick-nav { left: calc(var(--sidebar-w) + (100vw - var(--sidebar-w) - var(--panel-w)) / 2); }
+        html.toc-collapsed #quick-nav { left: 50vw; }
+        html.toc-collapsed body.novel-mode #quick-nav { left: calc((100vw - var(--panel-w)) / 2); }
         .qn-progress { display: flex; flex-direction: column; gap: 6px; }
         .qn-meta {
             display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
@@ -699,7 +702,6 @@
         }
         @media (max-width: 900px) {
             #reading-bar { padding: 0 10px; }
-            .rb-menu { display: inline-flex; }
             #sidebar {
                 position: fixed; top: var(--topbar-h); left: 0; bottom: 0; z-index: 300;
                 width: min(var(--sidebar-w), 84vw); padding-top: 0;
@@ -718,6 +720,9 @@
             body.novel-mode #main { padding-right: 0; margin-right: 0; }
             #companion-panel { width: min(340px, 88vw); }
             #quick-nav, body.novel-mode #quick-nav { left: 50vw; }
+            html.toc-collapsed #sidebar { margin-left: 0; }
+            html.toc-collapsed #quick-nav,
+            html.toc-collapsed body.novel-mode #quick-nav { left: 50vw; }
             .content-container { padding: 36px 20px 96px; }
             .chapter-title { font-size: 23px; }
             .chapter-header { margin-bottom: 26px; padding-bottom: 18px; }
@@ -741,6 +746,11 @@
                 root.style.setProperty("--reader-font-size", font + "px");
                 root.style.setProperty("--reader-line-height", String(line));
             } catch (e) { /* localStorage 不可用时用默认样式 */ }
+            try {
+                if (localStorage.getItem("reader3-sidebar-collapsed") === "1") {
+                    document.documentElement.classList.add("toc-collapsed");
+                }
+            } catch (e) { /* ignore */ }
         })();
     </script>
 </head>
@@ -750,8 +760,8 @@
     <header id="reading-bar" role="region" aria-label="阅读工具栏">
         <div class="rb-left">
             <button type="button" class="rb-btn rb-menu" id="sidebar-toggle"
-                    aria-label="打开目录" aria-expanded="false" title="目录">
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+                    aria-label="收起目录" aria-expanded="true" title="收起目录">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
             </button>
             <a class="rb-btn rb-home" href="/" title="返回书库">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
@@ -1484,22 +1494,55 @@
     });
   }
 
-  // ---------- 窄屏目录抽屉 ----------
+  // ---------- 目录：窄屏抽屉 / 宽屏收起 ----------
   const sidebarToggle = document.getElementById("sidebar-toggle");
+  const TOC_COLLAPSE_KEY = "reader3-sidebar-collapsed";
+  function isNarrowScreen() {
+    return window.matchMedia("(max-width: 900px)").matches;
+  }
+  function isTocCollapsed() {
+    return document.documentElement.classList.contains("toc-collapsed");
+  }
   function syncSidebarInert() {
-    // 窄屏抽屉关闭时把目录移出 Tab 顺序，避免焦点跑进屏幕外
+    // 目录不可见时移出 Tab 顺序（窄屏抽屉关闭 / 宽屏已收起）
     if (!sidebar) return;
-    const narrow = window.innerWidth <= 900;
-    sidebar.inert = narrow && !document.body.classList.contains("sidebar-open");
+    sidebar.inert = isNarrowScreen()
+      ? !document.body.classList.contains("sidebar-open")
+      : isTocCollapsed();
+  }
+  function syncSidebarToggleLabel() {
+    if (!sidebarToggle) return;
+    const narrow = isNarrowScreen();
+    const open = narrow
+      ? document.body.classList.contains("sidebar-open")
+      : !isTocCollapsed();
+    const label = narrow
+      ? (open ? "关闭目录" : "打开目录")
+      : (open ? "收起目录" : "展开目录");
+    sidebarToggle.setAttribute("aria-label", label);
+    sidebarToggle.title = label;
+    sidebarToggle.setAttribute("aria-expanded", open ? "true" : "false");
   }
   function setSidebarOpen(open) {
     document.body.classList.toggle("sidebar-open", open);
-    if (sidebarToggle) sidebarToggle.setAttribute("aria-expanded", open ? "true" : "false");
     syncSidebarInert();
+    syncSidebarToggleLabel();
+  }
+  function setTocCollapsed(collapsed) {
+    document.documentElement.classList.toggle("toc-collapsed", collapsed);
+    try {
+      localStorage.setItem(TOC_COLLAPSE_KEY, collapsed ? "1" : "0");
+    } catch (e) { /* localStorage 不可用时只影响本次 */ }
+    syncSidebarInert();
+    syncSidebarToggleLabel();
   }
   if (sidebarToggle) {
     sidebarToggle.addEventListener("click", () => {
-      setSidebarOpen(!document.body.classList.contains("sidebar-open"));
+      if (isNarrowScreen()) {
+        setSidebarOpen(!document.body.classList.contains("sidebar-open"));
+      } else {
+        setTocCollapsed(!isTocCollapsed());
+      }
     });
   }
   const backdrop = document.getElementById("sidebar-backdrop");
@@ -1511,10 +1554,12 @@
   });
   window.addEventListener("resize", () => {
     updateProgress();
-    if (window.innerWidth > 900) setSidebarOpen(false);
+    if (!isNarrowScreen()) setSidebarOpen(false);
     syncSidebarInert();
+    syncSidebarToggleLabel();
   });
   syncSidebarInert();
+  syncSidebarToggleLabel();
 
   // ---------- 复制 ----------
   function copyText(text, okText) {
