@@ -1414,7 +1414,6 @@
   let graphHistory = [];
   let graphPos = -1;
   let lastPopupPos = null;
-  let popupAlias = null;   // 当前浮窗来自正文里的哪个称谓（用于「指错了？」换角色）
   let pollTimer = null;
   let apiConfigured = false;
   let showFutureTimeline = false;   // 时间线默认只显示当前章及之前，防剧透
@@ -1515,17 +1514,6 @@
     if (bound && charExists(bound)) return bound;
     return candidates.length === 1 ? candidates[0] : null;
   }
-  // 「指错了？」的候选：优先本章正文里出现过的角色，没有则退回全部角色。
-  function chapterCandidates(exclude) {
-    const text = (document.querySelector(".book-content") || {}).textContent || "";
-    const chars = ((companionState && companionState.characters) || []).filter(c => c.name !== exclude);
-    const mentioned = chars.filter(c =>
-      [c.name, ...(c.aliases || [])].some(n => n && n.length >= 2 && text.includes(n)));
-    const rank = { protagonist: 0, supporting: 1, antagonist: 2, minor: 3 };
-    const pool = (mentioned.length ? mentioned : chars).slice().sort(
-      (a, b) => (rank[a.role] == null ? 9 : rank[a.role]) - (rank[b.role] == null ? 9 : rank[b.role]));
-    return pool.slice(0, 12).map(c => c.name);
-  }
 
   function unwrapHighlights() {
     document.querySelectorAll(".char-mention").forEach(el => {
@@ -1574,7 +1562,7 @@
           span.setAttribute("data-char", canonical);
           span.addEventListener("click", (e) => {
             e.stopPropagation();
-            showCharPopup(canonical, span, alias);
+            showCharPopup(canonical, span);
             selectCharacter(canonical, false);
           });
         } else {
@@ -1618,18 +1606,11 @@
     popupEl.innerHTML = head
       + (svg ? '<div class="cp-graph" id="popup-graph">' + svg + '</div>'
              : '<div class="cp-empty" style="font-size:0.8em;margin-top:8px">暂无关系。</div>')
-      + '<div><span class="cp-more" id="popup-more">放大关系图 →</span></div>'
-      + (popupAlias ? '<div><span class="cp-more" id="popup-wrong">指错了？换一个角色…</span></div>' : '');
+      + '<div><span class="cp-more" id="popup-more">放大关系图 →</span></div>';
     document.getElementById("popup-more").addEventListener("click", () => {
       hideCharPopup();
       selectCharacter(name, true);
       openGraphOverlay();
-    });
-    const wrongEl = document.getElementById("popup-wrong");
-    if (wrongEl) wrongEl.addEventListener("click", () => {
-      const pos = lastPopupPos || { x: 120, y: 120 };
-      const candidates = chapterCandidates(name);
-      if (candidates.length) showAliasChooser(popupAlias, candidates, null, pos.x, pos.y + 12);
     });
     const g = document.getElementById("popup-graph");
     if (g) {
@@ -1651,16 +1632,15 @@
     popupEl.style.top = top + "px";
   }
 
-  function showCharPopupAt(name, x, y, alias) {
-    popupAlias = alias || null;
+  function showCharPopupAt(name, x, y) {
     if (!buildPopup(name)) { hideCharPopup(); return; }
     lastPopupPos = { x, y };
     placePopupAt(x, y);
   }
 
-  function showCharPopup(name, anchorEl, alias) {
+  function showCharPopup(name, anchorEl) {
     const r = anchorEl.getBoundingClientRect();
-    showCharPopupAt(name, r.left + r.width / 2, r.bottom, alias);
+    showCharPopupAt(name, r.left + r.width / 2, r.bottom);
   }
 
   // 同一个称谓可能指多个角色时，先让用户在本章选定，之后本章的提及都指向 ta。
@@ -1692,7 +1672,7 @@
         const volumeWide = !!(document.getElementById("alias-volume") || {}).checked;
         saveBinding(alias, name, volumeWide);
         highlightCharacters(companionState.characters);
-        showCharPopupAt(name, x, y, alias);
+        showCharPopupAt(name, x, y);
         selectCharacter(name, false);
       });
     });
@@ -1710,7 +1690,7 @@
     placePopupAt(x, y);
   }
 
-  function hideCharPopup() { popupEl.style.display = "none"; popupAlias = null; }
+  function hideCharPopup() { popupEl.style.display = "none"; }
 
   // ---------- 关系图（SVG 星形 ego-graph，可放大） ----------
   // 关系图默认留空：只有用户点了某个角色（正文高亮、时间线标签或关系图节点）才展示。

@@ -114,9 +114,8 @@ canonical names and distinctive aliases (nicknames, codenames) are clickable.
 A non-generic alias shared by several characters is still resolved per chapter:
 clicking an unresolved mention asks which character you mean (the choice is
 remembered for that chapter in your browser; tick 本卷都这样 to apply it to the
-whole volume), and "指错了？换一个角色…" in the character popup re-points a
-mention that resolved to the wrong person. To avoid
-spoilers, the character timeline hides events from chapters after the one you
+whole volume). To avoid spoilers, the character timeline hides events from
+chapters after the one you
 are reading; a button at the bottom reveals them with a warning. If the AI has
 already analyzed past your current position (for example after jumping back
 from a later chapter), the panel says so, because character descriptions and
