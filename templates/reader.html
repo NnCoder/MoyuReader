@@ -990,12 +990,14 @@
       <button class="rs-line" data-line="1.8" type="button">标准</button>
       <button class="rs-line" data-line="2.1" type="button">宽松</button>
     </div>
-    <div class="rs-label">摸鱼模式</div>
-    <div class="rs-mini-row">
-      <button class="rs-btn" id="rs-mini-start" type="button">进入摸鱼</button>
-      <a class="rs-mini-link" href="/settings#mini">选项</a>
+    <div id="rs-mini-section">
+      <div class="rs-label">摸鱼模式</div>
+      <div class="rs-mini-row">
+        <button class="rs-btn" id="rs-mini-start" type="button">进入摸鱼</button>
+        <a class="rs-mini-link" href="/settings#mini">选项</a>
+      </div>
+      <div class="rs-hint">Alt+M 进入/隐藏摸鱼 · 聚焦后滚轮或 ↑↓ 翻句</div>
     </div>
-    <div class="rs-hint">Alt+M 进入/隐藏摸鱼 · 聚焦后滚轮或 ↑↓ 翻句</div>
   </div>
 </div>
 
@@ -1090,6 +1092,7 @@
     return {
       width: Math.min(900, Math.max(360, parseInt(raw.width, 10) || MINI_DEFAULTS.width)),
       anchor: ["br", "bl", "tr", "tl"].indexOf(raw.anchor) >= 0 ? raw.anchor : MINI_DEFAULTS.anchor,
+      showEntry: raw.showEntry === true,
     };
   }
 
@@ -1126,6 +1129,10 @@
 
   function openMini() {
     const opts = readMiniOptions();
+    if (!opts.showEntry) {
+      miniNotice("摸鱼模式入口已关闭，可在设置 → 摸鱼模式中开启");
+      return;
+    }
     const url = miniUrl();
     const tauri = window.__TAURI__;
     setOpen(false);
@@ -1142,6 +1149,10 @@
 
   const miniBtn = document.getElementById("rs-mini-start");
   if (miniBtn) miniBtn.addEventListener("click", (e) => { e.stopPropagation(); openMini(); });
+
+  // 设置里默认关闭摸鱼入口：阅读设置面板不显示这一块
+  const miniSection = document.getElementById("rs-mini-section");
+  if (miniSection && !readMiniOptions().showEntry) miniSection.hidden = true;
 
   // 桌面端 Alt+M 由 Rust 端调用：让当前阅读页按实时滚动位置唤起摸鱼条
   window.reader3StartMini = openMini;

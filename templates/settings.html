@@ -129,11 +129,22 @@
         <div class="card tab-panel" id="tab-mini" hidden>
             <h2 class="section-title">摸鱼模式</h2>
             <p class="section-sub">
-                桌面版点击阅读设置里的「进入摸鱼」打开只显示一句话的置顶透明小窗；
+                桌面版开启下面的开关后，阅读设置里会出现「进入摸鱼」，点击打开只显示一句话的置顶透明小窗；
                 在阅读页按 Alt+M 也能直接进入（按当前进度定位），之后 Alt+M 显示/隐藏。
                 聚焦后滚轮或 ↑/↓ 翻句，Esc 回主界面。
                 下面的选项保存在本机浏览器，下次打开立即生效。
             </p>
+
+            <div class="option-row">
+                <div class="opt-main">
+                    <strong>显示「进入摸鱼」按钮</strong>
+                    <div class="hint">开启后，阅读设置（Aa）里会出现摸鱼模式入口；默认关闭，阅读界面保持精简。</div>
+                </div>
+                <select id="mini-show-entry">
+                    <option value="off">关闭</option>
+                    <option value="on">开启</option>
+                </select>
+            </div>
 
             <div class="option-row">
                 <div class="opt-main">
@@ -352,7 +363,8 @@
     // 摸鱼模式选项：保存在 localStorage，和阅读页共享
     (function () {
         var KEY = "reader3-mini-settings";
-        var DEFAULTS = { mode: "semi", tone: "auto", font: 22, maxLen: 60, width: 560, anchor: "br" };
+        var DEFAULTS = { mode: "semi", tone: "auto", font: 22, maxLen: 60, width: 560, anchor: "br", showEntry: false };
+        var showEntryEl = document.getElementById("mini-show-entry");
         var modeEl = document.getElementById("mini-mode");
         var toneEl = document.getElementById("mini-tone");
         var fontEl = document.getElementById("mini-font");
@@ -383,12 +395,14 @@
                 font: clampInt(raw.font, 16, 34, DEFAULTS.font),
                 maxLen: clampInt(raw.maxLen, 30, 120, DEFAULTS.maxLen),
                 width: clampInt(raw.width, 360, 900, DEFAULTS.width),
-                anchor: ["br", "bl", "tr", "tl"].indexOf(raw.anchor) >= 0 ? raw.anchor : DEFAULTS.anchor
+                anchor: ["br", "bl", "tr", "tl"].indexOf(raw.anchor) >= 0 ? raw.anchor : DEFAULTS.anchor,
+                showEntry: raw.showEntry === true
             };
         }
 
         function formSettings() {
             return {
+                showEntry: showEntryEl.value === "on",
                 mode: modeEl.value === "clear" ? "clear" : "semi",
                 tone: ["auto", "light", "dark"].indexOf(toneEl.value) >= 0 ? toneEl.value : "auto",
                 font: clampInt(fontEl.value, 16, 34, DEFAULTS.font),
@@ -399,6 +413,7 @@
         }
 
         function fillForm(value) {
+            showEntryEl.value = value.showEntry ? "on" : "off";
             modeEl.value = value.mode;
             toneEl.value = value.tone;
             fontEl.value = value.font;
