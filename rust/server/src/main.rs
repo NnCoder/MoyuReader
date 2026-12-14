@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use axum::{
-    extract::{Path as AxPath, Query, State},
+    extract::{DefaultBodyLimit, Multipart, Path as AxPath, Query, State},
     http::{header, StatusCode},
     response::{Html, IntoResponse, Json, Response},
     routing::{delete, get, post},
@@ -33,10 +33,16 @@ const TEMPLATES: [&str; 6] = [
     "sources.html",
 ];
 
+const MAX_IMPORT_BYTES: usize = 200 * 1024 * 1024;
+const MAX_COVER_BYTES: usize = 8 * 1024 * 1024;
+const MAX_BATCH_DELETE: usize = 200;
+
 #[derive(Clone)]
 struct AppState {
     root: Arc<PathBuf>,
     env: Arc<Environment<'static>>,
+    /// 与 server.py 的 `_IMPORT_LOCK` 对应：导入/删除/批量删除互斥。
+    import_lock: Arc<tokio::sync::Mutex<()>>,
 }
 
 fn find_root() -> PathBuf {
@@ -130,6 +136,27 @@ fn server_error(detail: &str) -> Response {
         Json(json!({ "detail": detail })),
     )
         .into_response()
+}
+
+fn bad_request(detail: &str) -> Response {
+    (
+        StatusCode::BAD_REQUEST,
+        Json(json!({ "detail": detail })),
+    )
+        .into_response()
+}
+
+fn payload_too_large(detail: &str) -> Response {
+    (
+        StatusCode::PAYLOAD_TOO_LARGE,
+        Json(json!({ "detail": detail })),
+    )
+        .into_response()
+}
+
+/// Python `" ".join(text.split())`：按任意空白切分后再用单个空格连接。
+fn collapse_whitespace(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 fn file_response(path: &Path) -> Response {
@@ -358,6 +385,265 @@ async fn api_sources() -> Json<serde_json::Value> {
     Json(json!({ "sources": [], "favorites": [] }))
 }
 
+// --- 书籍管理（重命名 / 封面 / 删除） ---
+
+async fn rename_book(
+    State(state): State<AppState>,
+    AxPath(book_id): AxPath<String>,
+    payload: Json<serde_json::Value>,
+) -> Response {
+    let Some(folder) = book::book_dir(&state.root, &book_id) else {
+        return not_found("Book not found");
+    };
+    let title = payload
+        .get("title")
+        .and_then(|value| value.as_str())
+        .map(collapse_whitespace)
+        .unwrap_or_default();
+    if title.is_empty() {
+        return bad_request("书名不能为空");
+    }
+    if title.chars().count() > 200 {
+        return bad_request("书名不能超过 200 个字符");
+    }
+    if !folder.join("manifest.json").is_file() {
+        return bad_request("这本书还是旧版格式，请先运行 migrate_storage.py 迁移后再重命名");
+    }
+    if let Err(detail) = book::rename_manifest_title(&folder, &title) {
+        return server_error(&detail);
+    }
+
+    let mut summary = match book::read_summary(&state.root, &book_id) {
+        Some(summary) => summary,
+        None => match book::load_book(&state.root, &book_id) {
+            Some(book) => book::summary_from_book(&book_id, &book),
+            None => {
+                // 与 Python 端一致：manifest 可读但书籍加载失败时，用 manifest 拼摘要
+                let manifest: serde_json::Value = std::fs::read_to_string(folder.join("manifest.json"))
+                    .ok()
+                    .and_then(|text| serde_json::from_str(&text).ok())
+                    .unwrap_or(serde_json::Value::Null);
+                let chapters = manifest
+                    .get("chapters")
+                    .and_then(|value| value.as_array())
+                    .map(|items| items.len() as i64)
+                    .unwrap_or(0);
+                book::BookSummary {
+                    id: book_id.clone(),
+                    title: title.clone(),
+                    authors: Vec::new(),
+                    author: String::new(),
+                    chapters,
+                    processed_at: manifest
+                        .get("processed_at")
+                        .and_then(|value| value.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                    source_file: manifest
+                        .get("source_file")
+                        .and_then(|value| value.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                    cover: String::new(),
+                    cover_from: String::new(),
+                    cover_to: String::new(),
+                }
+            }
+        },
+    };
+    summary.title = title.clone();
+    let _ = book::write_summary(&folder, &summary);
+
+    Json(json!({
+        "ok": true,
+        "id": book_id,
+        "title": title,
+        "summary": summary,
+    }))
+    .into_response()
+}
+
+fn cover_ext_from_head(head: &[u8]) -> Option<&'static str> {
+    if head.starts_with(b"\xff\xd8\xff") {
+        return Some(".jpg");
+    }
+    if head.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return Some(".png");
+    }
+    if head.starts_with(b"GIF87a") || head.starts_with(b"GIF89a") {
+        return Some(".gif");
+    }
+    if head.len() >= 12 && &head[..4] == b"RIFF" && &head[8..12] == b"WEBP" {
+        return Some(".webp");
+    }
+    None
+}
+
+async fn upload_cover(
+    State(state): State<AppState>,
+    AxPath(book_id): AxPath<String>,
+    mut multipart: Multipart,
+) -> Response {
+    use std::io::Write;
+
+    let Some(folder) = book::book_dir(&state.root, &book_id) else {
+        return not_found("Book not found");
+    };
+    let mut tmp = match tempfile::NamedTempFile::new_in(&folder) {
+        Ok(tmp) => tmp,
+        Err(err) => return server_error(&format!("创建临时文件失败：{err}")),
+    };
+
+    let mut size = 0usize;
+    let mut head: Vec<u8> = Vec::with_capacity(12);
+    let mut found = false;
+    loop {
+        let field = match multipart.next_field().await {
+            Ok(Some(field)) => field,
+            Ok(None) => break,
+            Err(err) => return bad_request(&format!("上传请求格式无效：{err}")),
+        };
+        if field.name() != Some("file") {
+            continue;
+        }
+        found = true;
+        let mut field = field;
+        loop {
+            match field.chunk().await {
+                Ok(Some(chunk)) => {
+                    size += chunk.len();
+                    if size > MAX_COVER_BYTES {
+                        return payload_too_large(&format!(
+                            "封面图片不能超过 {} MB",
+                            MAX_COVER_BYTES / (1024 * 1024)
+                        ));
+                    }
+                    let need = 12usize.saturating_sub(head.len());
+                    if need > 0 {
+                        head.extend_from_slice(&chunk[..chunk.len().min(need)]);
+                    }
+                    if let Err(err) = tmp.write_all(&chunk) {
+                        return server_error(&format!("写入封面失败：{err}"));
+                    }
+                }
+                Ok(None) => break,
+                Err(err) => return bad_request(&format!("读取上传内容失败：{err}")),
+            }
+        }
+        break;
+    }
+    if !found {
+        return bad_request("缺少封面文件");
+    }
+    if size == 0 {
+        return bad_request("封面图片是空的");
+    }
+    let Some(ext) = cover_ext_from_head(&head) else {
+        return bad_request("只支持 JPG / PNG / WEBP / GIF 图片");
+    };
+
+    let target = folder.join(format!("cover{ext}"));
+    if let Err(err) = tmp.persist(&target) {
+        return server_error(&format!("保存封面失败：{}", err.error));
+    }
+    for other in book::COVER_EXTS {
+        if other != ext {
+            let _ = std::fs::remove_file(folder.join(format!("cover{other}")));
+        }
+    }
+    Json(json!({
+        "ok": true,
+        "cover": format!(
+            "/read/{}/cover?v={}",
+            book::quote_id(&book_id),
+            book::cover_version(&target)
+        ),
+    }))
+    .into_response()
+}
+
+async fn delete_cover(
+    State(state): State<AppState>,
+    AxPath(book_id): AxPath<String>,
+) -> Response {
+    let Some(folder) = book::book_dir(&state.root, &book_id) else {
+        return not_found("Book not found");
+    };
+    let mut removed = false;
+    for ext in book::COVER_EXTS {
+        if std::fs::remove_file(folder.join(format!("cover{ext}"))).is_ok() {
+            removed = true;
+        }
+    }
+    Json(json!({ "ok": true, "removed": removed })).into_response()
+}
+
+async fn delete_book(
+    State(state): State<AppState>,
+    AxPath(book_id): AxPath<String>,
+) -> Response {
+    let Some(folder) = book::book_dir(&state.root, &book_id) else {
+        return not_found("Book not found");
+    };
+    let _guard = state.import_lock.lock().await;
+    match tokio::task::spawn_blocking(move || std::fs::remove_dir_all(&folder)).await {
+        Ok(Ok(())) => Json(json!({ "ok": true, "id": book_id })).into_response(),
+        Ok(Err(err)) => server_error(&format!("删除失败：{err}")),
+        Err(err) => server_error(&format!("删除任务失败：{err}")),
+    }
+}
+
+async fn batch_delete_books(
+    State(state): State<AppState>,
+    payload: Json<serde_json::Value>,
+) -> Response {
+    let ids = match payload.get("ids").and_then(|value| value.as_array()) {
+        Some(items) if !items.is_empty() => items,
+        _ => return bad_request("请选择要删除的书籍"),
+    };
+    let mut unique: Vec<String> = Vec::new();
+    for item in ids {
+        let Some(id) = item.as_str() else {
+            return bad_request("书籍 ID 无效");
+        };
+        if id.trim().is_empty() {
+            return bad_request("书籍 ID 无效");
+        }
+        if !unique.iter().any(|existing| existing == id) {
+            unique.push(id.to_string());
+        }
+    }
+    if unique.len() > MAX_BATCH_DELETE {
+        return bad_request(&format!("一次最多删除 {MAX_BATCH_DELETE} 本书"));
+    }
+
+    let _guard = state.import_lock.lock().await;
+    let mut deleted: Vec<String> = Vec::new();
+    let mut failed: Vec<serde_json::Value> = Vec::new();
+    for book_id in unique {
+        let Some(folder) = book::book_dir(&state.root, &book_id) else {
+            failed.push(json!({ "id": book_id, "detail": "书籍不存在，可能已被删除" }));
+            continue;
+        };
+        let path = folder.clone();
+        match tokio::task::spawn_blocking(move || std::fs::remove_dir_all(&path)).await {
+            Ok(Ok(())) => deleted.push(book_id),
+            Ok(Err(err)) => {
+                failed.push(json!({ "id": book_id, "detail": format!("删除失败：{err}") }))
+            }
+            Err(err) => {
+                failed.push(json!({ "id": book_id, "detail": format!("删除失败：{err}") }))
+            }
+        }
+    }
+    Json(json!({
+        "ok": failed.is_empty(),
+        "deleted": deleted,
+        "failed": failed,
+    }))
+    .into_response()
+}
+
 async fn not_implemented() -> Response {
     (
         StatusCode::NOT_IMPLEMENTED,
@@ -411,16 +697,15 @@ fn router(state: AppState) -> Router {
             get(not_implemented),
         )
         .route("/api/books/import", post(not_implemented))
-        .route("/api/books/batch-delete", post(not_implemented))
-        .route(
-            "/api/books/{book_id}/rename",
-            post(not_implemented),
-        )
+        .route("/api/books/batch-delete", post(batch_delete_books))
+        .route("/api/books/{book_id}/rename", post(rename_book))
         .route(
             "/api/books/{book_id}/cover",
-            post(not_implemented).delete(not_implemented),
+            post(upload_cover).delete(delete_cover),
         )
-        .route("/api/books/{book_id}", delete(not_implemented))
+        .route("/api/books/{book_id}", delete(delete_book))
+        // 导入 200 MB 上限在这里兜底，具体扩展名的更严格限制在流式读取时判断
+        .layer(DefaultBodyLimit::max(MAX_IMPORT_BYTES + 1024 * 1024))
         .with_state(state)
 }
 
@@ -437,6 +722,7 @@ async fn main() {
     let state = AppState {
         root: Arc::new(root),
         env: Arc::new(env),
+        import_lock: Arc::new(tokio::sync::Mutex::new(())),
     };
 
     let port: u16 = std::env::var("READER3_PORT")

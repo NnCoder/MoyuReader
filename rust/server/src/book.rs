@@ -98,6 +98,20 @@ const COVER_URL_SET: &percent_encoding::AsciiSet = &percent_encoding::NON_ALPHAN
     .remove(b'.')
     .remove(b'~');
 
+pub fn quote_id(id: &str) -> String {
+    percent_encoding::utf8_percent_encode(id, COVER_URL_SET).to_string()
+}
+
+/// 封面 URL 的 `?v=` 版本号（取 mtime 的整秒，与 Python `int(getmtime())` 一致）。
+pub fn cover_version(path: &Path) -> u64 {
+    fs::metadata(path)
+        .and_then(|meta| meta.modified())
+        .ok()
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
 const COVER_PALETTES: [(&str, &str); 8] = [
     ("#d63384", "#7c3aed"),
     ("#f97316", "#db2777"),
@@ -417,7 +431,7 @@ pub fn load_summary(root: &Path, book_id: &str) -> Option<BookSummary> {
     Some(summary)
 }
 
-fn read_summary(root: &Path, book_id: &str) -> Option<BookSummary> {
+pub fn read_summary(root: &Path, book_id: &str) -> Option<BookSummary> {
     let text = fs::read_to_string(root.join(book_id).join(META_FILE)).ok()?;
     let meta: MetaFile = serde_json::from_str(&text).ok()?;
     let title = meta.title?;
@@ -482,7 +496,7 @@ struct SummaryFile<'a> {
     source_file: &'a str,
 }
 
-fn write_summary(folder: &Path, summary: &BookSummary) -> std::io::Result<()> {
+pub fn write_summary(folder: &Path, summary: &BookSummary) -> std::io::Result<()> {
     let value = SummaryFile {
         id: &summary.id,
         title: &summary.title,
@@ -492,13 +506,46 @@ fn write_summary(folder: &Path, summary: &BookSummary) -> std::io::Result<()> {
         processed_at: &summary.processed_at,
         source_file: &summary.source_file,
     };
-    let tmp = folder.join(".meta.tmp");
-    fs::write(&tmp, serde_json::to_vec_pretty(&value)?)?;
-    let result = fs::rename(&tmp, folder.join(META_FILE));
-    if result.is_err() {
-        let _ = fs::remove_file(&tmp);
+    let bytes = serde_json::to_vec_pretty(&value)
+        .map_err(|err| std::io::Error::new(std::io::ErrorKind::InvalidData, err))?;
+    write_atomic(&folder.join(META_FILE), &bytes)
+}
+
+/// 先写同目录临时文件再 rename，避免留下半截文件。
+fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let folder = path.parent().unwrap_or(Path::new("."));
+    let mut tmp = tempfile::NamedTempFile::new_in(folder)?;
+    tmp.write_all(bytes)?;
+    tmp.flush()?;
+    tmp.persist(path).map_err(|err| err.error)?;
+    Ok(())
+}
+
+/// 重命名只会改 `manifest.metadata.title`；保留 manifest 里其它字段与键序。
+pub fn rename_manifest_title(folder: &Path, title: &str) -> Result<(), String> {
+    let path = folder.join(MANIFEST_NAME);
+    let text = fs::read_to_string(&path).map_err(|err| format!("读取 manifest.json 失败：{err}"))?;
+    let mut manifest: serde_json::Value =
+        serde_json::from_str(&text).map_err(|err| format!("读取 manifest.json 失败：{err}"))?;
+    let Some(root) = manifest.as_object_mut() else {
+        return Err("manifest.json 格式无效".to_string());
+    };
+    let metadata = root
+        .entry("metadata")
+        .or_insert_with(|| serde_json::Value::Object(Default::default()));
+    if !metadata.is_object() {
+        *metadata = serde_json::Value::Object(Default::default());
     }
-    result
+    metadata
+        .as_object_mut()
+        .expect("metadata 已确保是对象")
+        .insert(
+            "title".to_string(),
+            serde_json::Value::String(title.to_string()),
+        );
+    let bytes = serde_json::to_vec_pretty(&manifest).map_err(|err| err.to_string())?;
+    write_atomic(&path, &bytes).map_err(|err| format!("写入 manifest.json 失败：{err}"))
 }
 
 fn decorate_summary(root: &Path, summary: BookSummary) -> BookSummary {
@@ -512,14 +559,11 @@ fn decorate_summary(root: &Path, summary: BookSummary) -> BookSummary {
     let cover_url = cover
         .as_ref()
         .map(|path| {
-            let version = fs::metadata(path)
-                .and_then(|meta| meta.modified())
-                .ok()
-                .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-                .map(|d| d.as_secs())
-                .unwrap_or(0);
-            let id = percent_encoding::utf8_percent_encode(&summary.id, COVER_URL_SET);
-            format!("/read/{id}/cover?v={version}")
+            format!(
+                "/read/{}/cover?v={}",
+                quote_id(&summary.id),
+                cover_version(path)
+            )
         })
         .unwrap_or_default();
     BookSummary {
