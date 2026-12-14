@@ -130,7 +130,8 @@ whole volume). To avoid spoilers, the character timeline hides events from
 chapters after the one you
 are reading; a button at the bottom reveals them with a warning. If the AI has
 already analyzed past your current position (for example after jumping back
-from a later chapter), the panel says so, because character descriptions and
+from a later chapter), the panel shows a note that can be dismissed (it comes
+back only if the AI analyzes further), because character descriptions and
 relationships reflect the latest analyzed state.
 
 ## License

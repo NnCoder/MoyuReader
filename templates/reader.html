@@ -647,10 +647,18 @@
         }
         .tl-spoiler button:hover { border-color: var(--warn-text); }
         .cp-spoiler-note {
+            display: flex; align-items: flex-start; gap: 8px;
             margin: 0 0 10px; padding: 8px 10px; border-radius: 8px;
             border: 1px solid var(--warn-border); background: var(--warn-bg);
             color: var(--warn-text); font-size: .78em; line-height: 1.5;
         }
+        .cp-spoiler-note > span { flex: 1; }
+        .cp-spoiler-close {
+            flex: none; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%;
+            background: transparent; color: var(--warn-text); font: inherit;
+            font-size: 1.05em; line-height: 1; cursor: pointer; opacity: .65;
+        }
+        .cp-spoiler-close:hover { opacity: 1; }
 
         /* 关系图 */
         .graph-box {
@@ -2627,15 +2635,36 @@
   function spoilerAhead() {
     return companionState ? Math.max(0, (companionState.analyzed_through || 0) - CURRENT_CHAPTER) : 0;
   }
+  // 防剧透提示支持手动关闭：记住关闭时的分析位置，AI 继续往后分析后才会再次出现。
+  const SPOILER_NOTE_KEY = "reader3-spoiler-note-off:" + BOOK_ID;
+  function spoilerNoteDismissed() {
+    if (!companionState) return false;
+    try {
+      return localStorage.getItem(SPOILER_NOTE_KEY) === String(companionState.analyzed_through);
+    } catch (e) {
+      return false;
+    }
+  }
   function spoilerNote(withTimelineHint) {
     const ahead = spoilerAhead();
-    if (!ahead) return "";
-    return '<div class="cp-spoiler-note">AI 已分析到第 ' + (companionState.analyzed_through + 1)
+    if (!ahead || spoilerNoteDismissed()) return "";
+    return '<div class="cp-spoiler-note"><span>AI 已分析到第 ' + (companionState.analyzed_through + 1)
       + ' 节，领先你当前进度 ' + ahead + ' 节；角色简介与关系可能包含后文信息。'
       + (withTimelineHint
         ? '时间线中的后文事件' + (showFutureTimeline ? '当前已展开。' : '默认隐藏。')
-        : '') + '</div>';
+        : '')
+      + '</span><button type="button" class="cp-spoiler-close" aria-label="关闭提示" title="关闭提示">×</button></div>';
   }
+  // 两个 Tab 都用 innerHTML 重绘，关闭按钮用事件委托绑定一次即可。
+  bodyEl.addEventListener("click", (e) => {
+    const btn = e.target.closest && e.target.closest(".cp-spoiler-close");
+    if (!btn) return;
+    if (companionState) {
+      try { localStorage.setItem(SPOILER_NOTE_KEY, String(companionState.analyzed_through)); } catch (err) { /* 忽略 */ }
+    }
+    const note = btn.closest(".cp-spoiler-note");
+    if (note) note.remove();
+  });
 
   function renderCharsTab() {
     if (!companionState || !companionState.characters.length) {
@@ -2762,13 +2791,11 @@
     return companionState.analyzed_through >= CURRENT_CHAPTER - CATCHUP_GAP;
   }
 
-  // 状态栏如实说明 AI 分析到了哪里：领先当前进度时提醒后文内容默认隐藏。
+  // 状态栏只说明是否跟上进度；领先当前进度时不再提示（后文相关说明在面板里，且可关闭）。
   function progressStatusText() {
     if (!companionState) return "";
-    const n = (companionState.analyzed_through || 0) + 1;
-    const ahead = spoilerAhead();
-    if (ahead > 0) return "AI 已分析到第 " + n + " 节（领先当前进度 " + ahead + " 节，后文默认隐藏）";
-    return "已跟上进度（已读完第 " + n + " 节）";
+    if (spoilerAhead() > 0) return "";
+    return "已跟上进度（已读完第 " + ((companionState.analyzed_through || 0) + 1) + " 节）";
   }
 
   function applyState() {
