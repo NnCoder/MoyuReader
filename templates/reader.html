@@ -456,13 +456,23 @@
         .mini-dialog-head strong { font-size: 1.02em; }
         .mini-dialog-sub { display: block; margin-top: 3px; font-size: .74em; color: var(--text-muted); }
         .mini-dialog-tips {
-            margin: 0; padding: 9px 14px 9px 28px; border-radius: 10px;
-            background: var(--bg-sidebar); color: var(--text-secondary);
-            font-size: .77em; line-height: 1.75;
+            margin: 0; padding: 11px 14px 11px 16px; border-radius: 10px;
+            background: var(--primary-soft); color: var(--text-main);
+            font-size: .84em; line-height: 1.8; font-weight: 500;
+            list-style: none; display: flex; flex-direction: column; gap: 2px;
         }
+        .mini-dialog-tips li { position: relative; padding-left: 15px; }
+        .mini-dialog-tips li::before {
+            content: ""; position: absolute; left: 2px; top: .72em;
+            width: 6px; height: 6px; border-radius: 50%; background: var(--primary);
+        }
+        .mini-dialog-tips strong { color: var(--primary); font-weight: 600; }
         .mini-dialog-tips kbd {
-            font: inherit; padding: 0 4px; border: 1px solid var(--border-strong);
-            border-radius: 4px; background: var(--bg-elevated); font-size: .92em;
+            display: inline-block; margin: 0 1px; padding: 1px 5px;
+            border: 1px solid var(--border-strong); border-bottom-width: 2px;
+            border-radius: 5px; background: var(--bg-elevated);
+            font: inherit; font-size: .92em; font-weight: 600; line-height: 1.4;
+            color: var(--text-main); vertical-align: 1px;
         }
         .mini-dialog-grid { display: grid; grid-template-columns: 1fr; gap: 9px; }
         .mini-dialog-grid > label {
@@ -1056,9 +1066,9 @@
       <span class="mini-dialog-sub">只显示当前一句话的置顶小窗，可先调整样式再进入</span>
     </div>
     <ul class="mini-dialog-tips">
-      <li>鼠标悬停在小窗上，滚轮翻句（不用先点击）</li>
-      <li>聚焦后 <kbd>↑</kbd><kbd>↓</kbd>、<kbd>PageUp</kbd><kbd>PageDown</kbd>、<kbd>空格</kbd> 翻句</li>
-      <li><kbd>Esc</kbd> 或悬停的 <kbd>⌂</kbd> 返回主界面，<kbd>Alt+M</kbd> 再次显示/隐藏</li>
+      <li><strong>滚轮翻句</strong>：鼠标悬停在小窗上即可，不用先点击</li>
+      <li><strong>键盘翻句</strong>：聚焦后 <kbd>↑</kbd><kbd>↓</kbd>、<kbd>PageUp</kbd><kbd>PageDown</kbd>、<kbd>空格</kbd></li>
+      <li><strong>返回</strong>：<kbd>Esc</kbd> 或悬停的 <kbd>⌂</kbd>；<kbd>Alt+M</kbd> 再次显示/隐藏</li>
     </ul>
     <div class="mini-dialog-grid">
       <label>背景
