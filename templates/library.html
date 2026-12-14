@@ -170,12 +170,20 @@
         .select-count strong { color: var(--primary); }
         .select-bar .ghost-btn, .select-bar .danger-btn { height: 32px; padding: 0 12px; font-size: .79rem; }
 
+        /* ---------- 书籍列表工具栏 ---------- */
+        .list-bar {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-top: 22px;
+        }
+
         /* ---------- book grid ---------- */
         .book-grid {
             display: grid;
             grid-template-columns: repeat(auto-fill, minmax(242px, 1fr));
             gap: 24px;
-            margin-top: 26px;
+            margin-top: 14px;
         }
         .book-card {
             position: relative;
@@ -686,16 +694,6 @@
                            autocomplete="off" aria-label="搜索书籍">
                     <span class="kbd-badge" aria-hidden="true">Ctrl K</span>
                 </div>
-                <label class="sort-box" title="选择排序方式">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="m3 16 4 4 4-4"/><path d="M7 20V4"/><path d="M11 4h10"/><path d="M11 8h7"/><path d="M11 12h4"/>
-                    </svg>
-                    <select id="sort-mode" aria-label="排序方式">
-                        <option value="recent">最近读过</option>
-                        <option value="title">名称</option>
-                        <option value="added">加入时间</option>
-                    </select>
-                </label>
                 <button type="button" class="ghost-btn" id="select-toggle" aria-pressed="false">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>
@@ -743,6 +741,19 @@
             <button type="button" class="primary-btn import-open">导入第一本书</button>
         </section>
         {% else %}
+
+        <div class="list-bar">
+            <label class="sort-box" title="选择排序方式">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="m3 16 4 4 4-4"/><path d="M7 20V4"/><path d="M11 4h10"/><path d="M11 8h7"/><path d="M11 12h4"/>
+                </svg>
+                <select id="sort-mode" aria-label="排序方式">
+                    <option value="recent">最近读过</option>
+                    <option value="title">名称</option>
+                    <option value="added">加入时间</option>
+                </select>
+            </label>
+        </div>
 
         <div class="book-grid" id="book-grid">
             {% for book in books %}

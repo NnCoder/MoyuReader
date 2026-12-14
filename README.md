@@ -32,7 +32,7 @@ And visit [localhost:8123](http://localhost:8123/) to see your current Library. 
 
 Each card's **⋯** button opens a small menu: rename the book (display title only — the folder stays the same, so reading position and companion data are kept), replace the cover with a JPG/PNG/WEBP/GIF (max 8 MB) or restore the generated gradient cover, and delete the book. For bulk removal, click **选择** in the header, pick cards (or 全选), and use **删除所选**. Deletion always shows a confirmation dialog listing the affected books and stays disabled until you tick "我已了解，删除后无法恢复"; removing a book deletes its whole folder permanently.
 
-The header's sort select orders the library by **最近读过** (default — books you have opened, most recent first; unread books follow by added time), **名称** (pinyin-aware title order), or **加入时间** (newest import first). The choice is remembered in your browser.
+A sort control above the grid orders the library by **最近读过** (default — books you have opened, most recent first; unread books follow by added time), **名称** (pinyin-aware title order), or **加入时间** (newest import first). The choice is remembered in your browser.
 
 Each `<name>_data` folder contains a `manifest.json` (metadata, table of contents, chapter index), one `chapters/NNNN.html` per reading page, and an `images/` folder for EPUB images. A custom cover is stored as `cover.<ext>` in the folder root. Chapters are loaded on demand, so opening a chapter does not read the whole book. Books created by older versions (`book.pkl`) still open (they must be converted before they can be renamed); convert them in place with:
 
