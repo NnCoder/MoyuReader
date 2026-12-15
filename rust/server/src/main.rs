@@ -1,13 +1,18 @@
 //! reader3 的 Rust 后端。
 //!
 //! 目标是与 server.py 保持同一套 URL、模板与数据格式：书库页、阅读页、封面/图片、
-//! 设置页、伴读管理页、书籍管理（重命名/封面/删除/批量删除）与 TXT 导入已迁移；
-//! EPUB 导入、伴读分析与远程书源等接口暂时返回 501。
+//! 设置页、伴读管理页、书籍管理（重命名/封面/删除/批量删除）、TXT / EPUB 导入已迁移；
+//! 伴读分析与远程书源等接口暂时返回 501。
 
 mod book;
 mod companion;
+mod epub_import;
+mod epub_util;
+mod html;
+mod html_entities;
 mod import;
 mod settings;
+mod soup;
 mod store;
 mod text;
 mod txt_import;

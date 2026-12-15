@@ -1,6 +1,4 @@
 //! `POST /api/books/import`：上传 EPUB / TXT 并写入书库（对应 server.py 的 import_book）。
-//!
-//! 阶段 2b 完成 TXT 导入；EPUB 校验与解析在阶段 2c 补齐，目前返回 501。
 
 use std::path::Path;
 use std::sync::OnceLock;
@@ -12,6 +10,7 @@ use regex::Regex;
 use serde_json::json;
 
 use crate::book::{self, BookSummary};
+use crate::epub_import;
 use crate::store;
 use crate::txt_import;
 use crate::AppState;
@@ -95,8 +94,9 @@ fn summary_of(book_id: &str, book: &store::NewBook) -> BookSummary {
         .metadata
         .authors
         .iter()
+        .filter_map(|author| author.as_deref())
         .filter(|author| !author.is_empty())
-        .cloned()
+        .map(str::to_string)
         .collect();
     BookSummary {
         id: book_id.to_string(),
@@ -119,11 +119,13 @@ fn process_and_save(
     book_id: &str,
     ext: &str,
 ) -> Result<(String, String, usize), String> {
-    let data = std::fs::read(tmp_path).map_err(|err| err.to_string())?;
     let mut book = if ext == ".txt" {
+        let data = std::fs::read(tmp_path).map_err(|err| err.to_string())?;
         txt_import::process_txt(&data, source_name)?
+    } else if ext == ".epub" {
+        epub_import::process_epub(tmp_path, output_dir)?
     } else {
-        return Err("EPUB 导入尚未迁移到 Rust 后端".to_string());
+        return Err("只支持导入 .epub 或 .txt 文件".to_string());
     };
     if book.chapters.is_empty() {
         return Err("文件中没有可阅读的章节".to_string());
@@ -134,7 +136,13 @@ fn process_and_save(
     let _ = book::write_summary(output_dir, &summary);
     Ok((
         book.metadata.title.clone(),
-        book.metadata.authors.join(", "),
+        book.metadata
+            .authors
+            .iter()
+            .flatten()
+            .cloned()
+            .collect::<Vec<_>>()
+            .join(", "),
         book.chapters.len(),
     ))
 }
@@ -165,13 +173,6 @@ async fn handle_upload_field(
         Ok(value) => value,
         Err(detail) => return bad_request(&detail),
     };
-    if ext == ".epub" {
-        return (
-            StatusCode::NOT_IMPLEMENTED,
-            Json(json!({ "detail": "EPUB 导入尚未迁移到 Rust 后端（阶段 2c）" })),
-        )
-            .into_response();
-    }
 
     let book_id = format!("{stem}_data");
     let output_dir = state.root.join(&book_id);
@@ -231,6 +232,12 @@ async fn handle_upload_field(
     drop(out);
     if size == 0 {
         return bad_request("上传的文件为空");
+    }
+
+    if ext == ".epub" {
+        if let Err(detail) = epub_import::validate_epub(&tmp_path) {
+            return bad_request(&detail);
+        }
     }
 
     let _guard = state.import_lock.lock().await;

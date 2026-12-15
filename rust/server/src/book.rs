@@ -20,12 +20,12 @@ pub const COVER_EXTS: [&str; 5] = [".jpg", ".jpeg", ".png", ".webp", ".gif"];
 pub struct BookMetadata {
     pub title: String,
     pub language: String,
-    pub authors: Vec<String>,
+    pub authors: Vec<Option<String>>,
     pub description: Option<String>,
     pub publisher: Option<String>,
     pub date: Option<String>,
-    pub identifiers: Vec<String>,
-    pub subjects: Vec<String>,
+    pub identifiers: Vec<Option<String>>,
+    pub subjects: Vec<Option<String>>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -148,7 +148,7 @@ struct ManifestMetadata {
     #[serde(default)]
     language: Option<String>,
     #[serde(default)]
-    authors: Option<Vec<String>>,
+    authors: Option<Vec<Option<String>>>,
     #[serde(default)]
     description: Option<String>,
     #[serde(default)]
@@ -156,9 +156,9 @@ struct ManifestMetadata {
     #[serde(default)]
     date: Option<String>,
     #[serde(default)]
-    identifiers: Option<Vec<String>>,
+    identifiers: Option<Vec<Option<String>>>,
     #[serde(default)]
-    subjects: Option<Vec<String>>,
+    subjects: Option<Vec<Option<String>>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -467,8 +467,9 @@ pub fn summary_from_book(book_id: &str, book: &Book) -> BookSummary {
         .metadata
         .authors
         .iter()
-        .filter(|a| !a.is_empty())
-        .cloned()
+        .filter_map(|author| author.as_deref())
+        .filter(|author| !author.is_empty())
+        .map(str::to_string)
         .collect();
     BookSummary {
         id: book_id.to_string(),

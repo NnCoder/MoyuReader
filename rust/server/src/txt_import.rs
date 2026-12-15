@@ -855,7 +855,7 @@ fn build_book(text: &str, title: &str, authors: &[String], source_file: &str) ->
         metadata: BookMetadata {
             title: title.to_string(),
             language: language.to_string(),
-            authors: authors.to_vec(),
+            authors: authors.iter().cloned().map(Some).collect(),
             description: None,
             publisher: None,
             date: None,
