@@ -1,10 +1,11 @@
 //! reader3 的 Rust 后端。
 //!
 //! 目标是与 server.py 保持同一套 URL、模板与数据格式：书库页、阅读页、封面/图片、
-//! 设置页、伴读管理页、书籍管理（重命名/封面/删除/批量删除）、TXT / EPUB 导入已迁移；
-//! 伴读分析与远程书源等接口暂时返回 501。
+//! 设置页、伴读管理页、书籍管理（重命名/封面/删除/批量删除）、TXT / EPUB 导入、
+//! 远程书源（导入/搜索/收藏/下载任务）已迁移；伴读分析与 AI 设置写入等接口暂时返回 501。
 
 mod book;
+mod book_source;
 mod companion;
 mod epub_import;
 mod epub_util;
@@ -13,13 +14,19 @@ mod html_entities;
 mod import;
 mod settings;
 mod soup;
+mod source_download;
+mod source_rules;
+mod source_store;
 mod store;
 mod text;
 mod txt_import;
 
+use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::{
     extract::{DefaultBodyLimit, Multipart, Path as AxPath, Query, State},
@@ -30,7 +37,11 @@ use axum::{
 };
 use minijinja::{context, AutoEscape, Environment};
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{json, Map, Value};
+use sha1::{Digest, Sha1};
+
+use book_source::RemoteBook;
+use source_rules::py_truthy;
 
 const TEMPLATES: [&str; 6] = [
     "library.html",
@@ -44,6 +55,41 @@ const TEMPLATES: [&str; 6] = [
 const MAX_IMPORT_BYTES: usize = 200 * 1024 * 1024;
 const MAX_COVER_BYTES: usize = 8 * 1024 * 1024;
 const MAX_BATCH_DELETE: usize = 200;
+const SOURCE_JOB_TTL: f64 = 3600.0;
+
+#[derive(Clone)]
+struct SourceJob {
+    job_id: String,
+    status: String,
+    book_id: String,
+    title: String,
+    source: String,
+    done: usize,
+    total: usize,
+    message: String,
+    error: String,
+    chapters: Option<usize>,
+    started_ts: f64,
+}
+
+impl SourceJob {
+    fn snapshot(&self) -> Value {
+        let mut map = Map::new();
+        map.insert("job_id".to_string(), Value::String(self.job_id.clone()));
+        map.insert("status".to_string(), Value::String(self.status.clone()));
+        map.insert("book_id".to_string(), Value::String(self.book_id.clone()));
+        map.insert("title".to_string(), Value::String(self.title.clone()));
+        map.insert("source".to_string(), Value::String(self.source.clone()));
+        map.insert("done".to_string(), json!(self.done));
+        map.insert("total".to_string(), json!(self.total));
+        map.insert("message".to_string(), Value::String(self.message.clone()));
+        map.insert("error".to_string(), Value::String(self.error.clone()));
+        if let Some(chapters) = self.chapters {
+            map.insert("chapters".to_string(), json!(chapters));
+        }
+        Value::Object(map)
+    }
+}
 
 #[derive(Clone)]
 pub(crate) struct AppState {
@@ -51,6 +97,16 @@ pub(crate) struct AppState {
     pub(crate) env: Arc<Environment<'static>>,
     /// 与 server.py 的 `_IMPORT_LOCK` 对应：导入/删除/批量删除互斥。
     pub(crate) import_lock: Arc<tokio::sync::Mutex<()>>,
+    /// 与 server.py 的 `_SOURCE_JOBS` 对应：远程书源下载任务。
+    source_jobs: Arc<Mutex<HashMap<String, SourceJob>>>,
+}
+
+fn conflict(detail: &str) -> Response {
+    (
+        StatusCode::CONFLICT,
+        Json(json!({ "detail": detail })),
+    )
+        .into_response()
 }
 
 fn find_root() -> PathBuf {
@@ -388,9 +444,268 @@ async fn api_companion(
     .into_response()
 }
 
-async fn api_sources() -> Json<serde_json::Value> {
-    // 阶段 1：书源存储还没迁移，先返回空列表让页面可渲染
-    Json(json!({ "sources": [], "favorites": [] }))
+// --- 远程书源 ---
+
+fn source_text(value: Option<&Value>, limit: usize) -> String {
+    match value {
+        Some(Value::String(text)) => text.trim().chars().take(limit).collect(),
+        _ => String::new(),
+    }
+}
+
+fn now_secs() -> f64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_secs_f64())
+        .unwrap_or(0.0)
+}
+
+fn prune_source_jobs(state: &AppState) {
+    let cutoff = now_secs() - SOURCE_JOB_TTL;
+    if let Ok(mut jobs) = state.source_jobs.lock() {
+        jobs.retain(|_, job| {
+            job.status == "running" || job.started_ts >= cutoff
+        });
+    }
+}
+
+fn downloading_book(state: &AppState, book_id: &str) -> bool {
+    state
+        .source_jobs
+        .lock()
+        .map(|jobs| {
+            jobs.values()
+                .any(|job| job.book_id == book_id && job.status == "running")
+        })
+        .unwrap_or(false)
+}
+
+fn random_job_id() -> String {
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let counter = COUNTER.fetch_add(1, Ordering::SeqCst);
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_nanos())
+        .unwrap_or(0);
+    let mut hasher = Sha1::new();
+    hasher.update(
+        format!("{nanos}:{counter}:{}", std::process::id()).as_bytes(),
+    );
+    let digest = hasher.finalize();
+    let mut out = String::with_capacity(16);
+    for byte in &digest[..8] {
+        out.push_str(&format!("{byte:02x}"));
+    }
+    out
+}
+
+async fn api_sources(State(state): State<AppState>) -> Json<Value> {
+    prune_source_jobs(&state);
+    let result = tokio::task::spawn_blocking(|| {
+        json!({
+            "sources": book_source::list_sources(),
+            "favorites": book_source::list_favorites(),
+        })
+    })
+    .await
+    .unwrap_or_else(|_| json!({ "sources": [], "favorites": [] }));
+    Json(result)
+}
+
+async fn import_sources(payload: Json<Value>) -> Response {
+    let url = source_text(payload.get("url"), 1000);
+    match tokio::task::spawn_blocking(move || book_source::import_source_list(&url)).await {
+        Ok(Ok(record)) => Json(record).into_response(),
+        Ok(Err(err)) => bad_request(&err.0),
+        Err(err) => server_error(&format!("导入失败：{err}")),
+    }
+}
+
+#[derive(Deserialize, Default)]
+struct SourceSearchQuery {
+    q: Option<String>,
+    source: Option<String>,
+    name: Option<String>,
+    page: Option<i64>,
+}
+
+async fn search_sources(Query(query): Query<SourceSearchQuery>) -> Response {
+    let q = query.q.unwrap_or_default().trim().to_string();
+    if q.is_empty() {
+        return bad_request("请输入搜索关键词");
+    }
+    if q.chars().count() > 100 {
+        return bad_request("关键词过长");
+    }
+    let page = query.page.unwrap_or(1).clamp(1, 50);
+    let source = query.source.unwrap_or_default();
+    let name = source_text(
+        query.name.as_ref().map(|value| Value::String(value.clone())).as_ref(),
+        200,
+    );
+    match tokio::task::spawn_blocking(move || {
+        book_source::search_all(&q, page, &source, &name)
+    })
+    .await
+    {
+        Ok(Ok(result)) => Json(result).into_response(),
+        Ok(Err(err)) => bad_request(&err.0),
+        Err(err) => server_error(&format!("搜索失败：{err}")),
+    }
+}
+
+async fn save_source_favorite(payload: Json<Value>) -> Response {
+    let payload = payload.0;
+    match tokio::task::spawn_blocking(move || book_source::add_favorite(&payload)).await {
+        Ok(Ok(record)) => Json(record).into_response(),
+        Ok(Err(err)) => bad_request(&err.0),
+        Err(err) => server_error(&format!("保存收藏失败：{err}")),
+    }
+}
+
+async fn delete_source_favorite(AxPath(favorite_id): AxPath<String>) -> Response {
+    match tokio::task::spawn_blocking(move || book_source::remove_favorite(&favorite_id)).await {
+        Ok(Ok(())) => Json(json!({ "ok": true })).into_response(),
+        Ok(Err(err)) => not_found(&err.0),
+        Err(err) => server_error(&format!("删除收藏失败：{err}")),
+    }
+}
+
+async fn start_source_download(
+    State(state): State<AppState>,
+    payload: Json<Value>,
+) -> Response {
+    let payload = payload.0;
+    let source_url = source_text(payload.get("source_url"), 500);
+    let book_url = source_text(payload.get("book_url"), 1500);
+    let title_value = match payload.get("title") {
+        Some(value) if py_truthy(value) => Some(value),
+        _ => payload.get("name"),
+    };
+    let title = source_text(title_value, 160);
+    if source_url.is_empty() || book_url.is_empty() || title.is_empty() {
+        return bad_request("书源、书籍链接和书名不能为空");
+    }
+    if let Err(err) = book_source::validate_url(&book_url) {
+        return bad_request(&err.0);
+    }
+    let source_name = source_text(payload.get("source_name"), 200);
+    let source = match book_source::get_source(&source_url, &source_name) {
+        Ok(source) => source,
+        Err(err) => return bad_request(&err.0),
+    };
+    let (supported, reason) = source.support_status();
+    if !supported {
+        let detail = if reason.is_empty() {
+            "该源不支持下载".to_string()
+        } else {
+            reason
+        };
+        return bad_request(&detail);
+    }
+
+    let book_id = book_source::book_id_for_title(&title);
+    let output_dir = state.root.join(&book_id);
+    if output_dir.is_dir() {
+        return conflict(&format!("书库中已存在「{}」", title));
+    }
+    if downloading_book(&state, &book_id) {
+        return conflict("这本书正在下载中");
+    }
+
+    let remote_book = RemoteBook {
+        source_url: source.url(),
+        source_name: source.name(),
+        name: title.clone(),
+        author: source_text(payload.get("author"), 200),
+        book_url,
+        cover_url: source_text(payload.get("cover_url"), 1500),
+        intro: source_text(payload.get("intro"), 4000),
+        kind: source_text(payload.get("kind"), 200),
+        word_count: source_text(payload.get("word_count"), 100),
+        last_chapter: source_text(payload.get("last_chapter"), 300),
+        extra: match payload.get("extra") {
+            Some(Value::Object(map)) => Value::Object(map.clone()),
+            _ => Value::Object(Map::new()),
+        },
+    };
+
+    let job_id = random_job_id();
+    let source_label = source.name();
+    let job = SourceJob {
+        job_id: job_id.clone(),
+        status: "running".to_string(),
+        book_id: book_id.clone(),
+        title: title.clone(),
+        source: source_label,
+        done: 0,
+        total: 0,
+        message: "正在解析目录…".to_string(),
+        error: String::new(),
+        chapters: None,
+        started_ts: now_secs(),
+    };
+    if let Ok(mut jobs) = state.source_jobs.lock() {
+        jobs.insert(job_id.clone(), job);
+    }
+
+    let jobs = state.source_jobs.clone();
+    let thread_job_id = job_id.clone();
+    std::thread::spawn(move || {
+        let progress = |done: usize, total: usize, message: &str| {
+            if let Ok(mut jobs) = jobs.lock() {
+                if let Some(job) = jobs.get_mut(&thread_job_id) {
+                    job.done = done;
+                    job.total = total;
+                    job.message = message.to_string();
+                }
+            }
+        };
+        let outcome =
+            source_download::download_book(&source, &remote_book, &output_dir, Some(&progress));
+        if let Ok(mut jobs) = jobs.lock() {
+            if let Some(job) = jobs.get_mut(&thread_job_id) {
+                match outcome {
+                    Ok(result) => {
+                        let chapters = result.chapters.len();
+                        job.status = "done".to_string();
+                        job.done = chapters;
+                        job.total = chapters;
+                        job.message = format!("下载完成，共 {chapters} 章");
+                        job.chapters = Some(chapters);
+                    }
+                    Err(err) => {
+                        job.status = "error".to_string();
+                        job.error = err.0;
+                        job.message = "下载失败".to_string();
+                    }
+                }
+            }
+        }
+    });
+
+    Json(json!({
+        "job_id": job_id,
+        "book_id": book_id,
+        "title": title,
+    }))
+    .into_response()
+}
+
+async fn source_download_status(
+    State(state): State<AppState>,
+    AxPath(job_id): AxPath<String>,
+) -> Response {
+    prune_source_jobs(&state);
+    let snapshot = state
+        .source_jobs
+        .lock()
+        .ok()
+        .and_then(|jobs| jobs.get(&job_id).map(SourceJob::snapshot));
+    match snapshot {
+        Some(job) => Json(job).into_response(),
+        None => not_found("下载任务不存在或已过期"),
+    }
 }
 
 // --- 书籍管理（重命名 / 封面 / 删除） ---
@@ -593,6 +908,9 @@ async fn delete_book(
     let Some(folder) = book::book_dir(&state.root, &book_id) else {
         return not_found("Book not found");
     };
+    if downloading_book(&state, &book_id) {
+        return conflict("这本书正在下载中，暂时无法删除");
+    }
     let _guard = state.import_lock.lock().await;
     match tokio::task::spawn_blocking(move || std::fs::remove_dir_all(&folder)).await {
         Ok(Ok(())) => Json(json!({ "ok": true, "id": book_id })).into_response(),
@@ -633,6 +951,10 @@ async fn batch_delete_books(
             failed.push(json!({ "id": book_id, "detail": "书籍不存在，可能已被删除" }));
             continue;
         };
+        if downloading_book(&state, &book_id) {
+            failed.push(json!({ "id": book_id, "detail": "正在下载中，暂时无法删除" }));
+            continue;
+        }
         let path = folder.clone();
         match tokio::task::spawn_blocking(move || std::fs::remove_dir_all(&path)).await {
             Ok(Ok(())) => deleted.push(book_id),
@@ -692,17 +1014,17 @@ fn router(state: AppState) -> Router {
             post(not_implemented).delete(not_implemented),
         )
         .route("/api/sources", get(api_sources))
-        .route("/api/sources/import", post(not_implemented))
-        .route("/api/sources/search", get(not_implemented))
-        .route("/api/sources/favorites", post(not_implemented))
+        .route("/api/sources/import", post(import_sources))
+        .route("/api/sources/search", get(search_sources))
+        .route("/api/sources/favorites", post(save_source_favorite))
         .route(
             "/api/sources/favorites/{favorite_id}",
-            delete(not_implemented),
+            delete(delete_source_favorite),
         )
-        .route("/api/sources/download", post(not_implemented))
+        .route("/api/sources/download", post(start_source_download))
         .route(
             "/api/sources/download/{job_id}",
-            get(not_implemented),
+            get(source_download_status),
         )
         .route("/api/books/import", post(import::import_book))
         .route("/api/books/batch-delete", post(batch_delete_books))
@@ -731,6 +1053,7 @@ async fn main() {
         root: Arc::new(root),
         env: Arc::new(env),
         import_lock: Arc::new(tokio::sync::Mutex::new(())),
+        source_jobs: Arc::new(Mutex::new(HashMap::new())),
     };
 
     let port: u16 = std::env::var("READER3_PORT")
