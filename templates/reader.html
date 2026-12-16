@@ -1071,11 +1071,12 @@
   <div class="mini-dialog-inner">
     <div class="mini-dialog-head">
       <strong id="mini-dialog-title">进入摸鱼模式</strong>
-      <span class="mini-dialog-sub">只显示当前一句话的置顶小窗，可先调整样式再进入</span>
+      <span class="mini-dialog-sub">只显示当前一句话的悬浮小窗，可先调整样式再进入</span>
     </div>
     <ul class="mini-dialog-tips">
       <li><strong>滚轮翻句</strong>：鼠标悬停在小窗上即可，不用先点击</li>
       <li><strong>键盘翻句</strong>：聚焦后 <kbd>↑</kbd><kbd>↓</kbd>、<kbd>PageUp</kbd><kbd>PageDown</kbd>、<kbd>空格</kbd></li>
+      <li><strong>置顶</strong>：鼠标移到小窗右侧后点 <kbd>📌</kbd> 可在置顶 / 不置顶间切换</li>
       <li><strong>返回</strong>：<kbd>Esc</kbd> 或悬停的 <kbd>⌂</kbd>；<kbd>Alt+M</kbd> 再次显示/隐藏</li>
     </ul>
     <div class="mini-dialog-grid">
@@ -1200,7 +1201,7 @@
   const MINI_KEY = "reader3-mini-settings";
   const BOOK_ID = "{{ book_id }}";
   const CURRENT_CHAPTER = {{ chapter_index }};
-  const MINI_DEFAULTS = { mode: "semi", tone: "auto", font: 22, maxLen: 60, width: 560, anchor: "br", bgAlpha: 40 };
+  const MINI_DEFAULTS = { mode: "semi", tone: "auto", font: 22, maxLen: 60, width: 560, anchor: "br", bgAlpha: 40, alwaysOnTop: true };
 
   function readMiniRaw() {
     let raw = {};
@@ -1214,6 +1215,7 @@
       width: Math.min(900, Math.max(360, parseInt(raw.width, 10) || MINI_DEFAULTS.width)),
       anchor: ["br", "bl", "tr", "tl"].indexOf(raw.anchor) >= 0 ? raw.anchor : MINI_DEFAULTS.anchor,
       showEntry: raw.showEntry === true,
+      alwaysOnTop: raw.alwaysOnTop !== false,
     };
   }
 
@@ -1258,7 +1260,7 @@
     const tauri = window.__TAURI__;
     setOpen(false);
     if (tauri && tauri.core && typeof tauri.core.invoke === "function") {
-      tauri.core.invoke("open_mini", { url: url, width: opts.width, height: 140, anchor: opts.anchor })
+      tauri.core.invoke("open_mini", { url: url, width: opts.width, height: 140, anchor: opts.anchor, alwaysOnTop: opts.alwaysOnTop })
         .catch((err) => {
           console.warn("open_mini 调用失败：", err);
           miniNotice("摸鱼窗口打开失败：" + (err && err.message ? err.message : err));

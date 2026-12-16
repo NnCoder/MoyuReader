@@ -285,6 +285,7 @@ async fn open_mini(
     width: Option<f64>,
     height: Option<f64>,
     anchor: Option<String>,
+    always_on_top: Option<bool>,
 ) -> Result<(), String> {
     eprintln!("[reader3] open_mini 请求：{url}");
     if !is_reader_url(&url) {
@@ -295,10 +296,12 @@ async fn open_mini(
         eprintln!("[reader3] open_mini 地址解析失败：{err}");
         err.to_string()
     })?;
+    let pinned = always_on_top.unwrap_or(true);
 
     // 已经开过就复用（可能被 Alt+M 隐藏），同时导航到当前章节
     if let Some(mini) = app.get_webview_window(MINI_LABEL) {
         let _ = mini.navigate(parsed);
+        let _ = mini.set_always_on_top(pinned);
         let _ = mini.show();
         if let Some(main) = app.get_webview_window("main") {
             let _ = main.hide();
@@ -321,7 +324,7 @@ async fn open_mini(
         .resizable(true)
         .decorations(false)
         .transparent(true)
-        .always_on_top(true)
+        .always_on_top(pinned)
         .skip_taskbar(true)
         .shadow(false)
         .visible(false)

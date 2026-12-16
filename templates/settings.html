@@ -218,6 +218,17 @@
                 </select>
             </div>
 
+            <div class="option-row">
+                <div class="opt-main">
+                    <strong>窗口置顶</strong>
+                    <div class="hint">也可以在摸鱼小窗上点 📌 随时切换，小窗里的切换会同步保存到这里。</div>
+                </div>
+                <select id="mini-top">
+                    <option value="on">始终置顶</option>
+                    <option value="off">不置顶</option>
+                </select>
+            </div>
+
             <div class="mini-actions">
                 <button type="button" class="primary" id="mini-save">保存</button>
                 <button type="button" class="danger" id="mini-reset">恢复默认</button>
@@ -373,7 +384,7 @@
     // 摸鱼模式选项：保存在 localStorage，和阅读页共享
     (function () {
         var KEY = "reader3-mini-settings";
-        var DEFAULTS = { mode: "semi", tone: "auto", font: 22, maxLen: 60, width: 560, anchor: "br", showEntry: false, bgAlpha: 40 };
+        var DEFAULTS = { mode: "semi", tone: "auto", font: 22, maxLen: 60, width: 560, anchor: "br", showEntry: false, bgAlpha: 40, alwaysOnTop: true };
         var showEntryEl = document.getElementById("mini-show-entry");
         var modeEl = document.getElementById("mini-mode");
         var alphaEl = document.getElementById("mini-alpha");
@@ -382,6 +393,7 @@
         var maxLenEl = document.getElementById("mini-maxlen");
         var widthEl = document.getElementById("mini-width");
         var anchorEl = document.getElementById("mini-anchor");
+        var topEl = document.getElementById("mini-top");
         var fontVal = document.getElementById("mini-font-val");
         var alphaVal = document.getElementById("mini-alpha-val");
         var maxLenVal = document.getElementById("mini-maxlen-val");
@@ -409,7 +421,8 @@
                 width: clampInt(raw.width, 360, 900, DEFAULTS.width),
                 anchor: ["br", "bl", "tr", "tl"].indexOf(raw.anchor) >= 0 ? raw.anchor : DEFAULTS.anchor,
                 showEntry: raw.showEntry === true,
-                bgAlpha: clampInt(raw.bgAlpha, 20, 80, DEFAULTS.bgAlpha)
+                bgAlpha: clampInt(raw.bgAlpha, 20, 80, DEFAULTS.bgAlpha),
+                alwaysOnTop: raw.alwaysOnTop !== false
             };
         }
 
@@ -422,7 +435,8 @@
                 maxLen: clampInt(maxLenEl.value, 30, 120, DEFAULTS.maxLen),
                 width: clampInt(widthEl.value, 360, 900, DEFAULTS.width),
                 anchor: ["br", "bl", "tr", "tl"].indexOf(anchorEl.value) >= 0 ? anchorEl.value : "br",
-                bgAlpha: clampInt(alphaEl.value, 20, 80, DEFAULTS.bgAlpha)
+                bgAlpha: clampInt(alphaEl.value, 20, 80, DEFAULTS.bgAlpha),
+                alwaysOnTop: topEl.value !== "off"
             };
         }
 
@@ -435,6 +449,7 @@
             maxLenEl.value = value.maxLen;
             widthEl.value = value.width;
             anchorEl.value = value.anchor;
+            topEl.value = value.alwaysOnTop ? "on" : "off";
             updateLabels();
             updatePreview();
         }
@@ -508,7 +523,7 @@
         [fontEl, maxLenEl, widthEl, alphaEl].forEach(function (el) {
             el.addEventListener("input", function () { updateLabels(); updatePreview(); commit(); });
         });
-        [showEntryEl, modeEl, toneEl, anchorEl].forEach(function (el) {
+        [showEntryEl, modeEl, toneEl, anchorEl, topEl].forEach(function (el) {
             el.addEventListener("change", function () { updatePreview(); commit(); });
         });
 

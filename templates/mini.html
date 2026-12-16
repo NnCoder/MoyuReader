@@ -60,6 +60,8 @@
     }
     body.tone-dark #controls button { background: rgba(255, 255, 255, .55); border-color: rgba(0, 0, 0, .18); }
     #controls button:hover { filter: brightness(1.15); }
+    #controls button.off { opacity: .45; filter: grayscale(1); }
+    #controls button.off:hover { opacity: .8; }
 
     #toast {
         position: fixed; left: 50%; bottom: 8px; transform: translateX(-50%);
@@ -76,6 +78,7 @@
     <div id="sentence" data-tauri-drag-region>…</div>
     <div id="meta" data-tauri-drag-region></div>
     <div id="controls">
+        <button type="button" id="btn-pin" title="取消置顶" aria-label="取消置顶">📌</button>
         <button type="button" id="btn-main" title="退出摸鱼，回主界面（Esc）" aria-label="退出摸鱼，回主界面">⌂</button>
     </div>
     <div id="toast" role="status" aria-live="polite"></div>
@@ -109,7 +112,7 @@
     const POS_KEY = "reader3-mini-pos:" + BOOK_ID;
     const LAST_KEY = "reader3-last-position:" + BOOK_ID;
     const CHAPTERS_KEY = "reader3-chapters:" + BOOK_ID;
-    const DEFAULTS = { mode: "semi", tone: "auto", font: 22, maxLen: 60, width: 560, anchor: "br", bgAlpha: 40 };
+    const DEFAULTS = { mode: "semi", tone: "auto", font: 22, maxLen: 60, width: 560, anchor: "br", bgAlpha: 40, alwaysOnTop: true };
 
     const sentenceEl = document.getElementById("sentence");
     const metaEl = document.getElementById("meta");
@@ -127,6 +130,7 @@
             anchor: ["br", "bl", "tr", "tl"].indexOf(raw.anchor) >= 0 ? raw.anchor : DEFAULTS.anchor,
             // 遮罩不透明度（20–80，数字越小越透明），只影响半透明底
             bgAlpha: Math.min(80, Math.max(20, parseInt(raw.bgAlpha, 10) || DEFAULTS.bgAlpha)),
+            alwaysOnTop: raw.alwaysOnTop !== false,
         };
     }
 
@@ -193,6 +197,41 @@
             clearInterval(backgroundTimer);
             backgroundTimer = null;
         }
+    }
+
+    // ---------------- 置顶切换 ----------------
+
+    function currentAlwaysOnTop() {
+        return settings.alwaysOnTop !== false;
+    }
+
+    function updatePinButton() {
+        const btn = document.getElementById("btn-pin");
+        if (!btn) return;
+        const on = currentAlwaysOnTop();
+        btn.classList.toggle("off", !on);
+        const label = on ? "取消置顶" : "置顶";
+        btn.title = label;
+        btn.setAttribute("aria-label", label);
+    }
+
+    function applyWindowPin() {
+        updatePinButton();
+        if (!isTauri() || !window.__TAURI__.window
+            || typeof window.__TAURI__.window.getCurrentWindow !== "function") return;
+        try {
+            const win = window.__TAURI__.window.getCurrentWindow();
+            if (!win || typeof win.setAlwaysOnTop !== "function") return;
+            const result = win.setAlwaysOnTop(currentAlwaysOnTop());
+            if (result && typeof result.catch === "function") result.catch(function () {});
+        } catch (e) { /* 浏览器兜底或旧版桌面端忽略 */ }
+    }
+
+    function saveAlwaysOnTop(value) {
+        let raw = {};
+        try { raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}") || {}; } catch (e) { raw = {}; }
+        raw.alwaysOnTop = value;
+        try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(raw)); } catch (e) { /* 忽略 */ }
     }
 
     // ---------------- 分句 ----------------
@@ -503,6 +542,20 @@
 
     document.getElementById("btn-main").addEventListener("click", exitToMain);
 
+    const pinBtn = document.getElementById("btn-pin");
+    if (!isTauri() || !window.__TAURI__.window) {
+        pinBtn.style.display = "none";
+    } else {
+        pinBtn.addEventListener("click", function (e) {
+            e.stopPropagation();
+            const next = !currentAlwaysOnTop();
+            settings.alwaysOnTop = next;
+            saveAlwaysOnTop(next);
+            applyWindowPin();
+            toast(next ? "已置顶" : "已取消置顶");
+        });
+    }
+
     window.addEventListener("pagehide", function () {
         if (!exiting) savePosition();
     });
@@ -520,6 +573,7 @@
             index = sentences.length ? clampIndex(Math.round(ratio * (sentences.length - 1))) : 0;
         }
         applyAppearance();
+        applyWindowPin();
         syncBackgroundWatch();
         render();
     });
@@ -530,6 +584,7 @@
 
     bindCloseRequested();
     applyAppearance();
+    applyWindowPin();
     syncBackgroundWatch();
     render();
 })();
