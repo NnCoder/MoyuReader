@@ -84,6 +84,7 @@
     <div id="meta" data-tauri-drag-region></div>
     <div id="controls">
         <button type="button" id="btn-pin" title="取消置顶" aria-label="取消置顶">📌</button>
+        <button type="button" id="btn-tray" title="缩小到托盘，点托盘图标恢复" aria-label="缩小到托盘">-</button>
         <button type="button" id="btn-main" title="退出摸鱼，回主界面（Esc）" aria-label="退出摸鱼，回主界面">⌂</button>
     </div>
     <div id="toast" role="status" aria-live="polite"></div>
@@ -563,9 +564,16 @@
     });
 
     const pinBtn = document.getElementById("btn-pin");
+    const trayBtn = document.getElementById("btn-tray");
     if (!isTauri() || !window.__TAURI__.window) {
         pinBtn.style.display = "none";
+        trayBtn.style.display = "none";
     } else {
+        trayBtn.addEventListener("click", function (e) {
+            e.stopPropagation();
+            const win = window.__TAURI__.window.getCurrentWindow();
+            win.hide().catch(function () {});
+        });
         pinBtn.addEventListener("click", function (e) {
             e.stopPropagation();
             const next = !currentAlwaysOnTop();
