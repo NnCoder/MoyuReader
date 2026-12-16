@@ -16,6 +16,7 @@
     "core:window:allow-start-dragging",
     "core:window:allow-destroy",
     "core:window:allow-hide",
+    "core:window:allow-set-resizable",
     "core:window:allow-set-always-on-top",
     "allow-open-mini",
     "allow-exit-mini",

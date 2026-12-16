@@ -160,6 +160,18 @@
         document.body.classList.toggle("tone-light", tone !== "dark");
         document.documentElement.style.setProperty("--mini-font", settings.font + "px");
         document.documentElement.style.setProperty("--mini-alpha", String(settings.bgAlpha / 100));
+        // 纯透明模式下窗口边界不可见，禁用鼠标拖拽边缘缩放，避免误触；半透明底仍可调整大小
+        applyWindowResizable(!clear);
+    }
+
+    function applyWindowResizable(resizable) {
+        if (!isTauri() || !window.__TAURI__.window) return;
+        try {
+            const win = window.__TAURI__.window.getCurrentWindow();
+            if (win && typeof win.setResizable === "function") {
+                win.setResizable(!!resizable).catch(function () {});
+            }
+        } catch (e) { /* 旧版 Tauri 无此 API 时忽略 */ }
     }
 
     // 纯透明 + 自动：桌面端通过 Rust 采样小窗背后的桌面亮度，亮背景用深色字、暗背景用白字。
