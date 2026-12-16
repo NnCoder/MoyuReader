@@ -508,6 +508,72 @@ async fn exit_mini(app: tauri::AppHandle, main_url: Option<String>) -> Result<()
     Ok(())
 }
 
+/// Win+D / 「显示桌面」会把桌面窗口提到普通窗口之上；未置顶的摸鱼小窗因此被桌面盖住。
+/// 前台切到桌面（Progman / WorkerW）时，把未置顶的小窗抬到桌面之上，但随后立即恢复非置顶，
+/// 这样桌面上仍能看到小窗，切换到其他应用时它又会被正常遮挡。
+#[cfg(windows)]
+fn spawn_mini_desktop_watch(app: tauri::AppHandle) {
+    use windows_sys::Win32::Foundation::HWND;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetClassNameW, GetForegroundWindow, GetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE,
+        HWND_NOTOPMOST, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE,
+        WS_EX_TOPMOST,
+    };
+
+    std::thread::spawn(move || {
+        let mut raised_for_desktop = false;
+        loop {
+            std::thread::sleep(Duration::from_millis(120));
+
+            let desktop_foreground = unsafe {
+                let fg = GetForegroundWindow();
+                if fg.is_null() {
+                    false
+                } else {
+                    let mut buf = [0u16; 32];
+                    let len = GetClassNameW(fg, buf.as_mut_ptr(), buf.len() as i32);
+                    let len = len.max(0) as usize;
+                    let class = String::from_utf16_lossy(&buf[..len]);
+                    class.eq_ignore_ascii_case("Progman")
+                        || class.eq_ignore_ascii_case("WorkerW")
+                }
+            };
+
+            if !desktop_foreground {
+                raised_for_desktop = false;
+                continue;
+            }
+            if raised_for_desktop {
+                continue;
+            }
+
+            let Some(mini) = app.get_webview_window(MINI_LABEL) else {
+                continue;
+            };
+            if !mini.is_visible().unwrap_or(false) {
+                continue;
+            }
+            let Ok(hwnd) = mini.hwnd() else {
+                continue;
+            };
+            let raw = hwnd.0 as HWND;
+
+            unsafe {
+                if (GetWindowLongPtrW(raw, GWL_EXSTYLE) & WS_EX_TOPMOST as isize) != 0 {
+                    // 已置顶的小窗本来就会留在桌面之上
+                    continue;
+                }
+                let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER;
+                // 先置顶再取消置顶：窗口回到普通 z-order 的最上层（高于桌面），但不保持置顶
+                SetWindowPos(raw, HWND_TOPMOST, 0, 0, 0, 0, flags);
+                std::thread::sleep(Duration::from_millis(20));
+                SetWindowPos(raw, HWND_NOTOPMOST, 0, 0, 0, 0, flags);
+            }
+            raised_for_desktop = true;
+        }
+    });
+}
+
 /// Alt+M：
 /// - 已有摸鱼条：显示/隐藏它；
 /// - 没有摸鱼条且在阅读页：让阅读页按当前章节和滚动比例打开摸鱼条（快速进入）；
@@ -702,6 +768,8 @@ pub fn run() {
 
             let handle = app.handle().clone();
             std::thread::spawn(move || launch_server(handle));
+            #[cfg(windows)]
+            spawn_mini_desktop_watch(app.handle().clone());
             Ok(())
         })
         .build(tauri::generate_context!())
