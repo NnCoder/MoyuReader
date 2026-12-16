@@ -471,6 +471,8 @@
         } catch (e) { /* 跨域或已被关闭 */ }
         location.href = mainUrl();
     }
+    // 托盘菜单「回到主界面」从 Rust 触发时走同一套收尾逻辑（保存位置 + 通知主窗口跳转）
+    window.reader3ExitToMain = exitToMain;
 
     // 原生关闭（Alt+F4 / 系统关闭）和「回主界面」是同一个动作：
     // 先带回摸鱼条当前位置，再关窗，避免主窗口停在旧位置

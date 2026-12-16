@@ -11,6 +11,7 @@ use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut,
 
 const DEFAULT_SERVER_PORT: u16 = 8123;
 const MINI_LABEL: &str = "mini";
+const TRAY_ID: &str = "reader3-mini-tray";
 const MINI_WIDTH: f64 = 560.0;
 const MINI_HEIGHT: f64 = 140.0;
 const READY_TIMEOUT: Duration = Duration::from_secs(45);
@@ -278,6 +279,84 @@ fn anchor_position(
     Some((x.max(0.0), y.max(0.0)))
 }
 
+/// 摸鱼模式期间在 Windows 系统托盘展示图标，退出摸鱼或回到主界面后隐藏。
+fn set_tray_visible(app: &tauri::AppHandle, visible: bool) {
+    if let Some(tray) = app.tray_by_id(TRAY_ID) {
+        let _ = tray.set_visible(visible);
+    }
+}
+
+fn show_mini_from_tray(app: &tauri::AppHandle) {
+    if let Some(mini) = app.get_webview_window(MINI_LABEL) {
+        if !mini.is_visible().unwrap_or(false) {
+            let _ = mini.show();
+        }
+        let _ = mini.set_focus();
+    }
+}
+
+fn restore_main_from_tray(app: &tauri::AppHandle) {
+    set_tray_visible(app, false);
+    if let Some(mini) = app.get_webview_window(MINI_LABEL) {
+        // 走 mini.html 自己的 exitToMain 流程：保存当前位置、通知主窗口跳转并关闭摸鱼窗
+        let _ = mini.eval("window.reader3ExitToMain ? window.reader3ExitToMain() : undefined");
+        // 页面尚未加载完或脚本异常时的兜底：稍后强制关窗，由 Destroyed 事件恢复主窗口
+        let fallback = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(1200));
+            if let Some(mini) = fallback.get_webview_window(MINI_LABEL) {
+                let _ = mini.close();
+            }
+        });
+    } else if let Some(main) = app.get_webview_window("main") {
+        let _ = main.show();
+        let _ = main.set_focus();
+    }
+}
+
+fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
+    use tauri::menu::{Menu, MenuItem};
+    use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+
+    let show_item = MenuItem::with_id(app, "show_mini", "显示摸鱼小窗", true, None::<&str>)?;
+    let main_item = MenuItem::with_id(app, "restore_main", "回到主界面", true, None::<&str>)?;
+    let quit_item = MenuItem::with_id(app, "quit", "退出 Reader3", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&show_item, &main_item, &quit_item])?;
+
+    let mut builder = TrayIconBuilder::with_id(TRAY_ID)
+        .menu(&menu)
+        .tooltip("Reader3 · 摸鱼模式")
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| {
+            if event.id() == "show_mini" {
+                show_mini_from_tray(app);
+            } else if event.id() == "restore_main" {
+                restore_main_from_tray(app);
+            } else if event.id() == "quit" {
+                app.exit(0);
+            }
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                show_mini_from_tray(tray.app_handle());
+            }
+        });
+
+    if let Some(icon) = app.default_window_icon() {
+        builder = builder.icon(icon.clone());
+    }
+
+    let tray = builder.build(app)?;
+    // 只在摸鱼模式下展示，普通阅读时隐藏
+    tray.set_visible(false)?;
+    Ok(())
+}
+
 #[tauri::command]
 async fn open_mini(
     app: tauri::AppHandle,
@@ -307,6 +386,7 @@ async fn open_mini(
             let _ = main.hide();
         }
         let _ = mini.set_focus();
+        set_tray_visible(&app, true);
         eprintln!("[reader3] 已复用摸鱼窗口");
         return Ok(());
     }
@@ -374,6 +454,7 @@ async fn open_mini(
         let _ = main.hide();
     }
     let _ = mini.set_focus();
+    set_tray_visible(&app, true);
     Ok(())
 }
 
@@ -491,6 +572,7 @@ async fn sample_mini_background(app: tauri::AppHandle) -> Option<f64> {
 
 #[tauri::command]
 async fn exit_mini(app: tauri::AppHandle, main_url: Option<String>) -> Result<(), String> {
+    set_tray_visible(&app, false);
     if let Some(mini) = app.get_webview_window(MINI_LABEL) {
         let _ = mini.close();
     }
@@ -770,6 +852,9 @@ pub fn run() {
             std::thread::spawn(move || launch_server(handle));
             #[cfg(windows)]
             spawn_mini_desktop_watch(app.handle().clone());
+            if let Err(err) = setup_tray(app) {
+                eprintln!("[reader3] 创建托盘图标失败：{err}");
+            }
             Ok(())
         })
         .build(tauri::generate_context!())
@@ -782,6 +867,7 @@ pub fn run() {
             ..
         } if label == MINI_LABEL => {
             // 用户直接关掉摸鱼窗时恢复主窗口，避免应用“消失”在后台
+            set_tray_visible(app_handle, false);
             if let Some(main) = app_handle.get_webview_window("main") {
                 let _ = main.show();
                 let _ = main.set_focus();
