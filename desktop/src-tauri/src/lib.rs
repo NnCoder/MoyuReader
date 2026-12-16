@@ -9,12 +9,23 @@ use tauri::{
 };
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
-const SERVER_PORT: u16 = 8123;
-const SERVER_URL: &str = "http://127.0.0.1:8123/";
+const DEFAULT_SERVER_PORT: u16 = 8123;
 const MINI_LABEL: &str = "mini";
 const MINI_WIDTH: f64 = 560.0;
 const MINI_HEIGHT: f64 = 140.0;
 const READY_TIMEOUT: Duration = Duration::from_secs(45);
+
+fn server_port() -> u16 {
+    std::env::var("READER3_PORT")
+        .ok()
+        .and_then(|value| value.trim().parse::<u16>().ok())
+        .filter(|port| *port > 0)
+        .unwrap_or(DEFAULT_SERVER_PORT)
+}
+
+fn server_url() -> String {
+    format!("http://127.0.0.1:{}/", server_port())
+}
 
 #[derive(Default)]
 struct ServerState {
@@ -23,7 +34,7 @@ struct ServerState {
 }
 
 fn server_is_up() -> bool {
-    let addr = SocketAddr::from(([127, 0, 0, 1], SERVER_PORT));
+    let addr = SocketAddr::from(([127, 0, 0, 1], server_port()));
     TcpStream::connect_timeout(&addr, Duration::from_millis(300)).is_ok()
 }
 
@@ -146,7 +157,7 @@ fn spawn_server(root: &Path) -> Result<Child, String> {
 }
 
 fn navigate_to_server(window: &tauri::WebviewWindow) {
-    if let Ok(url) = tauri::Url::parse(SERVER_URL) {
+    if let Ok(url) = tauri::Url::parse(&server_url()) {
         let _ = window.navigate(url);
     }
 }
@@ -183,12 +194,19 @@ fn show_status(window: &tauri::WebviewWindow, message: &str, is_error: bool) {
 // ---------- 摸鱼模式：置顶透明单句小窗 ----------
 
 /// 只允许小窗加载本机阅读器页面，避免网页内容借 IPC 打开任意地址。
+/// 端口跟随本地服务（`READER3_PORT`，默认 8123），不能写死。
 fn is_reader_url(url: &str) -> bool {
-    const PREFIXES: [&str; 2] = [
-        "http://127.0.0.1:8123/read/",
-        "http://localhost:8123/read/",
-    ];
-    PREFIXES.iter().any(|prefix| url.starts_with(prefix))
+    let Ok(parsed) = tauri::Url::parse(url) else {
+        return false;
+    };
+    let host = parsed.host_str().unwrap_or("");
+    if parsed.scheme() != "http" || (host != "127.0.0.1" && host != "localhost") {
+        return false;
+    }
+    let Some(port) = parsed.port() else {
+        return false;
+    };
+    (port == server_port() || port == DEFAULT_SERVER_PORT) && parsed.path().starts_with("/read/")
 }
 
 /// 摸鱼窗口最近一次的位置（物理像素，左上角）。用来区分「程序摆放」和「用户拖动」：
@@ -419,6 +437,13 @@ fn launch_server(app: tauri::AppHandle) {
         return;
     };
 
+    // 把实际服务地址告诉启动页，自定义端口时轮询和「手动打开」也指向正确端口。
+    let script = format!(
+        "window.reader3ServerUrl && window.reader3ServerUrl({});",
+        js_string(&server_url())
+    );
+    let _ = window.eval(&script);
+
     // 服务已在运行（用户自己启动的，或上一次残留）：直接接入，退出时也不去杀它
     if server_is_up() {
         navigate_to_server(&window);
@@ -476,7 +501,10 @@ fn launch_server(app: tauri::AppHandle) {
                 if Instant::now() >= deadline {
                     show_status(
                         &window,
-                        "本地服务启动超时。\n请确认 8123 端口没有被占用，或在项目目录手动运行 uv run server.py 后点「手动打开」。",
+                        &format!(
+                            "本地服务启动超时。\n请确认 {} 端口没有被占用，或在项目目录手动运行 uv run server.py 后点「手动打开」。",
+                            server_port()
+                        ),
                         true,
                     );
                     return;

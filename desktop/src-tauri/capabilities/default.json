@@ -4,7 +4,12 @@
   "description": "Capability for the main and mini reader windows",
   "windows": ["main", "mini"],
   "remote": {
-    "urls": ["http://127.0.0.1:8123/*", "http://localhost:8123/*"]
+    "urls": [
+      "http://127.0.0.1:8123/*",
+      "http://localhost:8123/*",
+      "http://127.0.0.1:18273/*",
+      "http://localhost:18273/*"
+    ]
   },
   "permissions": [
     "core:default",

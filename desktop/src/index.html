@@ -56,6 +56,14 @@
     var spinner = document.getElementById("spinner");
     var going = false;
 
+    // Rust 侧按 READER3_PORT 注入实际服务地址，避免自定义端口时启动页一直轮询 8123
+    window.reader3ServerUrl = function (url) {
+      if (!url) return;
+      SERVER = url;
+      var link = document.getElementById("manual-link");
+      if (link) link.href = url;
+    };
+
     // 由 Rust 侧通过 webview.eval 调用，用于显示启动失败/超时原因
     window.reader3Status = function (text, isError) {
       statusEl.textContent = text || "";
