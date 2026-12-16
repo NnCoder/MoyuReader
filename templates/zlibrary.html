@@ -1,0 +1,1032 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Z-Library · Reader3</title>
+    <style>
+        :root {
+            --bg-page: #f6f7f9;
+            --bg-card: #ffffff;
+            --bg-subtle: #f3f4f8;
+            --border-light: #eceef2;
+            --border-medium: #e0e3eb;
+            --primary: #5856d6;
+            --primary-hover: #4846c2;
+            --primary-soft: rgba(88, 86, 214, 0.08);
+            --primary-line: rgba(88, 86, 214, 0.2);
+            --text-primary: #181a20;
+            --text-secondary: #5c6270;
+            --text-muted: #8e95a5;
+            --ok: #0f9d58;
+            --warn: #b45309;
+            --danger: #dc2626;
+            --shadow-card: 0 2px 8px rgba(16, 24, 40, .03), 0 1px 2px rgba(16, 24, 40, .02);
+            --shadow-card-hover: 0 12px 28px rgba(16, 24, 40, .08), 0 4px 10px rgba(16, 24, 40, .03);
+            --shadow-book: 0 8px 18px rgba(16, 24, 40, .12), 0 2px 5px rgba(16, 24, 40, .06);
+            --radius-card: 16px;
+            --radius-btn: 10px;
+            --transition: all .22s cubic-bezier(.22, 1, .36, 1);
+        }
+        * { box-sizing: border-box; }
+        [hidden] { display: none !important; }
+        body {
+            margin: 0;
+            min-height: 100vh;
+            color: var(--text-primary);
+            font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+            background:
+                radial-gradient(1100px 420px at 12% -12%, rgba(88, 86, 214, .07), transparent 65%),
+                radial-gradient(900px 380px at 100% 0%, rgba(236, 72, 153, .04), transparent 60%),
+                var(--bg-page);
+            -webkit-font-smoothing: antialiased;
+        }
+        .page { max-width: 1220px; margin: 0 auto; padding: 30px 32px 110px; }
+        button, input, textarea { font: inherit; }
+        button { color: inherit; }
+        .svg-icon { width: 16px; height: 16px; flex: none; display: block; }
+        :focus-visible { outline: 2px solid rgba(88, 86, 214, .38); outline-offset: 2px; }
+
+        /* ---------- header ---------- */
+        .topbar {
+            display: flex; align-items: center; justify-content: space-between;
+            gap: 18px; flex-wrap: wrap; margin-bottom: 26px;
+        }
+        .brand { display: flex; align-items: center; gap: 14px; min-width: 0; }
+        .brand-mark {
+            flex: 0 0 auto; width: 44px; height: 44px; border-radius: 12px;
+            display: grid; place-items: center; color: #fff;
+            background: linear-gradient(135deg, #6866e8 0%, #504ec9 100%);
+            box-shadow: 0 6px 14px rgba(88, 86, 214, .25);
+        }
+        .brand-title-row { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+        h1 { margin: 0; font-size: 1.31rem; font-weight: 700; letter-spacing: -.02em; color: var(--text-primary); }
+        .brand-tag {
+            padding: 2px 8px; border-radius: 999px; font-size: .68rem; font-weight: 600;
+            color: var(--primary); background: var(--primary-soft); border: 1px solid var(--primary-line);
+        }
+        .subtitle { margin: 3px 0 0; font-size: .81rem; color: var(--text-muted); }
+        .top-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+        .conn-pill {
+            display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px;
+            border-radius: 999px; font-size: .74rem; font-weight: 500; white-space: nowrap;
+            color: var(--text-secondary); background: var(--bg-card);
+            border: 1px solid var(--border-light); transition: var(--transition);
+        }
+        .conn-dot { width: 7px; height: 7px; border-radius: 50%; background: #c7ccd6; flex: none; }
+        .conn-pill.ok { color: #0f7a47; background: #ecf9f2; border-color: #c8eedb; }
+        .conn-pill.ok .conn-dot { background: var(--ok); }
+        .conn-pill.warn { color: #9a5b00; background: #fff8eb; border-color: #f7dfb3; }
+        .conn-pill.warn .conn-dot { background: #f59e0b; }
+        .conn-pill.error { color: #b91c1c; background: #fef2f2; border-color: #fecaca; }
+        .conn-pill.error .conn-dot { background: var(--danger); }
+
+        .ghost-btn, .primary-btn, .mini-btn {
+            display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+            height: 38px; padding: 0 14px; border-radius: var(--radius-btn);
+            font-size: .81rem; font-weight: 500; white-space: nowrap; text-decoration: none;
+            border: 1px solid transparent; cursor: pointer; transition: var(--transition);
+        }
+        .ghost-btn { background: var(--bg-card); color: var(--text-secondary); border-color: var(--border-medium); }
+        .ghost-btn:hover:not(:disabled) { background: var(--bg-subtle); color: var(--text-primary); border-color: #d5d9e2; }
+        .ghost-btn.danger-ghost:hover:not(:disabled) { background: #fef2f2; color: var(--danger); border-color: #fecaca; }
+        .primary-btn {
+            background: var(--primary); color: #fff; font-weight: 600;
+            box-shadow: 0 2px 8px rgba(88, 86, 214, .25);
+        }
+        .primary-btn:hover:not(:disabled) {
+            background: var(--primary-hover); transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(88, 86, 214, .32);
+        }
+        .primary-btn:disabled, .ghost-btn:disabled, .mini-btn:disabled { opacity: .5; cursor: default; }
+        .primary-btn:disabled:hover, .ghost-btn:disabled:hover, .mini-btn:disabled:hover { transform: none; }
+        .mini-btn {
+            height: 34px; padding: 0 12px; font-size: .78rem;
+            background: var(--bg-card); color: var(--text-secondary); border-color: var(--border-medium);
+        }
+        .mini-btn:hover:not(:disabled) { border-color: var(--primary-line); color: var(--primary); background: var(--primary-soft); }
+
+        /* ---------- panels ---------- */
+        .panel {
+            padding: 22px 24px; background: var(--bg-card);
+            border: 1px solid var(--border-light); border-radius: var(--radius-card);
+            box-shadow: var(--shadow-card);
+        }
+        .settings-panel { margin-bottom: 22px; }
+        .settings-panel .panel-head { margin-bottom: 14px; align-items: center; }
+        .panel-head {
+            display: flex; align-items: flex-start; justify-content: space-between;
+            gap: 12px 18px; flex-wrap: wrap; margin-bottom: 18px;
+        }
+        .panel-title { display: flex; align-items: center; gap: 11px; min-width: 0; }
+        .panel-icon {
+            flex: none; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center;
+            color: var(--primary); background: var(--primary-soft);
+        }
+        .panel-head h2 { margin: 0; font-size: .98rem; font-weight: 650; color: var(--text-primary); }
+        .panel-desc { margin: 3px 0 0; font-size: .78rem; color: var(--text-muted); line-height: 1.55; }
+        .hint { font-size: .77rem; color: var(--text-muted); line-height: 1.55; }
+        .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+
+        .settings-grid {
+            display: grid; grid-template-columns: minmax(170px, 236px) minmax(0, 1fr);
+            gap: 14px 18px; align-items: start;
+        }
+        .field { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+        .field label {
+            display: flex; align-items: center; gap: 7px;
+            font-size: .79rem; color: var(--text-secondary); font-weight: 600;
+        }
+        .label-badge {
+            padding: 1px 7px; border-radius: 999px; font-size: .65rem; font-weight: 500;
+            color: var(--text-muted); background: var(--bg-subtle); border: 1px solid var(--border-light);
+        }
+        .input-wrap { position: relative; }
+        .input-wrap > svg {
+            position: absolute; left: 13px; top: 50%; transform: translateY(-50%);
+            color: var(--text-muted); pointer-events: none;
+        }
+        .input, .textarea {
+            width: 100%; border: 1px solid var(--border-medium); border-radius: var(--radius-btn);
+            background: #fff; color: var(--text-primary); transition: var(--transition);
+        }
+        .input { height: 42px; padding: 0 13px; font-size: .84rem; }
+        .input.has-icon { padding-left: 39px; }
+        .input.ua-input { font-size: .72rem; }
+        .textarea {
+            min-height: 78px; padding: 9px 12px; resize: vertical; line-height: 1.5;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: .78rem;
+        }
+        .input::placeholder, .textarea::placeholder { color: #a8aebb; }
+        .input:hover, .textarea:hover { border-color: #cfd4df; }
+        .input:focus, .textarea:focus {
+            outline: none; border-color: var(--primary);
+            box-shadow: 0 0 0 3px var(--primary-soft);
+        }
+        .settings-footer {
+            display: flex; align-items: center; justify-content: space-between;
+            gap: 8px 18px; flex-wrap: wrap; margin-top: 13px;
+        }
+        .status-line { margin: 0; font-size: .77rem; color: var(--text-muted); line-height: 1.55; word-break: break-word; }
+        .status-line.error { color: var(--danger); }
+        .status-line.ok { color: var(--ok); }
+        .status-line.warn { color: var(--warn); }
+
+        /* ---------- search ---------- */
+        .search-panel {
+            padding: 22px 24px 20px;
+            background: linear-gradient(135deg, rgba(88, 86, 214, .045), rgba(236, 72, 153, .025) 60%, #fff 100%), var(--bg-card);
+        }
+        .search-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 16px; }
+        .search-head .panel-title { gap: 11px; }
+        .search-bar {
+            display: flex; align-items: center; gap: 8px;
+            padding: 5px 6px 5px 15px; min-height: 50px;
+            background: #fff; border: 1px solid var(--border-medium); border-radius: 14px;
+            box-shadow: 0 2px 8px rgba(16, 24, 40, .03);
+            transition: var(--transition);
+        }
+        .search-bar:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft), 0 4px 14px rgba(16, 24, 40, .05); }
+        .search-bar-icon { color: var(--text-muted); flex: none; }
+        .search-input {
+            flex: 1; min-width: 0; height: 38px; padding: 0 4px; border: none; outline: none;
+            background: transparent; color: var(--text-primary); font-size: .88rem;
+            appearance: none; -webkit-appearance: none;
+        }
+        .search-input::placeholder { color: #a8aebb; }
+        .search-input::-webkit-search-cancel-button { display: none; }
+        .kbd-badge {
+            flex: none; padding: 1px 6px; border: 1px solid var(--border-light);
+            border-radius: 5px; background: var(--bg-subtle); color: var(--text-muted);
+            font-size: .68rem; font-weight: 500; user-select: none;
+        }
+        .search-submit { height: 38px; padding: 0 17px; border-radius: 10px; }
+        .search-status { margin-top: 11px; min-height: 19px; }
+        .search-status:empty { min-height: 0; margin-top: 0; }
+
+        /* ---------- results ---------- */
+        .result-grid {
+            display: grid; grid-template-columns: repeat(auto-fill, minmax(212px, 1fr));
+            gap: 22px; margin-top: 22px;
+        }
+        .book-card {
+            display: flex; flex-direction: column; padding: 14px;
+            background: var(--bg-card); border: 1px solid var(--border-light);
+            border-radius: var(--radius-card); box-shadow: var(--shadow-card);
+            transition: transform .22s cubic-bezier(.22, 1, .36, 1), box-shadow .22s ease, border-color .22s ease;
+        }
+        .book-card:hover { transform: translateY(-4px); border-color: #e2e5ed; box-shadow: var(--shadow-card-hover); }
+        .cover-wrapper {
+            position: relative; width: 100%; aspect-ratio: 3 / 4; overflow: hidden;
+            margin-bottom: 13px; border-radius: 4px 10px 10px 4px;
+            background: #eaecf2; box-shadow: var(--shadow-book);
+            transition: box-shadow .22s ease;
+        }
+        .book-card:hover .cover-wrapper { box-shadow: 0 12px 24px rgba(16, 24, 40, .16), 0 3px 6px rgba(16, 24, 40, .08); }
+        .cover-wrapper::after {
+            content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none;
+            border-radius: inherit;
+            background: linear-gradient(
+                90deg,
+                rgba(0, 0, 0, .22) 0%,
+                rgba(255, 255, 255, .24) 2.5%,
+                rgba(0, 0, 0, .08) 5%,
+                rgba(255, 255, 255, .06) 7%,
+                transparent 12%
+            );
+            box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .06);
+        }
+        .cover {
+            position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden;
+            background: linear-gradient(160deg, var(--cover-from, #5856d6), var(--cover-to, #3b39a8));
+        }
+        .cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .cover-fallback {
+            position: relative; z-index: 1; width: 100%; height: 100%;
+            padding: 24px 18px; display: flex; flex-direction: column;
+            align-items: center; justify-content: center; gap: 10px; text-align: center;
+            color: #fdfbf7;
+        }
+        .cover-fallback-title {
+            font-family: "Noto Serif SC", Georgia, "Songti SC", SimSun, serif;
+            font-size: 1.12rem; font-weight: 700; line-height: 1.38; letter-spacing: .03em;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, .2);
+            display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;
+        }
+        .cover-fallback-author { font-size: .68rem; opacity: .82; letter-spacing: .02em; }
+        .book-info { display: flex; flex-direction: column; gap: 7px; flex: 1; min-width: 0; }
+        .book-name {
+            margin: 0; font-size: .94rem; font-weight: 600; line-height: 1.45;
+            color: var(--text-primary);
+            display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+        }
+        .book-author {
+            margin: 0; display: flex; align-items: center; gap: 4px;
+            font-size: .77rem; color: var(--text-secondary);
+            overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        }
+        .book-author span { overflow: hidden; text-overflow: ellipsis; }
+        .book-author svg { color: var(--text-muted); width: 13px; height: 13px; }
+        .book-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 1px; }
+        .tag {
+            display: inline-flex; align-items: center; max-width: 100%;
+            padding: 2px 8px; border-radius: 999px; font-size: .67rem; line-height: 1.55;
+            background: var(--bg-subtle); color: var(--text-secondary);
+            overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        }
+        .tag.format { background: var(--primary-soft); color: var(--primary); font-weight: 600; }
+        .card-actions { display: flex; gap: 8px; margin-top: auto; padding-top: 7px; }
+        .download-btn {
+            flex: 1; height: 36px; display: inline-flex; align-items: center; justify-content: center;
+            gap: 6px; padding: 0 12px; border-radius: 10px; cursor: pointer;
+            font-size: .79rem; font-weight: 600; color: var(--primary);
+            background: var(--primary-soft); border: 1px solid var(--primary-line);
+            transition: var(--transition);
+        }
+        .download-btn:hover {
+            background: var(--primary); color: #fff; border-color: var(--primary);
+            box-shadow: 0 4px 12px rgba(88, 86, 214, .28);
+        }
+
+        .empty-state {
+            grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center;
+            gap: 8px; padding: 46px 20px; text-align: center;
+            background: rgba(255, 255, 255, .55); border: 1px dashed var(--border-medium);
+            border-radius: var(--radius-card); color: var(--text-muted);
+        }
+        .empty-icon {
+            width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center;
+            background: var(--primary-soft); color: var(--primary); margin-bottom: 2px;
+        }
+        .empty-icon svg { width: 22px; height: 22px; }
+        .empty-state strong { font-size: .93rem; font-weight: 600; color: var(--text-secondary); }
+        .empty-state span { font-size: .79rem; max-width: 380px; line-height: 1.6; }
+
+        .skeleton-card {
+            padding: 14px; background: var(--bg-card);
+            border: 1px solid var(--border-light); border-radius: var(--radius-card);
+        }
+        .skeleton-cover { aspect-ratio: 3 / 4; border-radius: 4px 10px 10px 4px; margin-bottom: 13px; }
+        .skeleton-line { height: 12px; border-radius: 6px; margin-top: 9px; }
+        .skeleton-line.short { width: 55%; }
+        .skeleton-cover, .skeleton-line {
+            background: linear-gradient(90deg, #eef0f5 25%, #f7f8fb 37%, #eef0f5 63%);
+            background-size: 400% 100%; animation: shimmer 1.35s ease infinite;
+        }
+        @keyframes shimmer { 0% { background-position: 100% 0; } 100% { background-position: -100% 0; } }
+
+        .pager {
+            display: flex; justify-content: center; align-items: center;
+            gap: 14px; margin-top: 26px;
+        }
+        .pager-info { min-width: 70px; text-align: center; font-size: .79rem; color: var(--text-muted); }
+        .pager .mini-btn { height: 36px; }
+
+        /* ---------- download box ---------- */
+        .download-box {
+            position: fixed; right: 22px; bottom: 22px; z-index: 30;
+            width: min(380px, calc(100vw - 32px)); padding: 17px 17px 15px;
+            background: rgba(255, 255, 255, .96); backdrop-filter: blur(12px);
+            border: 1px solid var(--border-light); border-radius: 16px;
+            box-shadow: 0 20px 60px rgba(16, 24, 40, .22), 0 2px 8px rgba(16, 24, 40, .08);
+            animation: boxIn .24s cubic-bezier(.22, 1, .36, 1);
+        }
+        @keyframes boxIn { from { opacity: 0; transform: translateY(12px) scale(.98); } to { opacity: 1; transform: none; } }
+        .download-head { display: flex; align-items: flex-start; gap: 12px; }
+        .download-icon {
+            flex: none; width: 36px; height: 36px; border-radius: 11px;
+            display: grid; place-items: center; color: var(--primary); background: var(--primary-soft);
+        }
+        .download-box[data-status="done"] .download-icon { background: #e9f8f0; color: var(--ok); }
+        .download-box[data-status="error"] .download-icon { background: #fef2f2; color: var(--danger); }
+        .download-box[data-status="running"] .download-icon svg { animation: bob 1.2s ease-in-out infinite; }
+        @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(2px); } }
+        .download-heading { flex: 1; min-width: 0; }
+        .download-box h3 { margin: 0 0 4px; font-size: .89rem; font-weight: 600; color: var(--text-primary); line-height: 1.4; word-break: break-word; }
+        .download-box p { margin: 0; font-size: .77rem; color: var(--text-muted); line-height: 1.5; word-break: break-word; }
+        .download-box p.error { color: var(--danger); }
+        .icon-close {
+            flex: none; width: 28px; height: 28px; border: none; border-radius: 8px;
+            background: transparent; color: var(--text-muted); cursor: pointer;
+            display: grid; place-items: center; transition: var(--transition);
+        }
+        .icon-close:hover { background: var(--bg-subtle); color: var(--text-primary); }
+        .bar { height: 6px; margin: 14px 0 2px; border-radius: 999px; background: #eef0f5; overflow: hidden; }
+        .bar span {
+            display: block; width: 0; height: 100%; border-radius: inherit;
+            background: linear-gradient(90deg, #5856d6, #8b7cf6);
+            transition: width .35s cubic-bezier(.22, 1, .36, 1);
+        }
+        .download-box[data-status="done"] .bar span { background: var(--ok); }
+        .download-box[data-status="error"] .bar span { background: var(--danger); }
+        .download-actions { display: flex; gap: 8px; margin-top: 14px; }
+        .download-actions .mini-btn { flex: 1; height: 36px; }
+        #download-read {
+            background: var(--primary); color: #fff; border-color: var(--primary); font-weight: 600;
+        }
+        #download-read:hover { background: var(--primary-hover); border-color: var(--primary-hover); color: #fff; }
+
+        .toast {
+            position: fixed; top: 20px; left: 50%; transform: translateX(-50%);
+            z-index: 40; padding: 10px 16px; border-radius: 12px;
+            font-size: .8rem; color: #fff; background: #181a20;
+            box-shadow: 0 12px 34px rgba(0, 0, 0, .24);
+            animation: toastIn .22s cubic-bezier(.22, 1, .36, 1);
+            max-width: min(440px, calc(100vw - 32px));
+        }
+        @keyframes toastIn {
+            from { opacity: 0; transform: translate(-50%, -10px); }
+            to { opacity: 1; transform: translate(-50%, 0); }
+        }
+
+        @media (max-width: 860px) {
+            .settings-grid { grid-template-columns: 1fr; gap: 14px; }
+        }
+        @media (max-width: 640px) {
+            .page { padding: 22px 16px 110px; }
+            .panel, .search-panel { padding: 18px 16px; }
+            .subtitle { font-size: .77rem; }
+            .kbd-badge { display: none; }
+            .search-bar { flex-wrap: wrap; padding: 7px 7px 7px 13px; }
+            .search-submit { width: 100%; }
+            .result-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; margin-top: 18px; }
+            .book-card { padding: 11px; }
+            .cover-fallback { padding: 16px 10px; }
+            .cover-fallback-title { font-size: .92rem; }
+            .settings-footer { align-items: flex-start; }
+            .download-box { right: 12px; bottom: 12px; }
+        }
+    </style>
+</head>
+<body>
+<div class="page">
+    <header class="topbar">
+        <div class="brand">
+            <div class="brand-mark" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+                    <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+                    <path d="M9.5 7.5h5l-5 4.5h5"/>
+                </svg>
+            </div>
+            <div>
+                <div class="brand-title-row">
+                    <h1>Z-Library</h1>
+                    <span class="brand-tag">独立资源</span>
+                </div>
+                <p class="subtitle">搜索 Z-Library，把 EPUB / TXT 直接下载到本地书库</p>
+            </div>
+        </div>
+        <div class="top-actions">
+            <div id="conn-pill" class="conn-pill">
+                <span class="conn-dot"></span>
+                <span id="conn-text">读取设置…</span>
+            </div>
+            <a class="ghost-btn" href="/" title="返回书库">
+                <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>
+                </svg>
+                返回书库
+            </a>
+        </div>
+    </header>
+
+    <section class="panel settings-panel">
+        <div class="panel-head">
+            <div class="panel-title">
+                <div class="panel-icon" aria-hidden="true">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="3"/>
+                        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+                    </svg>
+                </div>
+                <div>
+                    <h2>连接设置</h2>
+                    <p class="panel-desc">Cookie 需含 dwid / __diamwall；UA 需与复制 Cookie 的浏览器一致</p>
+                </div>
+            </div>
+            <div class="row actions">
+                <button id="save-btn" class="primary-btn" type="button">
+                    <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
+                        <polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>
+                    </svg>
+                    保存设置
+                </button>
+                <button id="test-btn" class="ghost-btn" type="button">
+                    <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
+                    </svg>
+                    测试连接
+                </button>
+                <button id="clear-cookie-btn" class="ghost-btn danger-ghost" type="button">
+                    <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+                    </svg>
+                    清空 Cookie
+                </button>
+            </div>
+        </div>
+        <div class="settings-grid">
+            <div class="field">
+                <label for="base-url">
+                    站点地址
+                    <span class="label-badge">镜像可换</span>
+                </label>
+                <div class="input-wrap">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>
+                    </svg>
+                    <input id="base-url" class="input has-icon" type="url" spellcheck="false"
+                           placeholder="https://zh.z-library.im" autocomplete="off">
+                </div>
+                <span class="hint">默认 zh.z-library.im，可换可用镜像</span>
+            </div>
+            <div class="field">
+                <label for="user-agent">
+                    User-Agent
+                    <span class="label-badge">与 Cookie 匹配</span>
+                </label>
+                <input id="user-agent" class="input ua-input" type="text" spellcheck="false"
+                       placeholder="留空使用默认 UA；建议粘贴浏览器的 User-Agent" autocomplete="off">
+                <span class="hint">从浏览器开发者工具 Network 请求头复制</span>
+            </div>
+            <div class="field">
+                <label for="cookie">
+                    浏览器 Cookie
+                    <span class="label-badge">仅存本机</span>
+                </label>
+                <textarea id="cookie" class="textarea" spellcheck="false"
+                          placeholder="粘贴浏览器里的完整 Cookie，例如 remix_userid=...; remix_userkey=...; cf_clearance=..."></textarea>
+                <span id="cookie-hint" class="hint"></span>
+            </div>
+        </div>
+        <div class="settings-footer">
+            <p id="settings-status" class="status-line">正在读取设置…</p>
+        </div>
+    </section>
+
+    <section class="panel search-panel">
+        <div class="search-head">
+            <div class="panel-title">
+                <div class="panel-icon" aria-hidden="true">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+                    </svg>
+                </div>
+                <div>
+                    <h2>搜索书籍</h2>
+                    <p class="panel-desc">遇到安全验证时，请先在浏览器打开站点完成验证并更新 Cookie</p>
+                </div>
+            </div>
+        </div>
+        <div class="search-bar">
+            <svg class="search-bar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+            </svg>
+            <input id="search-input" class="search-input" type="search" spellcheck="false"
+                   placeholder="输入书名、作者或 ISBN，回车搜索" aria-label="搜索 Z-Library 书籍">
+            <span class="kbd-badge" aria-hidden="true">Ctrl K</span>
+            <button id="search-btn" class="primary-btn search-submit" type="button">
+                <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+                </svg>
+                搜索
+            </button>
+        </div>
+        <p id="search-status" class="status-line search-status"></p>
+    </section>
+
+    <div id="results" class="result-grid">
+        <div class="empty-state">
+            <div class="empty-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+                    <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+                </svg>
+            </div>
+            <strong>搜索 Z-Library</strong>
+            <span>输入书名、作者或 ISBN，找到的 EPUB / TXT 可以直接下载到本地书库。</span>
+        </div>
+    </div>
+
+    <div id="pager" class="pager" hidden>
+        <button id="prev-btn" class="mini-btn" type="button">← 上一页</button>
+        <span id="pager-info" class="pager-info"></span>
+        <button id="next-btn" class="mini-btn" type="button">下一页 →</button>
+    </div>
+</div>
+
+<div id="download-box" class="download-box" hidden>
+    <div class="download-head">
+        <div class="download-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+            </svg>
+        </div>
+        <div class="download-heading">
+            <h3 id="download-title">正在下载…</h3>
+            <p id="download-message"></p>
+        </div>
+        <button id="download-close" class="icon-close" type="button" aria-label="关闭下载提示" title="关闭">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M18 6 6 18"/><path d="m6 6 12 12"/>
+            </svg>
+        </button>
+    </div>
+    <div class="bar"><span id="download-bar"></span></div>
+    <div id="download-actions" class="download-actions" hidden>
+        <a id="download-read" class="mini-btn" href="#" hidden>
+            <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+                <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+            </svg>
+            去阅读
+        </a>
+    </div>
+</div>
+
+<script>
+(function () {
+    "use strict";
+
+    const state = {
+        settings: null,
+        query: "",
+        page: 1,
+        hasNext: false,
+        searching: false,
+        downloading: false,
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    const ICON_SEARCH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>';
+    const ICON_USER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
+    const ICON_DOWNLOAD = '<svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>';
+    const COVER_PALETTES = [
+        ["#6366f1", "#4338ca"],
+        ["#ec4899", "#9d174d"],
+        ["#0ea5e9", "#1d4ed8"],
+        ["#10b981", "#047857"],
+        ["#f59e0b", "#b45309"],
+        ["#8b5cf6", "#5b21b6"],
+        ["#ef4444", "#991b1b"],
+        ["#14b8a6", "#115e59"],
+    ];
+
+    function el(tag, cls, text) {
+        const node = document.createElement(tag);
+        if (cls) node.className = cls;
+        if (text !== undefined && text !== null) node.textContent = String(text);
+        return node;
+    }
+
+    function staticIcon(markup, cls) {
+        const span = document.createElement("span");
+        if (cls) span.className = cls;
+        span.innerHTML = markup;
+        return span;
+    }
+
+    async function api(path, options) {
+        const resp = await fetch(path, options);
+        let data = null;
+        try { data = await resp.json(); } catch (_) { /* ignore */ }
+        if (!resp.ok) {
+            throw new Error((data && data.detail) || ("请求失败 " + resp.status));
+        }
+        return data;
+    }
+
+    function toast(message) {
+        const old = document.querySelector(".toast");
+        if (old) old.remove();
+        const node = el("div", "toast", message);
+        document.body.appendChild(node);
+        setTimeout(() => node.remove(), 2600);
+    }
+
+    function setStatus(id, text, cls) {
+        const node = $(id);
+        node.textContent = text;
+        node.classList.remove("error", "ok", "warn");
+        if (cls) node.classList.add(cls);
+    }
+
+    function setConnPill(text, cls) {
+        const pill = $("conn-pill");
+        pill.classList.remove("ok", "warn", "error");
+        if (cls) pill.classList.add(cls);
+        $("conn-text").textContent = text;
+    }
+
+    function hashTitle(text) {
+        let hash = 2166136261;
+        for (let i = 0; i < text.length; i++) {
+            hash ^= text.charCodeAt(i);
+            hash = Math.imul(hash, 16777619);
+        }
+        return hash >>> 0;
+    }
+
+    function renderSettings(data) {
+        state.settings = data;
+        if (document.activeElement !== $("base-url")) {
+            $("base-url").value = data.base_url || "";
+        }
+        if (document.activeElement !== $("user-agent")) {
+            $("user-agent").value = data.user_agent || "";
+        }
+        $("user-agent").placeholder = data.default_user_agent || "留空使用默认 UA";
+        const hint = $("cookie-hint");
+        if (data.has_cookie) {
+            const sourceText = data.cookie_source === "env" ? "环境变量" : "设置文件";
+            hint.textContent = "已保存 " + data.cookie_count + " 项 Cookie（" + sourceText + "）。留空保存会保留现有 Cookie。";
+            $("cookie").placeholder = "已保存 Cookie；粘贴新的 Cookie 可覆盖";
+        } else {
+            hint.textContent = "尚未设置 Cookie。部分搜索或下载可能需要登录后的 Cookie。";
+            $("cookie").placeholder = "粘贴浏览器里的完整 Cookie，例如 remix_userid=...; remix_userkey=...; cf_clearance=...";
+        }
+        $("clear-cookie-btn").disabled = !data.has_cookie;
+        setConnPill(
+            data.has_cookie ? "Cookie 已配置" : "未配置 Cookie",
+            data.has_cookie ? "ok" : "warn"
+        );
+        setStatus(
+            "settings-status",
+            "当前地址：" + (data.base_url || data.default_base_url || "") +
+                (data.has_cookie ? " · Cookie 已配置" : " · Cookie 未配置"),
+            data.has_cookie ? "ok" : ""
+        );
+    }
+
+    async function loadSettings() {
+        try {
+            const data = await api("/api/zlibrary/settings");
+            renderSettings(data);
+        } catch (e) {
+            setConnPill("设置读取失败", "error");
+            setStatus("settings-status", e.message, "error");
+        }
+    }
+
+    async function saveSettings(payload, okMessage) {
+        $("save-btn").disabled = true;
+        setStatus("settings-status", "正在保存设置…", "");
+        try {
+            const data = await api("/api/zlibrary/settings", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload),
+            });
+            $("cookie").value = "";
+            renderSettings(data);
+            if (okMessage) toast(okMessage);
+        } catch (e) {
+            setStatus("settings-status", e.message, "error");
+        } finally {
+            $("save-btn").disabled = false;
+            $("clear-cookie-btn").disabled = !(state.settings && state.settings.has_cookie);
+        }
+    }
+
+    function onSave() {
+        const baseUrl = $("base-url").value.trim();
+        const cookie = $("cookie").value.trim();
+        const userAgent = $("user-agent").value.trim();
+        const payload = { user_agent: userAgent };
+        if (baseUrl) payload.base_url = baseUrl;
+        if (cookie) payload.cookie = cookie;
+        saveSettings(payload, "设置已保存");
+    }
+
+    function onClearCookie() {
+        saveSettings({ clear_cookie: true }, "Cookie 已清空");
+    }
+
+    async function onTest() {
+        const btn = $("test-btn");
+        btn.disabled = true;
+        setStatus("settings-status", "正在测试连接…", "");
+        try {
+            const data = await api("/api/zlibrary/test");
+            const cls = data.login ? "warn" : "ok";
+            setConnPill(data.login ? "连接正常 · 需登录" : "连接正常", cls);
+            setStatus(
+                "settings-status",
+                (data.message || "连接成功") + (data.title ? "（页面标题：" + data.title + "）" : ""),
+                cls
+            );
+        } catch (e) {
+            setConnPill("连接失败", "error");
+            setStatus("settings-status", e.message, "error");
+        } finally {
+            btn.disabled = false;
+        }
+    }
+
+    function coverNode(book) {
+        const wrapper = el("div", "cover-wrapper");
+        const cover = el("div", "cover");
+        const title = book.title || "未知书名";
+        const palette = COVER_PALETTES[hashTitle(title) % COVER_PALETTES.length];
+        cover.style.setProperty("--cover-from", palette[0]);
+        cover.style.setProperty("--cover-to", palette[1]);
+
+        const renderFallback = () => {
+            cover.textContent = "";
+            const box = el("div", "cover-fallback");
+            box.appendChild(el("span", "cover-fallback-title", title));
+            if (book.author) box.appendChild(el("span", "cover-fallback-author", book.author));
+            cover.appendChild(box);
+        };
+
+        if (book.cover_url) {
+            const img = document.createElement("img");
+            img.loading = "lazy";
+            img.alt = "";
+            img.referrerPolicy = "no-referrer";
+            img.src = book.cover_url;
+            img.onerror = renderFallback;
+            cover.appendChild(img);
+        } else {
+            renderFallback();
+        }
+        wrapper.appendChild(cover);
+        return wrapper;
+    }
+
+    function bookCard(book) {
+        const card = el("article", "book-card");
+        card.appendChild(coverNode(book));
+
+        const info = el("div", "book-info");
+        info.appendChild(el("h3", "book-name", book.title || "未知书名"));
+
+        const author = el("p", "book-author");
+        author.appendChild(staticIcon(ICON_USER));
+        author.appendChild(el("span", "", book.author || "未知作者"));
+        info.appendChild(author);
+
+        const tags = el("div", "book-tags");
+        const formatText = book.file_info || book.format;
+        if (formatText) tags.appendChild(el("span", "tag format", formatText));
+        if (book.year) tags.appendChild(el("span", "tag", book.year));
+        if (book.language) tags.appendChild(el("span", "tag", book.language));
+        if (tags.childNodes.length) info.appendChild(tags);
+
+        const actions = el("div", "card-actions");
+        const dlBtn = el("button", "download-btn");
+        dlBtn.type = "button";
+        dlBtn.title = "下载到本地书库";
+        dlBtn.appendChild(staticIcon(ICON_DOWNLOAD));
+        dlBtn.appendChild(el("span", "", "下载"));
+        dlBtn.addEventListener("click", () => startDownload(book));
+        actions.appendChild(dlBtn);
+        info.appendChild(actions);
+        card.appendChild(info);
+        return card;
+    }
+
+    function emptyState(iconMarkup, title, desc) {
+        const box = el("div", "empty-state");
+        const icon = el("div", "empty-icon");
+        icon.innerHTML = iconMarkup;
+        box.appendChild(icon);
+        box.appendChild(el("strong", "", title));
+        box.appendChild(el("span", "", desc));
+        return box;
+    }
+
+    function renderSkeleton(count) {
+        const results = $("results");
+        for (let i = 0; i < count; i++) {
+            const card = el("div", "skeleton-card");
+            card.appendChild(el("div", "skeleton-cover"));
+            card.appendChild(el("div", "skeleton-line"));
+            card.appendChild(el("div", "skeleton-line"));
+            card.appendChild(el("div", "skeleton-line short"));
+            results.appendChild(card);
+        }
+    }
+
+    function renderPager() {
+        const pager = $("pager");
+        if (!state.query) {
+            pager.hidden = true;
+            return;
+        }
+        pager.hidden = false;
+        $("pager-info").textContent = "第 " + state.page + " 页";
+        $("prev-btn").disabled = state.page <= 1 || state.searching;
+        $("next-btn").disabled = !state.hasNext || state.searching;
+    }
+
+    async function doSearch(page) {
+        if (state.searching) return;
+        const q = $("search-input").value.trim();
+        if (!q) { toast("请输入书名、作者或 ISBN"); return; }
+        state.query = q;
+        state.page = page || 1;
+        state.hasNext = false;
+        state.searching = true;
+        $("search-btn").disabled = true;
+        setStatus("search-status", "正在搜索…", "");
+        $("results").textContent = "";
+        renderSkeleton(8);
+        renderPager();
+        try {
+            const data = await api(
+                "/api/zlibrary/search?q=" + encodeURIComponent(q) + "&page=" + encodeURIComponent(state.page)
+            );
+            const books = data.books || [];
+            state.hasNext = !!data.has_next;
+            $("results").textContent = "";
+            setStatus(
+                "search-status",
+                books.length ? "找到 " + books.length + " 本" : "没有找到结果，试试换一个关键词。",
+                books.length ? "" : "warn"
+            );
+            if (!books.length) {
+                $("results").appendChild(emptyState(
+                    ICON_SEARCH,
+                    "没有找到相关书籍",
+                    "试试换一个关键词，或检查连接设置与 Cookie 是否可用。"
+                ));
+            } else {
+                books.forEach((book) => $("results").appendChild(bookCard(book)));
+            }
+        } catch (e) {
+            state.hasNext = false;
+            $("results").textContent = "";
+            $("results").appendChild(emptyState(
+                ICON_SEARCH,
+                "搜索暂时失败",
+                "请检查上方连接设置；如果站点触发验证，请先在浏览器完成验证并更新 Cookie。"
+            ));
+            setStatus("search-status", e.message, "error");
+        } finally {
+            state.searching = false;
+            $("search-btn").disabled = false;
+            renderPager();
+        }
+    }
+
+    let pollTimer = null;
+
+    function showDownload(job) {
+        const box = $("download-box");
+        box.hidden = false;
+        box.dataset.status = job.status;
+        const prefix = job.status === "error"
+            ? "下载失败：" : job.status === "done" ? "下载完成：" : "正在下载：";
+        $("download-title").textContent = prefix + (job.title || "");
+        const total = job.total || 0;
+        const percent = total ? Math.min(100, Math.round(job.done * 100 / total)) : 0;
+        $("download-bar").style.width = percent + "%";
+        const message = $("download-message");
+        if (job.status === "error") {
+            message.textContent = job.error || "未知错误";
+            message.classList.add("error");
+        } else {
+            message.classList.remove("error");
+            message.textContent = (job.message || "")
+                + (total ? "（" + job.done + " / " + total + "）" : "");
+        }
+        const read = $("download-read");
+        const actions = $("download-actions");
+        if (job.status === "done" && job.book_id) {
+            read.href = "/read/" + encodeURIComponent(job.book_id) + "/0";
+            read.hidden = false;
+            actions.hidden = false;
+        } else {
+            read.hidden = true;
+            actions.hidden = true;
+        }
+        state.downloading = job.status === "running";
+    }
+
+    async function pollJob(jobId) {
+        try {
+            const job = await api("/api/zlibrary/download/" + encodeURIComponent(jobId));
+            showDownload(job);
+            if (job.status === "running") {
+                pollTimer = setTimeout(() => pollJob(jobId), 1200);
+            } else {
+                pollTimer = null;
+                if (job.status === "done") {
+                    toast("《" + job.title + "》下载完成");
+                }
+            }
+        } catch (e) {
+            $("download-message").textContent = e.message;
+            $("download-message").classList.add("error");
+            $("download-box").dataset.status = "error";
+            pollTimer = null;
+            state.downloading = false;
+        }
+    }
+
+    async function startDownload(book) {
+        if (state.downloading) { toast("已有书籍正在下载，请稍候"); return; }
+        state.downloading = true;
+        const box = $("download-box");
+        box.hidden = false;
+        box.dataset.status = "running";
+        $("download-title").textContent = "正在下载：" + (book.title || "");
+        $("download-message").textContent = "正在提交下载任务…";
+        $("download-message").classList.remove("error");
+        $("download-bar").style.width = "0";
+        $("download-read").hidden = true;
+        $("download-actions").hidden = true;
+        try {
+            const job = await api("/api/zlibrary/download", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    title: book.title || "",
+                    book_url: book.book_url || "",
+                }),
+            });
+            state.downloading = true;
+            if (pollTimer) clearTimeout(pollTimer);
+            pollJob(job.job_id);
+        } catch (e) {
+            state.downloading = false;
+            box.dataset.status = "error";
+            $("download-title").textContent = "下载失败：" + (book.title || "");
+            $("download-message").textContent = e.message;
+            $("download-message").classList.add("error");
+        }
+    }
+
+    $("save-btn").addEventListener("click", onSave);
+    $("test-btn").addEventListener("click", onTest);
+    $("clear-cookie-btn").addEventListener("click", onClearCookie);
+    $("search-btn").addEventListener("click", () => doSearch(1));
+    $("search-input").addEventListener("keydown", (event) => {
+        if (event.key === "Enter") doSearch(1);
+    });
+    $("prev-btn").addEventListener("click", () => {
+        if (state.page > 1) doSearch(state.page - 1);
+    });
+    $("next-btn").addEventListener("click", () => {
+        if (state.hasNext) doSearch(state.page + 1);
+    });
+    $("download-close").addEventListener("click", () => { $("download-box").hidden = true; });
+    document.addEventListener("keydown", (event) => {
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+            event.preventDefault();
+            $("search-input").focus();
+            $("search-input").select();
+        }
+    });
+
+    loadSettings();
+})();
+</script>
+</body>
+</html>

@@ -22,6 +22,9 @@ reader3_sources/
 reader3_sources.json
 reader3_sources.json.bak*
 .reader3_sources.*.tmp
+# Z-Library 独立设置（可能包含浏览器 Cookie），不上传
+reader3_zlibrary.json
+.reader3_zlibrary.*.tmp
 
 # Rust 服务端构建产物
 rust/server/target/

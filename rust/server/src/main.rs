@@ -20,6 +20,7 @@ mod source_store;
 mod store;
 mod text;
 mod txt_import;
+mod zlibrary;
 
 use std::collections::HashMap;
 use std::net::SocketAddr;
@@ -43,13 +44,14 @@ use sha1::{Digest, Sha1};
 use book_source::RemoteBook;
 use source_rules::py_truthy;
 
-const TEMPLATES: [&str; 6] = [
+const TEMPLATES: [&str; 7] = [
     "library.html",
     "reader.html",
     "mini.html",
     "settings.html",
     "companion_admin.html",
     "sources.html",
+    "zlibrary.html",
 ];
 
 const MAX_IMPORT_BYTES: usize = 200 * 1024 * 1024;
@@ -99,6 +101,8 @@ pub(crate) struct AppState {
     pub(crate) import_lock: Arc<tokio::sync::Mutex<()>>,
     /// 与 server.py 的 `_SOURCE_JOBS` 对应：远程书源下载任务。
     source_jobs: Arc<Mutex<HashMap<String, SourceJob>>>,
+    /// Z-Library 下载任务（与远程书源任务分开管理）。
+    zlibrary_jobs: Arc<Mutex<HashMap<String, SourceJob>>>,
 }
 
 fn conflict(detail: &str) -> Response {
@@ -460,24 +464,32 @@ fn now_secs() -> f64 {
         .unwrap_or(0.0)
 }
 
-fn prune_source_jobs(state: &AppState) {
+fn prune_job_map(jobs: &Arc<Mutex<HashMap<String, SourceJob>>>) {
     let cutoff = now_secs() - SOURCE_JOB_TTL;
-    if let Ok(mut jobs) = state.source_jobs.lock() {
+    if let Ok(mut jobs) = jobs.lock() {
         jobs.retain(|_, job| {
             job.status == "running" || job.started_ts >= cutoff
         });
     }
 }
 
-fn downloading_book(state: &AppState, book_id: &str) -> bool {
-    state
-        .source_jobs
-        .lock()
+fn prune_source_jobs(state: &AppState) {
+    prune_job_map(&state.source_jobs);
+    prune_job_map(&state.zlibrary_jobs);
+}
+
+fn map_downloading_book(jobs: &Arc<Mutex<HashMap<String, SourceJob>>>, book_id: &str) -> bool {
+    jobs.lock()
         .map(|jobs| {
             jobs.values()
                 .any(|job| job.book_id == book_id && job.status == "running")
         })
         .unwrap_or(false)
+}
+
+fn downloading_book(state: &AppState, book_id: &str) -> bool {
+    map_downloading_book(&state.source_jobs, book_id)
+        || map_downloading_book(&state.zlibrary_jobs, book_id)
 }
 
 fn random_job_id() -> String {
@@ -699,6 +711,176 @@ async fn source_download_status(
     prune_source_jobs(&state);
     let snapshot = state
         .source_jobs
+        .lock()
+        .ok()
+        .and_then(|jobs| jobs.get(&job_id).map(SourceJob::snapshot));
+    match snapshot {
+        Some(job) => Json(job).into_response(),
+        None => not_found("下载任务不存在或已过期"),
+    }
+}
+
+// --- Z-Library（独立于远程书源） ---
+
+async fn zlibrary_view(State(state): State<AppState>) -> Response {
+    render(&state, "zlibrary.html", context! {})
+}
+
+async fn api_zlibrary_settings(State(state): State<AppState>) -> Response {
+    let root = state.root.clone();
+    match tokio::task::spawn_blocking(move || zlibrary::settings_status(&root)).await {
+        Ok(status) => Json(status).into_response(),
+        Err(err) => server_error(&format!("读取 Z-Library 设置失败：{err}")),
+    }
+}
+
+async fn update_zlibrary_settings(
+    State(state): State<AppState>,
+    payload: Json<Value>,
+) -> Response {
+    let root = state.root.clone();
+    let payload = payload.0;
+    match tokio::task::spawn_blocking(move || zlibrary::update_settings(&root, &payload)).await {
+        Ok(Ok(status)) => Json(status).into_response(),
+        Ok(Err(err)) => bad_request(&err.0),
+        Err(err) => server_error(&format!("保存 Z-Library 设置失败：{err}")),
+    }
+}
+
+async fn test_zlibrary(State(state): State<AppState>) -> Response {
+    let root = state.root.clone();
+    match tokio::task::spawn_blocking(move || zlibrary::test_connection(&root)).await {
+        Ok(Ok(result)) => Json(result).into_response(),
+        Ok(Err(err)) => bad_request(&err.0),
+        Err(err) => server_error(&format!("连接测试失败：{err}")),
+    }
+}
+
+#[derive(Deserialize, Default)]
+struct ZlibrarySearchQuery {
+    q: Option<String>,
+    page: Option<i64>,
+}
+
+async fn search_zlibrary(
+    State(state): State<AppState>,
+    Query(query): Query<ZlibrarySearchQuery>,
+) -> Response {
+    let q = query.q.unwrap_or_default().trim().to_string();
+    if q.is_empty() {
+        return bad_request("请输入搜索关键词");
+    }
+    if q.chars().count() > 100 {
+        return bad_request("关键词过长");
+    }
+    let page = query.page.unwrap_or(1).clamp(1, 50);
+    let root = state.root.clone();
+    match tokio::task::spawn_blocking(move || zlibrary::search(&root, &q, page)).await {
+        Ok(Ok(result)) => Json(result).into_response(),
+        Ok(Err(err)) => bad_request(&err.0),
+        Err(err) => server_error(&format!("搜索失败：{err}")),
+    }
+}
+
+async fn start_zlibrary_download(
+    State(state): State<AppState>,
+    payload: Json<Value>,
+) -> Response {
+    let payload = payload.0;
+    let title = source_text(payload.get("title"), 160);
+    let book_url = source_text(payload.get("book_url"), 2000);
+    if title.is_empty() || book_url.is_empty() {
+        return bad_request("书名和书籍链接不能为空");
+    }
+    if let Err(err) = book_source::validate_url(&book_url) {
+        return bad_request(&err.0);
+    }
+
+    let book_id = book_source::book_id_for_title(&title);
+    let output_dir = state.root.join(&book_id);
+    if output_dir.is_dir() {
+        return conflict(&format!("书库中已存在「{}」", title));
+    }
+    if downloading_book(&state, &book_id) {
+        return conflict("这本书正在下载中");
+    }
+
+    let job_id = random_job_id();
+    let job = SourceJob {
+        job_id: job_id.clone(),
+        status: "running".to_string(),
+        book_id: book_id.clone(),
+        title: title.clone(),
+        source: "Z-Library".to_string(),
+        done: 0,
+        total: 4,
+        message: "正在打开书籍页面…".to_string(),
+        error: String::new(),
+        chapters: None,
+        started_ts: now_secs(),
+    };
+    if let Ok(mut jobs) = state.zlibrary_jobs.lock() {
+        jobs.insert(job_id.clone(), job);
+    }
+
+    let jobs = state.zlibrary_jobs.clone();
+    let thread_job_id = job_id.clone();
+    let root = state.root.clone();
+    let thread_book_id = book_id.clone();
+    let thread_title = title.clone();
+    let thread_book_url = book_url;
+    std::thread::spawn(move || {
+        let progress = |done: usize, total: usize, message: &str| {
+            if let Ok(mut jobs) = jobs.lock() {
+                if let Some(job) = jobs.get_mut(&thread_job_id) {
+                    job.done = done;
+                    job.total = total;
+                    job.message = message.to_string();
+                }
+            }
+        };
+        let outcome = zlibrary::download_and_import(
+            &root,
+            &thread_book_id,
+            &thread_title,
+            &thread_book_url,
+            &progress,
+        );
+        if let Ok(mut jobs) = jobs.lock() {
+            if let Some(job) = jobs.get_mut(&thread_job_id) {
+                match outcome {
+                    Ok(result) => {
+                        job.status = "done".to_string();
+                        job.done = 4;
+                        job.total = 4;
+                        job.message = format!("下载完成，共 {} 章", result.chapters);
+                        job.chapters = Some(result.chapters);
+                    }
+                    Err(err) => {
+                        job.status = "error".to_string();
+                        job.error = err.0;
+                        job.message = "下载失败".to_string();
+                    }
+                }
+            }
+        }
+    });
+
+    Json(json!({
+        "job_id": job_id,
+        "book_id": book_id,
+        "title": title,
+    }))
+    .into_response()
+}
+
+async fn zlibrary_download_status(
+    State(state): State<AppState>,
+    AxPath(job_id): AxPath<String>,
+) -> Response {
+    prune_source_jobs(&state);
+    let snapshot = state
+        .zlibrary_jobs
         .lock()
         .ok()
         .and_then(|jobs| jobs.get(&job_id).map(SourceJob::snapshot));
@@ -995,6 +1177,18 @@ fn router(state: AppState) -> Router {
         .route("/settings", get(settings_view))
         .route("/companion", get(companion_admin_view))
         .route("/sources", get(sources_view))
+        .route("/zlibrary", get(zlibrary_view))
+        .route(
+            "/api/zlibrary/settings",
+            get(api_zlibrary_settings).post(update_zlibrary_settings),
+        )
+        .route("/api/zlibrary/test", get(test_zlibrary))
+        .route("/api/zlibrary/search", get(search_zlibrary))
+        .route("/api/zlibrary/download", post(start_zlibrary_download))
+        .route(
+            "/api/zlibrary/download/{job_id}",
+            get(zlibrary_download_status),
+        )
         .route("/api/settings/ai", get(api_ai_settings).post(not_implemented))
         .route("/api/companion/{book_id}", get(api_companion))
         .route(
@@ -1054,6 +1248,7 @@ async fn main() {
         env: Arc::new(env),
         import_lock: Arc::new(tokio::sync::Mutex::new(())),
         source_jobs: Arc::new(Mutex::new(HashMap::new())),
+        zlibrary_jobs: Arc::new(Mutex::new(HashMap::new())),
     };
 
     let port: u16 = std::env::var("READER3_PORT")
