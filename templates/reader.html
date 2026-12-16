@@ -1859,7 +1859,17 @@
     const countEl = document.getElementById("chapter-word-count");
     if (countEl) {
       const chars = (contentEl.innerText || "").replace(/\s/g, "").length;
-      countEl.textContent = chars > 0 ? "约 " + chars.toLocaleString("zh-CN") + " 字" : "";
+      if (chars > 0) {
+        const READ_CHARS_PER_MIN = 400;
+        const mins = Math.max(1, Math.round(chars / READ_CHARS_PER_MIN));
+        const timeText = mins < 60
+          ? mins + " 分钟"
+          : Math.floor(mins / 60) + " 小时" + (mins % 60 ? " " + (mins % 60) + " 分钟" : "");
+        countEl.textContent = "约 " + chars.toLocaleString("zh-CN") + " 字 · 预计阅读 " + timeText;
+        countEl.title = "预计阅读时间按每分钟约 " + READ_CHARS_PER_MIN + " 字估算";
+      } else {
+        countEl.textContent = "";
+      }
     }
   }
   if (quickNav && contentEl) {
