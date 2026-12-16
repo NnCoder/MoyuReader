@@ -131,18 +131,68 @@
     }
 
     const settings = readSettings();
+    let autoTone = "dark";          // 纯透明 + 自动：根据小窗背后桌面亮度切换，默认深色字
+    let samplingBackground = false;
+    let backgroundTimer = null;
+
+    function effectiveTone() {
+        if (settings.mode !== "clear") return "light";
+        if (settings.tone === "auto") return autoTone;
+        return settings.tone;
+    }
 
     function applyAppearance() {
         const clear = settings.mode === "clear";
         document.body.classList.toggle("clear", clear);
         document.body.classList.toggle("semi", !clear);
-        const tone = clear
-            ? (settings.tone === "auto" ? "dark" : settings.tone)
-            : "light";
+        const tone = effectiveTone();
         document.body.classList.toggle("tone-dark", tone === "dark");
         document.body.classList.toggle("tone-light", tone !== "dark");
         document.documentElement.style.setProperty("--mini-font", settings.font + "px");
         document.documentElement.style.setProperty("--mini-alpha", String(settings.bgAlpha / 100));
+    }
+
+    // 纯透明 + 自动：桌面端通过 Rust 采样小窗背后的桌面亮度，亮背景用深色字、暗背景用白字。
+    // 浏览器兜底环境无法读取桌面像素，保持默认的深色字 + 白色光晕。
+    function canAutoSample() {
+        return settings.mode === "clear" && settings.tone === "auto" && isTauri();
+    }
+
+    function sampleBackgroundTone() {
+        if (!canAutoSample() || samplingBackground) return;
+        samplingBackground = true;
+        let pending;
+        try {
+            pending = window.__TAURI__.core.invoke("sample_mini_background");
+        } catch (e) {
+            samplingBackground = false;
+            return;
+        }
+        Promise.resolve(pending).then(function (luminance) {
+            if (!canAutoSample()) return;
+            if (typeof luminance !== "number" || !isFinite(luminance)) return;
+            const next = luminance >= 128 ? "dark" : "light";
+            if (next !== autoTone) {
+                autoTone = next;
+                applyAppearance();
+            }
+        }).catch(function () {
+            // 旧版本桌面端没有该命令或采样失败时，保持默认深色字
+        }).then(function () {
+            samplingBackground = false;
+        });
+    }
+
+    function syncBackgroundWatch() {
+        if (canAutoSample()) {
+            sampleBackgroundTone();
+            if (!backgroundTimer) {
+                backgroundTimer = setInterval(sampleBackgroundTone, 800);
+            }
+        } else if (backgroundTimer) {
+            clearInterval(backgroundTimer);
+            backgroundTimer = null;
+        }
     }
 
     // ---------------- 分句 ----------------
@@ -470,11 +520,17 @@
             index = sentences.length ? clampIndex(Math.round(ratio * (sentences.length - 1))) : 0;
         }
         applyAppearance();
+        syncBackgroundWatch();
         render();
     });
 
+    window.addEventListener("resize", sampleBackgroundTone);
+    window.addEventListener("focus", sampleBackgroundTone);
+    document.addEventListener("visibilitychange", sampleBackgroundTone);
+
     bindCloseRequested();
     applyAppearance();
+    syncBackgroundWatch();
     render();
 })();
 </script>

@@ -374,6 +374,118 @@ async fn open_mini(
     Ok(())
 }
 
+/// 采样摸鱼小窗背后的桌面亮度（0–255，取窗口中位数，忽略小窗自身的文字像素），
+/// 用于纯透明模式下自动选择白字/深色字。非 Windows 或采样失败时返回 None。
+#[cfg(windows)]
+fn sample_mini_background_luminance(app: &tauri::AppHandle) -> Option<f64> {
+    use windows_sys::Win32::Graphics::Gdi::{
+        BitBlt, CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GetDC, ReleaseDC,
+        SelectObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, SRCCOPY,
+    };
+
+    let mini = app.get_webview_window(MINI_LABEL)?;
+    let pos = mini.outer_position().ok()?;
+    let size = mini.outer_size().ok()?;
+    let width = size.width as i32;
+    let height = size.height as i32;
+    if width <= 0 || height <= 0 {
+        return None;
+    }
+
+    unsafe {
+        let screen = GetDC(std::ptr::null_mut());
+        if screen.is_null() {
+            return None;
+        }
+        let mem = CreateCompatibleDC(screen);
+        if mem.is_null() {
+            ReleaseDC(std::ptr::null_mut(), screen);
+            return None;
+        }
+
+        let mut bmi: BITMAPINFO = std::mem::zeroed();
+        bmi.bmiHeader = BITMAPINFOHEADER {
+            biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: width,
+            biHeight: -height,
+            biPlanes: 1,
+            biBitCount: 32,
+            biCompression: BI_RGB,
+            biSizeImage: 0,
+            biXPelsPerMeter: 0,
+            biYPelsPerMeter: 0,
+            biClrUsed: 0,
+            biClrImportant: 0,
+        };
+        let mut bits: *mut std::ffi::c_void = std::ptr::null_mut();
+        let bmp = CreateDIBSection(
+            mem,
+            &bmi,
+            DIB_RGB_COLORS,
+            &mut bits,
+            std::ptr::null_mut(),
+            0,
+        );
+        if bmp.is_null() || bits.is_null() {
+            DeleteDC(mem);
+            ReleaseDC(std::ptr::null_mut(), screen);
+            return None;
+        }
+
+        let old = SelectObject(mem, bmp);
+        let copied = BitBlt(mem, 0, 0, width, height, screen, pos.x, pos.y, SRCCOPY);
+        let luminance = if copied != 0 {
+            let pixels =
+                std::slice::from_raw_parts(bits as *const u8, (width as usize) * (height as usize) * 4);
+            let step_x = (width / 48).max(1) as usize;
+            let step_y = (height / 24).max(1) as usize;
+            let mut values = Vec::new();
+            let mut y = 0usize;
+            while y < height as usize {
+                let row = y * width as usize * 4;
+                let mut x = 0usize;
+                while x < width as usize {
+                    let i = row + x * 4;
+                    let b = pixels[i] as u32;
+                    let g = pixels[i + 1] as u32;
+                    let r = pixels[i + 2] as u32;
+                    values.push((2126 * r + 7152 * g + 722 * b) / 10000);
+                    x += step_x;
+                }
+                y += step_y;
+            }
+            if values.is_empty() {
+                None
+            } else {
+                // 取中位数：小窗里的文字只占少数像素，不会把结果带偏
+                values.sort_unstable();
+                Some(values[values.len() / 2] as f64)
+            }
+        } else {
+            None
+        };
+
+        SelectObject(mem, old);
+        DeleteObject(bmp);
+        DeleteDC(mem);
+        ReleaseDC(std::ptr::null_mut(), screen);
+        luminance
+    }
+}
+
+#[tauri::command]
+async fn sample_mini_background(app: tauri::AppHandle) -> Option<f64> {
+    #[cfg(windows)]
+    {
+        sample_mini_background_luminance(&app)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = app;
+        None
+    }
+}
+
 #[tauri::command]
 async fn exit_mini(app: tauri::AppHandle, main_url: Option<String>) -> Result<(), String> {
     if let Some(mini) = app.get_webview_window(MINI_LABEL) {
@@ -573,7 +685,11 @@ pub fn run() {
                 })
                 .build(),
         )
-        .invoke_handler(tauri::generate_handler![open_mini, exit_mini])
+        .invoke_handler(tauri::generate_handler![
+            open_mini,
+            exit_mini,
+            sample_mini_background
+        ])
         .manage(ServerState::default())
         .setup(|app| {
             let shortcut = Shortcut::new(Some(Modifiers::ALT), Code::KeyM);

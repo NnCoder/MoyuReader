@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-sample-mini-background"
+description = "Enables the sample_mini_background command without any pre-configured scope."
+commands.allow = ["sample_mini_background"]
+
+[[permission]]
+identifier = "deny-sample-mini-background"
+description = "Denies the sample_mini_background command without any pre-configured scope."
+commands.deny = ["sample_mini_background"]
