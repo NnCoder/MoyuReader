@@ -48,9 +48,9 @@
     #controls {
         position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
         display: flex; flex-direction: column; gap: 4px;
-        opacity: 0; transition: opacity .15s ease;
+        opacity: 0; pointer-events: none; transition: opacity .15s ease;
     }
-    #strip:hover #controls, #strip:focus-within #controls { opacity: 1; }
+    #controls.visible { opacity: 1; pointer-events: auto; }
     #controls button {
         width: 24px; height: 24px; padding: 0; border-radius: 50%;
         display: flex; align-items: center; justify-content: center;
@@ -62,6 +62,11 @@
     #controls button:hover { filter: brightness(1.15); }
     #controls button.off { opacity: .45; filter: grayscale(1); }
     #controls button.off:hover { opacity: .8; }
+    /* 置顶图标默认转灰并降低存在感，避免红色图钉抢眼 */
+    #controls #btn-pin { opacity: .72; filter: grayscale(1); }
+    #controls #btn-pin:hover { opacity: 1; filter: grayscale(1) brightness(1.15); }
+    #controls #btn-pin.off { opacity: .4; }
+    #controls #btn-pin.off:hover { opacity: .72; }
 
     #toast {
         position: fixed; left: 50%; bottom: 8px; transform: translateX(-50%);
@@ -543,6 +548,19 @@
     });
 
     document.getElementById("btn-main").addEventListener("click", exitToMain);
+
+    // 只有鼠标移到右侧按钮区域时才显示置顶/缩小到托盘/回主界面按钮，窗口聚焦时不显示
+    const controlsEl = document.getElementById("controls");
+    const CONTROLS_ZONE_WIDTH = 64;
+    function setControlsVisible(visible) {
+        controlsEl.classList.toggle("visible", visible);
+    }
+    window.addEventListener("mousemove", function (e) {
+        setControlsVisible(e.clientX >= window.innerWidth - CONTROLS_ZONE_WIDTH);
+    }, { passive: true });
+    document.addEventListener("mouseleave", function () {
+        setControlsVisible(false);
+    });
 
     const pinBtn = document.getElementById("btn-pin");
     if (!isTauri() || !window.__TAURI__.window) {
