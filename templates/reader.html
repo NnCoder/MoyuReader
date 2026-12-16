@@ -1913,6 +1913,8 @@
 
   let companionState = null;
   let selectedChar = null;
+  let selectedByUser = false;
+  let autoSelectionTimer = null;
   let activeTab = "chars";
   let graphHistory = [];
   let graphPos = -1;
@@ -2105,6 +2107,7 @@
   }
 
   function selectCharacter(name, open) {
+    selectedByUser = true;
     setCenter(name);
     if (open && !document.body.classList.contains("novel-mode")) setNovelMode(true);
     else renderPanel();
@@ -2215,8 +2218,69 @@
   function hideCharPopup() { popupEl.style.display = "none"; }
 
   // ---------- 关系图（SVG 星形 ego-graph，可放大） ----------
-  // 关系图默认留空：只有用户点了某个角色（正文高亮、时间线标签或关系图节点）才展示。
-  // 不再自动回退到主角/第一个角色，避免一打开面板就出现一张「默认」关系图。
+  // 未手动选择角色时默认跟随当前阅读位置出现的人物；用户点击角色后固定为该角色。
+  const mainScroller = document.getElementById("main");
+
+  function characterAtReadingPosition() {
+    const container = document.querySelector(".book-content");
+    if (!container) return null;
+    const mentions = container.querySelectorAll(".char-mention[data-char]");
+    if (!mentions.length) return null;
+    const scrollerRect = mainScroller ? mainScroller.getBoundingClientRect() : null;
+    const top = scrollerRect ? scrollerRect.top : 0;
+    const bottom = scrollerRect ? scrollerRect.bottom : window.innerHeight;
+    const height = Math.max(1, bottom - top);
+    // 以阅读区上部约四分之一处作为「正在读」的焦点行，取附近最近的角色名。
+    const focusY = top + Math.max(80, Math.min(height * 0.26, height - 80));
+    let bestVisible = null;
+    let bestVisibleDistance = Infinity;
+    let bestAny = null;
+    let bestAnyDistance = Infinity;
+    mentions.forEach((el) => {
+      const name = el.getAttribute("data-char");
+      if (!name || !charExists(name)) return;
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 && rect.height === 0) return;
+      let distance = 0;
+      if (rect.bottom < focusY) distance = focusY - rect.bottom;
+      else if (rect.top > focusY) distance = rect.top - focusY;
+      if (distance < bestAnyDistance) {
+        bestAnyDistance = distance;
+        bestAny = name;
+      }
+      const visible = rect.bottom > top && rect.top < bottom;
+      if (visible && distance < bestVisibleDistance) {
+        bestVisibleDistance = distance;
+        bestVisible = name;
+      }
+    });
+    return bestVisible || bestAny;
+  }
+
+  function applyAutoSelection() {
+    if (selectedByUser) return false;
+    if (!companionState || !caughtUp()) return false;
+    if (!document.body.classList.contains("novel-mode")) return false;
+    const name = characterAtReadingPosition();
+    if (!name || !charExists(name) || name === selectedChar) return false;
+    selectedChar = name;
+    graphHistory = [name];
+    graphPos = 0;
+    return true;
+  }
+
+  function scheduleAutoSelectionUpdate() {
+    if (selectedByUser || !document.body.classList.contains("novel-mode")) return;
+    if (autoSelectionTimer) clearTimeout(autoSelectionTimer);
+    autoSelectionTimer = setTimeout(() => {
+      autoSelectionTimer = null;
+      if (!applyAutoSelection()) return;
+      renderPanel();
+      if (overlayEl.style.display === "flex") renderOverlay();
+      updateBackButtons();
+    }, 120);
+  }
+
   function getCenter() {
     if (!companionState || !selectedChar) return null;
     const center = (companionState.characters || []).find(c => c.name === selectedChar);
@@ -2246,12 +2310,14 @@
   }
 
   function jumpTo(name) {
+    selectedByUser = true;
     setCenter(name);
     refreshGraphViews();
   }
 
   function goBack() {
     if (graphPos <= 0) return;
+    selectedByUser = true;
     graphPos--;
     selectedChar = graphHistory[graphPos];
     refreshGraphViews();
@@ -2801,10 +2867,13 @@
   function applyState() {
     if (caughtUp()) {
       if (companionState && companionState.characters) highlightCharacters(companionState.characters);
+      applyAutoSelection();
     } else {
       unwrapHighlights();
     }
     renderPanel();
+    updateBackButtons();
+    if (overlayEl.style.display === "flex") renderOverlay();
   }
 
   // ---------- AI 分析 ----------
@@ -2893,6 +2962,9 @@
     if (!popupEl.contains(e.target) && !e.target.closest(".char-mention")) hideCharPopup();
   });
   document.addEventListener("scroll", hideCharPopup, true);
+  if (mainScroller) mainScroller.addEventListener("scroll", scheduleAutoSelectionUpdate, { passive: true });
+  else window.addEventListener("scroll", scheduleAutoSelectionUpdate, { passive: true });
+  window.addEventListener("resize", scheduleAutoSelectionUpdate, { passive: true });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") { hideCharPopup(); closeGraphOverlay(); }
   });
