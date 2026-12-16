@@ -1086,6 +1086,13 @@
           <option value="clear">纯透明</option>
         </select>
       </label>
+      <label>文字颜色
+        <select id="md-tone">
+          <option value="auto">自动</option>
+          <option value="light">白色</option>
+          <option value="dark">深色</option>
+        </select>
+      </label>
       <label id="md-alpha-row">遮罩透明度
         <span class="md-range"><input type="range" id="md-alpha" min="20" max="80" step="5" value="40"><span id="md-alpha-val">40%</span></span>
       </label>
@@ -1273,6 +1280,7 @@
   // ---------- 进入摸鱼前的弹窗：操作提示 + 快速设置，确认后进入 ----------
   const miniDialog = document.getElementById("mini-dialog");
   const mdMode = document.getElementById("md-mode");
+  const mdTone = document.getElementById("md-tone");
   const mdAlpha = document.getElementById("md-alpha");
   const mdFont = document.getElementById("md-font");
   const mdMaxLen = document.getElementById("md-maxlen");
@@ -1292,13 +1300,17 @@
     document.getElementById("md-maxlen-val").textContent = mdInt(mdMaxLen.value, MINI_DEFAULTS.maxLen, 30, 120) + " 字";
     document.getElementById("md-width-val").textContent = mdInt(mdWidth.value, MINI_DEFAULTS.width, 360, 900) + " px";
     const clear = mdMode.value === "clear";
+    const toneSel = ["auto", "light", "dark"].indexOf(mdTone.value) >= 0 ? mdTone.value : "auto";
+    const tone = clear ? (toneSel === "auto" ? "dark" : toneSel) : "light";
     mdAlpha.disabled = clear;
     document.getElementById("md-alpha-row").classList.toggle("md-disabled", clear);
     if (mdPreview) {
       mdPreview.style.fontSize = mdInt(mdFont.value, MINI_DEFAULTS.font, 16, 34) + "px";
       mdPreview.style.background = clear ? "transparent" : "rgba(18, 20, 24, " + (alpha / 100) + ")";
-      mdPreview.style.color = clear ? "#2c2c2c" : "#fff";
-      mdPreview.style.textShadow = clear ? "0 0 6px rgba(255,255,255,.9), 0 0 2px #fff" : "none";
+      mdPreview.style.color = tone === "dark" ? "#17191f" : "#fff";
+      mdPreview.style.textShadow = tone === "dark"
+        ? "0 1px 2px rgba(255,255,255,.95), 0 0 10px rgba(255,255,255,.9)"
+        : (clear ? "0 1px 3px rgba(0,0,0,.9), 0 0 10px rgba(0,0,0,.6)" : "none");
       mdPreview.style.border = clear ? "1px dashed var(--border-strong)" : "none";
     }
   }
@@ -1306,6 +1318,7 @@
   function fillMiniDialog() {
     const raw = readMiniRaw();
     mdMode.value = raw.mode === "clear" ? "clear" : "semi";
+    mdTone.value = ["auto", "light", "dark"].indexOf(raw.tone) >= 0 ? raw.tone : MINI_DEFAULTS.tone;
     mdAlpha.value = mdInt(raw.bgAlpha, MINI_DEFAULTS.bgAlpha, 20, 80);
     mdFont.value = mdInt(raw.font, MINI_DEFAULTS.font, 16, 34);
     mdMaxLen.value = mdInt(raw.maxLen, MINI_DEFAULTS.maxLen, 30, 120);
@@ -1317,6 +1330,7 @@
   function saveMiniDialog() {
     const next = Object.assign({}, readMiniRaw(), {
       mode: mdMode.value === "clear" ? "clear" : "semi",
+      tone: ["auto", "light", "dark"].indexOf(mdTone.value) >= 0 ? mdTone.value : MINI_DEFAULTS.tone,
       bgAlpha: mdInt(mdAlpha.value, MINI_DEFAULTS.bgAlpha, 20, 80),
       font: mdInt(mdFont.value, MINI_DEFAULTS.font, 16, 34),
       maxLen: mdInt(mdMaxLen.value, MINI_DEFAULTS.maxLen, 30, 120),
@@ -1343,7 +1357,7 @@
 
   if (miniDialog) {
     [mdAlpha, mdFont, mdMaxLen, mdWidth].forEach((el) => el.addEventListener("input", updateMiniDialogPreview));
-    mdMode.addEventListener("change", updateMiniDialogPreview);
+    [mdMode, mdTone].forEach((el) => el.addEventListener("change", updateMiniDialogPreview));
     document.getElementById("md-enter").addEventListener("click", () => {
       saveMiniDialog();
       miniDialog.close();
