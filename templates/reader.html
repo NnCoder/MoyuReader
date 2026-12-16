@@ -855,8 +855,8 @@
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 12c.94-3.46 4.94-6 8.5-6 3.56 0 6.06 2.54 7 6-.94 3.47-3.44 6-7 6s-7.56-2.53-8.5-6Z"/><circle cx="16.5" cy="12" r=".6" fill="currentColor" stroke="none"/><path d="M7 10.67C7 8 5.58 5.97 2.73 5.5c-1 1.5-1 5 .23 6.5-1.24 1.5-1.24 5-.23 6.5C5.58 18.03 7 16 7 13.33"/></svg>
                 <span class="rb-text">摸鱼</span>
             </button>
-            <button type="button" class="rb-btn" id="quick-nav-toggle" title="翻页与阅读设置"
-                    aria-label="翻页与阅读设置" aria-expanded="false">
+            <button type="button" class="rb-btn" id="quick-nav-toggle" title="阅读设置"
+                    aria-label="阅读设置" aria-expanded="false">
                 <span class="rb-aa" aria-hidden="true">Aa</span>
             </button>
             <button type="button" class="rb-btn" id="novel-toggle" title="小说模式">
@@ -1183,6 +1183,8 @@
 
   // 快速翻页面板关闭时一并收起阅读设置
   window.reader3CloseReadingSettings = () => setOpen(false);
+  // 顶部栏 Aa 直接打开阅读设置（快速翻页面板作为定位容器同时展开）
+  window.reader3OpenReadingSettings = () => setOpen(true);
 
   panel.querySelectorAll(".rs-theme").forEach(btn => {
     btn.addEventListener("click", () => {
@@ -1826,7 +1828,15 @@
   if (quickNavToggle) {
     quickNavToggle.addEventListener("click", (e) => {
       e.stopPropagation();
-      setQuickNav(!quickNav.classList.contains("open"));
+      const settingsOpen = document.getElementById("reading-settings").classList.contains("open");
+      if (!quickNav.classList.contains("open") || !settingsOpen) {
+        setQuickNav(true);
+        if (typeof window.reader3OpenReadingSettings === "function") {
+          window.reader3OpenReadingSettings();
+        }
+      } else {
+        setQuickNav(false);
+      }
     });
   }
 
