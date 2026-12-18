@@ -20,6 +20,7 @@
     "core:window:allow-set-always-on-top",
     "allow-open-mini",
     "allow-exit-mini",
-    "allow-sample-mini-background"
+    "allow-sample-mini-background",
+    "allow-start-mini-drag"
   ]
 }

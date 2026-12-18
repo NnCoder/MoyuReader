@@ -8,6 +8,8 @@ use tauri::{
     Manager, PhysicalPosition, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent,
 };
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+#[cfg(windows)]
+use windows_sys::Win32::Foundation::HWND;
 
 const DEFAULT_SERVER_PORT: u16 = 8123;
 const MINI_LABEL: &str = "mini";
@@ -595,7 +597,6 @@ async fn exit_mini(app: tauri::AppHandle, main_url: Option<String>) -> Result<()
 /// 这样桌面上仍能看到小窗，切换到其他应用时它又会被正常遮挡。
 #[cfg(windows)]
 fn spawn_mini_desktop_watch(app: tauri::AppHandle) {
-    use windows_sys::Win32::Foundation::HWND;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         GetClassNameW, GetForegroundWindow, GetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE,
         HWND_NOTOPMOST, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE,
@@ -654,6 +655,74 @@ fn spawn_mini_desktop_watch(app: tauri::AppHandle) {
             raised_for_desktop = true;
         }
     });
+}
+
+/// 手动拖动摸鱼小窗（替代 `data-tauri-drag-region` 触发的 `start_dragging`）。
+///
+/// Windows 下 tao 的 `drag_window` 在窗口刚 hide/show 时可能进入不了系统移动循环，
+/// 内部 `dragging` 标志一直保持 true，之后所有 `start_dragging` 都会被忽略（窗口再也拖不动）。
+/// 这里改为在独立线程里跟随光标直接 `SetWindowPos`，不依赖 tao 的拖拽状态，左键松开即结束。
+#[tauri::command]
+async fn start_mini_drag(window: tauri::WebviewWindow) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        // HWND 是裸指针，不是 Send；在线程间用 usize 传递，回到线程内再还原。
+        let hwnd = window.hwnd().map_err(|err| err.to_string())?.0 as usize;
+        std::thread::spawn(move || mini_drag_loop(hwnd as HWND));
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        window.start_dragging().map_err(|err| err.to_string())
+    }
+}
+
+#[cfg(windows)]
+fn mini_drag_loop(hwnd: HWND) {
+    use windows_sys::Win32::Foundation::{POINT, RECT};
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetCursorPos, GetWindowRect, SetWindowPos, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER,
+    };
+
+    unsafe {
+        let mut start_cursor = POINT { x: 0, y: 0 };
+        let mut rect = RECT {
+            left: 0,
+            top: 0,
+            right: 0,
+            bottom: 0,
+        };
+        if GetCursorPos(&mut start_cursor) == 0 || GetWindowRect(hwnd, &mut rect) == 0 {
+            return;
+        }
+        let (win_x, win_y) = (rect.left, rect.top);
+        let mut last = (win_x, win_y);
+        loop {
+            if (GetAsyncKeyState(VK_LBUTTON as i32) as u16 & 0x8000) == 0 {
+                break;
+            }
+            let mut cursor = POINT { x: 0, y: 0 };
+            if GetCursorPos(&mut cursor) == 0 {
+                break;
+            }
+            let x = win_x + (cursor.x - start_cursor.x);
+            let y = win_y + (cursor.y - start_cursor.y);
+            if (x, y) != last {
+                SetWindowPos(
+                    hwnd,
+                    std::ptr::null_mut(),
+                    x,
+                    y,
+                    0,
+                    0,
+                    SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+                );
+                last = (x, y);
+            }
+            std::thread::sleep(Duration::from_millis(8));
+        }
+    }
 }
 
 /// Alt+M：
@@ -839,7 +908,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             open_mini,
             exit_mini,
-            sample_mini_background
+            sample_mini_background,
+            start_mini_drag
         ])
         .manage(ServerState::default())
         .setup(|app| {

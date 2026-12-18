@@ -79,9 +79,9 @@
 </style>
 </head>
 <body class="semi tone-light">
-<div id="strip" data-tauri-drag-region>
-    <div id="sentence" data-tauri-drag-region>…</div>
-    <div id="meta" data-tauri-drag-region></div>
+<div id="strip">
+    <div id="sentence">…</div>
+    <div id="meta"></div>
     <div id="controls">
         <button type="button" id="btn-tray" title="缩小到托盘，点托盘图标恢复" aria-label="缩小到托盘">-</button>
         <button type="button" id="btn-pin" title="取消置顶" aria-label="取消置顶">📌</button>
@@ -616,6 +616,17 @@
         applyWindowPin();
         syncBackgroundWatch();
         render();
+    });
+
+    // 手动拖动小窗：不用 data-tauri-drag-region / startDragging。
+    // Windows 下 tao 在窗口 hide/show 后可能卡住拖拽状态，导致 Alt+M 显示回来后再也拖不动；
+    // 改用 Rust 命令在独立线程里跟随光标移动窗口。
+    document.getElementById("strip").addEventListener("mousedown", function (e) {
+        if (e.button !== 0) return;
+        if (e.target && e.target.closest && e.target.closest("#controls")) return;
+        if (!isTauri()) return;
+        e.preventDefault();
+        window.__TAURI__.core.invoke("start_mini_drag").catch(function () {});
     });
 
     window.addEventListener("resize", sampleBackgroundTone);
