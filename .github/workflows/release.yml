@@ -60,7 +60,6 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist-windows | Out-Null
-          Copy-Item "rust/server/target/release/reader3-server.exe" "dist-windows/MoyuReader-server-windows-x64.exe"
           Get-ChildItem "desktop/src-tauri/target/release/bundle/nsis/*.exe" -ErrorAction SilentlyContinue | ForEach-Object {
             Copy-Item $_.FullName "dist-windows/$($_.Name)"
           }
