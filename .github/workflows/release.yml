@@ -75,7 +75,7 @@ jobs:
           path: dist-windows/*
 
   build-android:
-    name: Build Android (arm64)
+    name: Build Android (Universal)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -108,16 +108,16 @@ jobs:
           sdkmanager "platform-tools" "build-tools;35.0.0" "ndk;27.2.12479018"
           echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
 
-      - name: Setup Rust (Android aarch64)
+      - name: Setup Rust (Android all ABIs)
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-linux-android
+          targets: aarch64-linux-android, armv7-linux-androideabi, x86_64-linux-android, i686-linux-android
 
       - name: Install desktop dependencies
         run: pnpm --dir desktop install --frozen-lockfile
 
-      - name: Build Android APK
-        run: pnpm --dir desktop run tauri android build --apk --target aarch64
+      - name: Build Android Universal APK
+        run: pnpm --dir desktop run tauri android build --apk
 
       - name: Sign & collect Android APK
         env:
@@ -127,7 +127,10 @@ jobs:
           ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
         run: |
           mkdir -p dist-android
-          RAW_APK=$(find desktop/src-tauri/gen/android/app/build/outputs/apk -name "*release*.apk" | head -n 1)
+          RAW_APK=$(find desktop/src-tauri/gen/android/app/build/outputs/apk -name "*universal*release*.apk" | head -n 1)
+          if [ -z "$RAW_APK" ]; then
+            RAW_APK=$(find desktop/src-tauri/gen/android/app/build/outputs/apk -name "*release*.apk" | head -n 1)
+          fi
           if [ -z "$RAW_APK" ]; then
             echo "No release APK found!"
             find desktop/src-tauri/gen/android/app/build/outputs/apk -type f
@@ -154,7 +157,7 @@ jobs:
               -validity 10000 -dname "CN=MoyuReader,O=MoyuReader,C=CN"
           fi
 
-          OUT_APK="dist-android/MoyuReader-android-arm64.apk"
+          OUT_APK="dist-android/MoyuReader-android-universal.apk"
           "$BUILD_TOOLS/apksigner" sign \
             --ks "$KEYSTORE_PATH" \
             --ks-pass "pass:$KS_PASS" \
