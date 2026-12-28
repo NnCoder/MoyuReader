@@ -137,3 +137,118 @@ pub fn ai_status(root: &Path) -> AiStatus {
         base_url: cfg.base_url,
     }
 }
+
+fn clean_text(value: &Value, name: &str, max_len: usize) -> Result<String, String> {
+    let Some(text) = value.as_str() else {
+        return Err(format!("{name} 必须是字符串"));
+    };
+    let text = text.trim();
+    if text.chars().count() > max_len {
+        return Err(format!("{name} 过长（最多 {max_len} 个字符）"));
+    }
+    Ok(text.to_string())
+}
+
+fn write_settings(root: &Path, data: &Value) -> Result<(), String> {
+    let path = settings_path(root);
+    let folder = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    fs::create_dir_all(folder).map_err(|err| format!("保存设置失败：{err}"))?;
+    let mut bytes = serde_json::to_vec_pretty(data).map_err(|err| format!("保存设置失败：{err}"))?;
+    bytes.push(b'\n');
+
+    use std::io::Write;
+    let mut tmp = tempfile::Builder::new()
+        .prefix(".reader3_settings.")
+        .suffix(".tmp")
+        .tempfile_in(folder)
+        .map_err(|err| format!("保存设置失败：{err}"))?;
+    tmp.write_all(&bytes)
+        .map_err(|err| format!("保存设置失败：{err}"))?;
+    tmp.flush().map_err(|err| format!("保存设置失败：{err}"))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(tmp.path(), fs::Permissions::from_mode(0o600));
+    }
+
+    // Windows 上目标文件可能正被读取/杀毒软件扫描，replace 偶尔会失败，短暂重试。
+    let mut file = tmp;
+    for attempt in 0..5 {
+        match file.persist(&path) {
+            Ok(_) => return Ok(()),
+            Err(err) => {
+                file = err.file;
+                if attempt == 4 {
+                    return Err(format!("保存设置失败：{}", err.error));
+                }
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// 对应 settings.update_ai_settings：保持其它字段不变，只更新传入的 AI 字段。
+/// `None` 表示保持原值；空字符串表示清除已保存值（回退到环境变量）。
+pub fn update_ai_settings(
+    root: &Path,
+    api_key: Option<&Value>,
+    model: Option<&Value>,
+    base_url: Option<&Value>,
+) -> Result<AiStatus, String> {
+    let mut data = read(root);
+    if !data.is_object() {
+        data = Value::Object(Default::default());
+    }
+    let root_map = data.as_object_mut().expect("data 已确保是对象");
+    let mut ai = root_map
+        .get("ai")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+
+    if let Some(value) = api_key.filter(|value| !value.is_null()) {
+        let key = clean_text(value, "API Key", 512)?;
+        if key.contains('\r') || key.contains('\n') {
+            return Err("API Key 不能包含换行".to_string());
+        }
+        if key.is_empty() {
+            ai.remove("api_key");
+        } else {
+            ai.insert("api_key".to_string(), Value::String(key));
+        }
+    }
+
+    if let Some(value) = model.filter(|value| !value.is_null()) {
+        let name = clean_text(value, "模型名", 100)?;
+        if name.is_empty() {
+            ai.remove("model");
+        } else {
+            ai.insert("model".to_string(), Value::String(name));
+        }
+    }
+
+    if let Some(value) = base_url.filter(|value| !value.is_null()) {
+        let url = clean_text(value, "API 地址", 500)?
+            .trim_end_matches('/')
+            .to_string();
+        if !url.is_empty()
+            && !url.starts_with("http://")
+            && !url.starts_with("https://")
+        {
+            return Err("API 地址必须以 http:// 或 https:// 开头".to_string());
+        }
+        if url.is_empty() {
+            ai.remove("base_url");
+        } else {
+            ai.insert("base_url".to_string(), Value::String(url));
+        }
+    }
+
+    root_map.insert("ai".to_string(), Value::Object(ai));
+    write_settings(root, &data)?;
+    Ok(ai_status(root))
+}

@@ -1,11 +1,12 @@
 //! 书库读取：manifest.json + chapters/NNNN.html（与 book_store.py 的读取语义一致）。
 //!
-//! 阶段 1 只读新版格式（manifest v4）；旧版 `book.pkl` 需要先用 Python 版迁移。
+//! 旧版 `book.pkl` 在首次加载时由 `legacy` 模块自动迁移成 manifest v4（保留 .bak）。
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
@@ -113,15 +114,72 @@ pub fn cover_version(path: &Path) -> u64 {
 }
 
 const COVER_PALETTES: [(&str, &str); 8] = [
-    ("#d63384", "#7c3aed"),
-    ("#f97316", "#db2777"),
-    ("#0ea5e9", "#2563eb"),
-    ("#10b981", "#0f766e"),
-    ("#8b5cf6", "#4f46e5"),
-    ("#f59e0b", "#b45309"),
-    ("#ef4444", "#991b1b"),
-    ("#14b8a6", "#0e7490"),
+    ("#354763", "#233044"),
+    ("#3b5c4f", "#263f35"),
+    ("#7d4238", "#562922"),
+    ("#6e3540", "#4a2029"),
+    ("#6c5643", "#49382a"),
+    ("#564d65", "#383145"),
+    ("#3d5a6c", "#263d4b"),
+    ("#444952", "#2b2f36"),
 ];
+
+// --- 书籍目录（data/）与 ID 生成 ---
+
+/// 书库根目录：所有书籍都存放在 `<repo>/data/<id>/`，与源码、配置等其它文件隔离开。
+pub const BOOKS_DIR_NAME: &str = "data";
+
+pub fn books_dir(root: &Path) -> PathBuf {
+    root.join(BOOKS_DIR_NAME)
+}
+
+/// xorshift64* 伪随机数（仅用于生成书籍 ID，非加密用途）。
+fn random_u64() -> u64 {
+    static STATE: AtomicU64 = AtomicU64::new(0);
+    let mut seed = STATE.load(Ordering::Relaxed);
+    if seed == 0 {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|duration| duration.as_nanos() as u64)
+            .unwrap_or(0);
+        seed = nanos ^ ((std::process::id() as u64) << 32) ^ 0x9E37_79B9_7F4A_7C15;
+    }
+    let mut x = seed;
+    x ^= x >> 12;
+    x ^= x << 25;
+    x ^= x >> 27;
+    let next = x.wrapping_mul(0x2545_F491_4F6C_DD1D);
+    STATE.store(next, Ordering::Relaxed);
+    next
+}
+
+/// 生成一个 10 位小写字母数字 ID，并保证与 `data/` 下现有书籍目录不重复。
+///
+/// 同时会幂等地创建 `data/` 目录，供导入 / 下载等写入路径直接使用。
+pub fn generate_book_id(root: &Path) -> String {
+    const ALPHABET: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789";
+    let dir = books_dir(root);
+    let _ = fs::create_dir_all(&dir);
+    let mut existing: HashSet<String> = HashSet::new();
+    if let Ok(entries) = fs::read_dir(&dir) {
+        for entry in entries.flatten() {
+            if let Some(name) = entry.file_name().to_str() {
+                existing.insert(name.to_string());
+            }
+        }
+    }
+    loop {
+        let mut value = random_u64();
+        let mut id = String::with_capacity(10);
+        for _ in 0..10 {
+            id.push(ALPHABET[(value % ALPHABET.len() as u64) as usize] as char);
+            value /= ALPHABET.len() as u64;
+        }
+        if !existing.contains(&id) {
+            return id;
+        }
+    }
+}
 
 // --- manifest 反序列化 ---
 
@@ -217,13 +275,12 @@ pub fn book_dir(root: &Path, book_id: &str) -> Option<PathBuf> {
     if name.is_empty()
         || name == "."
         || name == ".."
-        || !name.ends_with("_data")
         || name.contains('/')
         || name.contains('\\')
     {
         return None;
     }
-    let folder = root.join(name);
+    let folder = books_dir(root).join(name);
     if !folder.is_dir() {
         return None;
     }
@@ -236,9 +293,16 @@ pub fn book_dir(root: &Path, book_id: &str) -> Option<PathBuf> {
     Some(folder)
 }
 
-/// 读取一本书：只支持 manifest v4（旧版 book.pkl 需先用 Python 迁移）。
+/// 读取一本书（manifest v4）。旧版只有 `book.pkl` 时先自动迁移再读取。
 pub fn load_book(root: &Path, book_id: &str) -> Option<Book> {
     let folder = book_dir(root, book_id)?;
+    if !folder.join(MANIFEST_NAME).is_file() && folder.join("book.pkl").is_file() {
+        crate::legacy::migrate_on_load(&folder);
+    }
+    load_manifest_book(&folder, book_id)
+}
+
+fn load_manifest_book(folder: &Path, book_id: &str) -> Option<Book> {
     let manifest_text = fs::read_to_string(folder.join(MANIFEST_NAME)).ok()?;
     let manifest: Manifest = match serde_json::from_str(&manifest_text) {
         Ok(manifest) => manifest,
@@ -282,7 +346,7 @@ pub fn load_book(root: &Path, book_id: &str) -> Option<Book> {
         toc: manifest.toc.unwrap_or_default(),
         spine,
         images: manifest.images.unwrap_or_default(),
-        root: folder,
+        root: folder.to_path_buf(),
     })
 }
 
@@ -401,14 +465,14 @@ struct MetaFile {
 
 pub fn list_books(root: &Path) -> Vec<BookSummary> {
     let mut books = Vec::new();
-    let Ok(entries) = fs::read_dir(root) else {
+    let Ok(entries) = fs::read_dir(books_dir(root)) else {
         return books;
     };
     for entry in entries.flatten() {
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if !name.ends_with("_data") || !entry.path().is_dir() {
+        if !entry.path().is_dir() {
             continue;
         }
+        let name = entry.file_name().to_string_lossy().into_owned();
         if let Some(summary) = load_summary(root, &name) {
             books.push(decorate_summary(root, summary));
         }
@@ -432,7 +496,7 @@ pub fn load_summary(root: &Path, book_id: &str) -> Option<BookSummary> {
 }
 
 pub fn read_summary(root: &Path, book_id: &str) -> Option<BookSummary> {
-    let text = fs::read_to_string(root.join(book_id).join(META_FILE)).ok()?;
+    let text = fs::read_to_string(books_dir(root).join(book_id).join(META_FILE)).ok()?;
     let meta: MetaFile = serde_json::from_str(&text).ok()?;
     let title = meta.title?;
     let authors = meta.authors?;
@@ -552,7 +616,7 @@ pub fn rename_manifest_title(folder: &Path, title: &str) -> Result<(), String> {
 fn decorate_summary(root: &Path, summary: BookSummary) -> BookSummary {
     let palette = COVER_PALETTES[(crc32fast::hash(summary.title.as_bytes()) as usize)
         % COVER_PALETTES.len()];
-    let folder = root.join(&summary.id);
+    let folder = books_dir(root).join(&summary.id);
     let cover = COVER_EXTS
         .iter()
         .map(|ext| folder.join(format!("cover{ext}")))

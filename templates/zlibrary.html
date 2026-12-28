@@ -3,49 +3,55 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Z-Library · Reader3</title>
+    <title>Z-Library · 墨鱼阅读</title>
+    <link rel="icon" type="image/png" href="/logo.png">
     <style>
         :root {
-            --bg-page: #f6f7f9;
+            /* 纯白 + 浅灰 + 现代蓝（全端统一） */
+            --bg-page: #f7f8fa;
             --bg-card: #ffffff;
-            --bg-subtle: #f3f4f8;
-            --border-light: #eceef2;
-            --border-medium: #e0e3eb;
-            --primary: #5856d6;
-            --primary-hover: #4846c2;
-            --primary-soft: rgba(88, 86, 214, 0.08);
-            --primary-line: rgba(88, 86, 214, 0.2);
-            --text-primary: #181a20;
+            --bg-subtle: #f3f5f8;
+            --border-light: #ebedf0;
+            --border-medium: #dcdfe6;
+            --primary: #1a1d24;
+            --primary-hover: #2d3340;
+            --primary-soft: rgba(26, 29, 36, 0.06);
+            --primary-line: rgba(26, 29, 36, 0.16);
+            --accent: #2484ff;
+            --accent-hover: #1470e8;
+            --accent-soft: rgba(36, 132, 255, 0.10);
+            --text-primary: #1a1d24;
             --text-secondary: #5c6270;
-            --text-muted: #8e95a5;
-            --ok: #0f9d58;
+            --text-muted: #8a919e;
+            --ok: #15803d;
             --warn: #b45309;
-            --danger: #dc2626;
-            --shadow-card: 0 2px 8px rgba(16, 24, 40, .03), 0 1px 2px rgba(16, 24, 40, .02);
-            --shadow-card-hover: 0 12px 28px rgba(16, 24, 40, .08), 0 4px 10px rgba(16, 24, 40, .03);
-            --shadow-book: 0 8px 18px rgba(16, 24, 40, .12), 0 2px 5px rgba(16, 24, 40, .06);
+            --danger: #e11d48;
+            --shadow-card: 0 2px 8px rgba(26, 29, 36, .04), 0 1px 2px rgba(26, 29, 36, .03);
+            --shadow-card-hover: 0 12px 28px rgba(26, 29, 36, .08), 0 4px 10px rgba(26, 29, 36, .04);
+            --shadow-book: 0 8px 18px rgba(26, 29, 36, .12), 0 2px 5px rgba(26, 29, 36, .06);
             --radius-card: 16px;
             --radius-btn: 10px;
             --transition: all .22s cubic-bezier(.22, 1, .36, 1);
+            --focus-ring: 0 0 0 3px rgba(36, 132, 255, .24);
         }
         * { box-sizing: border-box; }
         [hidden] { display: none !important; }
+        html { -webkit-text-size-adjust: 100%; }
         body {
             margin: 0;
             min-height: 100vh;
             color: var(--text-primary);
-            font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-            background:
-                radial-gradient(1100px 420px at 12% -12%, rgba(88, 86, 214, .07), transparent 65%),
-                radial-gradient(900px 380px at 100% 0%, rgba(236, 72, 153, .04), transparent 60%),
-                var(--bg-page);
+            font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+            background: var(--bg-page);
             -webkit-font-smoothing: antialiased;
+            -webkit-tap-highlight-color: transparent;
         }
+        button, a, input, textarea { touch-action: manipulation; }
         .page { max-width: 1220px; margin: 0 auto; padding: 30px 32px 110px; }
         button, input, textarea { font: inherit; }
         button { color: inherit; }
         .svg-icon { width: 16px; height: 16px; flex: none; display: block; }
-        :focus-visible { outline: 2px solid rgba(88, 86, 214, .38); outline-offset: 2px; }
+        :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
         /* ---------- header ---------- */
         .topbar {
@@ -54,13 +60,13 @@
         }
         .brand { display: flex; align-items: center; gap: 14px; min-width: 0; }
         .brand-mark {
-            flex: 0 0 auto; width: 44px; height: 44px; border-radius: 12px;
-            display: grid; place-items: center; color: #fff;
-            background: linear-gradient(135deg, #6866e8 0%, #504ec9 100%);
-            box-shadow: 0 6px 14px rgba(88, 86, 214, .25);
+            flex: 0 0 auto; width: 44px; height: 44px; border-radius: 12px; overflow: hidden;
+            display: grid; place-items: center; background: #1d2432;
+            box-shadow: 0 6px 14px rgba(26, 29, 36, .16);
         }
+        .brand-mark img { width: 100%; height: 100%; object-fit: cover; display: block; }
         .brand-title-row { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
-        h1 { margin: 0; font-size: 1.31rem; font-weight: 700; letter-spacing: -.02em; color: var(--text-primary); }
+        h1 { margin: 0; font-size: 1.31rem; font-weight: 700; letter-spacing: -.02em; color: var(--text-primary); font-family: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", Georgia, serif; }
         .brand-tag {
             padding: 2px 8px; border-radius: 999px; font-size: .68rem; font-weight: 600;
             color: var(--primary); background: var(--primary-soft); border: 1px solid var(--primary-line);
@@ -91,13 +97,14 @@
         .ghost-btn:hover:not(:disabled) { background: var(--bg-subtle); color: var(--text-primary); border-color: #d5d9e2; }
         .ghost-btn.danger-ghost:hover:not(:disabled) { background: #fef2f2; color: var(--danger); border-color: #fecaca; }
         .primary-btn {
-            background: var(--primary); color: #fff; font-weight: 600;
-            box-shadow: 0 2px 8px rgba(88, 86, 214, .25);
+            background: var(--accent); color: #fff; font-weight: 600;
+            box-shadow: 0 2px 8px rgba(36, 132, 255, .24);
         }
         .primary-btn:hover:not(:disabled) {
-            background: var(--primary-hover); transform: translateY(-1px);
-            box-shadow: 0 4px 12px rgba(88, 86, 214, .32);
+            background: var(--accent-hover); transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(36, 132, 255, .32);
         }
+        .primary-btn:active:not(:disabled), .ghost-btn:active:not(:disabled), .mini-btn:active:not(:disabled), .download-btn:active:not(:disabled) { transform: scale(.98); }
         .primary-btn:disabled, .ghost-btn:disabled, .mini-btn:disabled { opacity: .5; cursor: default; }
         .primary-btn:disabled:hover, .ghost-btn:disabled:hover, .mini-btn:disabled:hover { transform: none; }
         .mini-btn {
@@ -176,7 +183,7 @@
         /* ---------- search ---------- */
         .search-panel {
             padding: 22px 24px 20px;
-            background: linear-gradient(135deg, rgba(88, 86, 214, .045), rgba(236, 72, 153, .025) 60%, #fff 100%), var(--bg-card);
+            background: linear-gradient(135deg, rgba(26, 29, 36, .03), rgba(36, 132, 255, .05) 60%, #fff 100%), var(--bg-card);
         }
         .search-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 16px; }
         .search-head .panel-title { gap: 11px; }
@@ -187,11 +194,11 @@
             box-shadow: 0 2px 8px rgba(16, 24, 40, .03);
             transition: var(--transition);
         }
-        .search-bar:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft), 0 4px 14px rgba(16, 24, 40, .05); }
+        .search-bar:focus-within { border-color: var(--accent); box-shadow: var(--focus-ring), 0 4px 14px rgba(31, 35, 44, .05); }
         .search-bar-icon { color: var(--text-muted); flex: none; }
         .search-input {
             flex: 1; min-width: 0; height: 38px; padding: 0 4px; border: none; outline: none;
-            background: transparent; color: var(--text-primary); font-size: .88rem;
+            background: transparent; color: var(--text-primary); font-size: 1rem;
             appearance: none; -webkit-appearance: none;
         }
         .search-input::placeholder { color: #a8aebb; }
@@ -239,7 +246,7 @@
         }
         .cover {
             position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden;
-            background: linear-gradient(160deg, var(--cover-from, #5856d6), var(--cover-to, #3b39a8));
+            background: linear-gradient(160deg, var(--cover-from, #2f3a56), var(--cover-to, #1e2433));
         }
         .cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
         .cover-fallback {
@@ -286,7 +293,7 @@
         }
         .download-btn:hover {
             background: var(--primary); color: #fff; border-color: var(--primary);
-            box-shadow: 0 4px 12px rgba(88, 86, 214, .28);
+            box-shadow: 0 4px 12px rgba(47, 58, 86, .28);
         }
 
         .empty-state {
@@ -355,7 +362,7 @@
         .bar { height: 6px; margin: 14px 0 2px; border-radius: 999px; background: #eef0f5; overflow: hidden; }
         .bar span {
             display: block; width: 0; height: 100%; border-radius: inherit;
-            background: linear-gradient(90deg, #5856d6, #8b7cf6);
+            background: linear-gradient(90deg, var(--accent), #7fa892);
             transition: width .35s cubic-bezier(.22, 1, .36, 1);
         }
         .download-box[data-status="done"] .bar span { background: var(--ok); }
@@ -384,18 +391,36 @@
             .settings-grid { grid-template-columns: 1fr; gap: 14px; }
         }
         @media (max-width: 640px) {
-            .page { padding: 22px 16px 110px; }
-            .panel, .search-panel { padding: 18px 16px; }
-            .subtitle { font-size: .77rem; }
+            .page { padding: 22px max(16px, env(safe-area-inset-left)) calc(110px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-right)); }
+            .topbar { gap: 14px; margin-bottom: 18px; }
+            .brand-mark { width: 42px; height: 42px; border-radius: 12px; }
+            .panel, .search-panel { padding: 18px 16px; border-radius: 14px; }
+            .subtitle { font-size: .82rem; }
             .kbd-badge { display: none; }
+            .ghost-btn, .primary-btn { min-height: 44px; height: auto; padding: 8px 14px; }
+            .mini-btn { min-height: 44px; height: auto; }
+            .input { height: 44px; font-size: 16px; }
+            .textarea { font-size: 16px; }
+            .input.ua-input { font-size: 16px; }
             .search-bar { flex-wrap: wrap; padding: 7px 7px 7px 13px; }
-            .search-submit { width: 100%; }
+            .search-input { font-size: 16px; height: 44px; }
+            .search-submit { width: 100%; min-height: 44px; }
             .result-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; margin-top: 18px; }
-            .book-card { padding: 11px; }
+            .book-card { padding: 11px; border-radius: 14px; }
+            .book-card:hover { transform: none; }
             .cover-fallback { padding: 16px 10px; }
             .cover-fallback-title { font-size: .92rem; }
+            .download-btn { height: 44px; }
             .settings-footer { align-items: flex-start; }
-            .download-box { right: 12px; bottom: 12px; }
+            .download-box { right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); }
+            .icon-close { width: 40px; height: 40px; }
+            .download-actions .mini-btn { height: 44px; }
+            .pager .mini-btn { height: 44px; }
+            .toast { top: calc(12px + env(safe-area-inset-top)); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
+            .book-card:hover, .primary-btn:hover:not(:disabled) { transform: none; }
         }
     </style>
 </head>
@@ -404,11 +429,7 @@
     <header class="topbar">
         <div class="brand">
             <div class="brand-mark" aria-hidden="true">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
-                    <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
-                    <path d="M9.5 7.5h5l-5 4.5h5"/>
-                </svg>
+                <img src="/logo.png" alt="">
             </div>
             <div>
                 <div class="brand-title-row">

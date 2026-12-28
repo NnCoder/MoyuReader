@@ -60,10 +60,6 @@ pub enum RVal {
 }
 
 impl RVal {
-    pub fn json(value: Value) -> Self {
-        RVal::Json(value)
-    }
-
     fn is_json_object(&self) -> bool {
         matches!(self, RVal::Json(Value::Object(_)))
     }

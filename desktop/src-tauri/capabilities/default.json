@@ -21,6 +21,7 @@
     "allow-open-mini",
     "allow-exit-mini",
     "allow-sample-mini-background",
-    "allow-start-mini-drag"
+    "allow-start-mini-drag",
+    "allow-set-mini-click-through"
   ]
 }

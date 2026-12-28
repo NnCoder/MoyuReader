@@ -11,7 +11,10 @@ wheels/
 
 # Custom
 *_data/
+data/
 *.epub
+*.pdf
+*.log
 .env
 # 本机运行时设置（可能包含 AI Key），不上传
 reader3_settings.json

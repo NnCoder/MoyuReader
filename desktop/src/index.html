@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Reader3</title>
+  <title>墨鱼阅读</title>
   <style>
     :root { color-scheme: dark; }
     * { box-sizing: border-box; }
@@ -15,8 +15,9 @@
     .card { width: min(540px, calc(100vw - 48px)); text-align: center; padding: 24px 0; }
     .logo {
       width: 76px; height: 76px; margin: 0 auto 22px; border-radius: 18px;
-      background: #2a2d34; display: flex; align-items: center; justify-content: center; font-size: 34px;
+      background: #2a2d34; overflow: hidden;
     }
+    .logo img { width: 100%; height: 100%; display: block; object-fit: cover; }
     h1 { font-size: 1.35rem; font-weight: 600; margin: 0 0 6px; letter-spacing: 0.02em; }
     .sub { color: #8b909a; font-size: 0.85rem; margin: 0 0 26px; }
     .spinner {
@@ -39,14 +40,14 @@
 </head>
 <body>
   <div class="card">
-    <div class="logo">📖</div>
-    <h1>Reader3</h1>
+    <div class="logo"><img src="icon.png" alt="" /></div>
+    <h1>墨鱼阅读</h1>
     <p class="sub">正在准备本地服务…</p>
     <div class="spinner" id="spinner"></div>
     <div id="status">正在启动阅读服务，首次启动可能需要几秒钟。</div>
     <div class="actions"><a href="http://127.0.0.1:8123/" id="manual-link">手动打开</a></div>
     <p class="hint">
-      如果一直停在这里，可以在项目目录运行 <code>uv run server.py</code>，再点「手动打开」。
+      如果一直停在这里，可以在项目目录运行 <code>cargo run --manifest-path rust/server/Cargo.toml</code>，再点「手动打开」。
     </p>
   </div>
 

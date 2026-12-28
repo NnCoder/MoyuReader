@@ -2,11 +2,11 @@
 name = "reader3-server"
 version = "0.1.0"
 edition = "2021"
-description = "Rust port of the reader3 web server (phase 1: read-only)"
+description = "Reader3 self-hosted reader server (EPUB/TXT import, library, companion, remote sources)"
 
 [dependencies]
 axum = { version = "0.8", features = ["multipart"] }
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "fs", "io-util"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "fs", "io-util", "time"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 minijinja = { version = "2", features = ["loader", "json", "urlencode"] }
@@ -27,3 +27,4 @@ url = "2"
 sha1 = "0.10"
 sxd-xpath = "0.4"
 sxd-document = "0.3"
+pdf-extract = "0.7"

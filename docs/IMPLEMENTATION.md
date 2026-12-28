@@ -2,6 +2,8 @@
 
 > 本文记录 reader3 的**设计思路**和**实现过程**，目标是让后续可以复刻到其它端（手机 App、小程序、桌面端、其它前端框架等）。
 >
+> 注：当前仓库已把 Python 实现完整迁移到 `rust/server`（`main.rs` 对应原 `server.py`，`epub_import.rs`/`soup.rs` 对应 `reader3.py`，`txt_import.rs`、`store.rs`/`book.rs`、`legacy.rs`、`companion.rs`、`deepseek.rs`、`settings.rs`、`source_*.rs` 同名对应）。下文保留原始设计说明与 Python 名称以便对照算法；实际运行使用 `cargo run --manifest-path rust/server/Cargo.toml`。
+>
 > 核心结论先放在最前面：**「EPUB 解析 → 结构化 Book 数据」这段算法是平台无关的，可照搬；真正要按端替换的只有「序列化格式」和「服务/UI 层」**。全文围绕这条边界展开。
 
 ---
@@ -13,7 +15,7 @@
 设计上刻意保持简单：
 
 - **离线预处理 + 运行时读取** 两阶段分离：先把 EPUB 一次性解析成结构化数据落盘，运行时只做「读数据 + 渲染」，不重复解析。
-- **没有数据库、没有账号、没有增量更新**：一本书 = 一个文件夹（`<书名>_data/`），删除文件夹即删除书。
+- **没有数据库、没有账号、没有增量更新**：一本书 = 一个文件夹（`data/<随机ID>/`），删除文件夹即删除书。
 - **内容展示按 spine（物理阅读顺序），导航按 TOC（逻辑目录树）**，这是整个实现里最关键的区分。
 
 ---
@@ -23,27 +25,27 @@
 ```
 ┌─────────────────────────────────────────────────────┐
 │  Layer 3  服务 / UI 层（平台相关，需重写）              │
-│  server.py (FastAPI) + templates/*.html (Jinja2)     │
+│  rust/server/src/main.rs (axum) + templates/*.html   │
 ├─────────────────────────────────────────────────────┤
 │  Layer 2  持久化层（JSON manifest + 分章 HTML）        │
 │  manifest.json + chapters/*.html  ←→  StoredBook     │
 ├─────────────────────────────────────────────────────┤
 │  Layer 1  解析层（平台无关，可照搬 / 按语言重写）        │
-│  reader3.py: process_epub() + 数据类                  │
+│  epub_import.rs: process_epub() + 数据结构             │
 └─────────────────────────────────────────────────────┘
 ```
 
 **复刻的关键就是守住 Layer 1 的算法，替换 Layer 2 的序列化格式，重写 Layer 3。**
 
 - Layer 1 的产出物只有两样：一个结构化 `Book` 对象 + 一个 `images/` 目录里的图片文件。
-- Layer 2 决定「这个对象怎么存」。当前由 `book_store.py` 写成 JSON manifest + 每章一个 HTML 文件，任何语言都能直接读；旧版 `book.pkl` 仍可读并由 `migrate_storage.py` 迁移。
-- Layer 3 决定「怎么展示」。当前是 FastAPI + 服务端模板；换端时按目标平台的 UI 方案重写。
+- Layer 2 决定「这个对象怎么存」。当前由 `store.rs` 写成 JSON manifest + 每章一个 HTML 文件，任何语言都能直接读；旧版 `book.pkl` 由 `legacy.rs` 自动读取/迁移。
+- Layer 3 决定「怎么展示」。当前是 axum + 服务端模板；换端时按目标平台的 UI 方案重写。
 
 ---
 
 ## 3. 数据模型（复刻时字段要一一对应）
 
-定义在 `reader3.py` 顶部。四个核心数据类：
+对应 `book.rs` / `store.rs` 中的结构体（原 Python 版定义在 `reader3.py` 顶部）。四个核心数据类：
 
 | 类 | 含义 | 关键字段 |
 |---|---|---|
@@ -113,7 +115,7 @@ ebooklib 的 TOC 项是**混合结构**：`tuple`（section + 子项）、`Link`
 
 `server.py` 是读侧的极简实现：
 
-- `BOOKS_DIR = "."`，扫描当前目录下 `*_data` 文件夹里有 `manifest.json`（或旧版 `book.pkl`）的即为一本书。
+- 书籍存放在项目根的 `data/` 子目录，扫描 `data/<id>/` 下有 `manifest.json`（或旧版 `book.pkl`）的即为一本书。
 - 路由：
   - `/` → 图书馆列表
   - `/read/{book_id}` → 重定向到第 0 节
@@ -170,8 +172,8 @@ ebooklib 的 TOC 项是**混合结构**：`tuple`（section + 子项）、`Link`
 ## 8. 已知坑与边界情况（复刻时别踩）
 
 - **内容渲染用 `| safe`**：安全完全依赖第 4 步的 `clean_html_content` 清洗，不是输出转义。换端时如果换用富文本组件（如 WebView / RichText），务必保留等价的清洗逻辑。
-- **`BOOKS_DIR = "."`**：服务器必须从项目根目录启动，否则扫不到书。换端时路径要按平台的文件系统 / 沙盒规则处理。
-- **`reader3.py` 每次运行会 `shutil.rmtree` 整个输出目录重建**：无增量，重复处理会覆盖。
+- **书籍存放在 `data/` 子目录**：服务器必须从项目根目录启动（或用 `READER3_REPO` 指定），否则扫不到书。换端时路径要按平台的文件系统 / 沙盒规则处理。
+- **导入每次生成新的随机 ID**：重复导入同一文件会得到第二本书（不会覆盖第一本）。
 - **图片文件名清洗**可能造成重名冲突（不同子目录同名文件），当前未处理，极端 EPUB 会覆盖。
 - **锚点级定位未实现**：TOC 能定位到「文件」这一级，定位不到「文件内某一段」。复刻时如果要精确锚点跳转，需要在解析阶段记录锚点在 HTML 里的位置。
 - **中文 EPUB 编码**：解码用 `utf-8` + `errors='ignore'`，极端情况下非 UTF-8 的书可能丢字符。
@@ -206,7 +208,7 @@ ebooklib 的 TOC 项是**混合结构**：`tuple`（section + 子项）、`Link`
 
 ### 复刻到其它端的要点
 
-- AI 分析走 DeepSeek（OpenAI 兼容协议），提示词见 `companion.py` 的 `SYSTEM_PROMPT` / `build_user_prompt`；换任意支持 JSON 输出的 LLM 只需改 `deepseek.py`。
+- AI 分析走 DeepSeek（OpenAI 兼容协议），提示词见 `companion.rs` 的 `SYSTEM_PROMPT` / `build_user_prompt`；换任意支持 JSON 输出的 LLM 只需改 `deepseek.rs`。
 - 每个卷的 `companion.<卷序号>.json` 是跨端友好的结构化产出，可被 App / 小程序直接消费，无需再解析 EPUB。
 - 高亮与关系图是纯前端逻辑，参考 `reader.html` 内脚本即可移植。
 
@@ -214,22 +216,22 @@ ebooklib 的 TOC 项是**混合结构**：`tuple`（section + 子项）、`Link`
 
 | 逻辑 | 位置 |
 |---|---|
-| 数据类定义 | `reader3.py` 顶部（`BookMetadata` / `ChapterContent` / `TOCEntry` / `Book`） |
-| 主流程 | `reader3.py: process_epub()` |
-| HTML 清洗 | `reader3.py: clean_html_content()` |
-| 纯文本提取 | `reader3.py: extract_plain_text()` |
-| TOC 递归解析 | `reader3.py: parse_toc_recursive()` |
-| 空 TOC 回退 | `reader3.py: get_fallback_toc()` |
-| 元数据健壮提取 | `reader3.py: extract_metadata_robust()` |
-| 序列化 | `book_store.py: save_book()` / `load_book()` |
-| 读侧缓存 | `server.py: load_book_cached()` |
+| 数据类定义 | `rust/server/src/book.rs`（`BookMetadata` / `TocEntry` / `ChapterInfo` / `Book`）、`store.rs`（`NewBook` / `NewChapter`） |
+| 主流程 | `rust/server/src/epub_import.rs: process_epub()` |
+| HTML 清洗 | `rust/server/src/soup.rs` / `html.rs` |
+| 纯文本提取 | `rust/server/src/text.rs: html_to_text()` |
+| TOC 递归解析 | `rust/server/src/epub_import.rs` |
+| 空 TOC 回退 | `rust/server/src/epub_import.rs` |
+| 元数据健壮提取 | `rust/server/src/epub_import.rs` |
+| 序列化 / 读取 | `rust/server/src/store.rs: save_book()` / `book.rs: load_book()` |
+| 旧版 book.pkl 迁移 | `rust/server/src/legacy.rs` |
 | 目录跳转 JS 映射 | `templates/reader.html` 末尾 `spineMap` + `findAndGo()` |
-| 伴读数据模型 | `companion.py` 顶部（`CompanionState` / `Volume` / `Character` / `Relationship` / `TimelineEvent`） |
-| 卷划分 / 定位 | `companion.py: get_volumes()` / `volume_of()` |
-| 增量分析一步 | `companion.py: analyze_step()` |
-| 提示词 | `companion.py: SYSTEM_PROMPT` / `build_user_prompt()` |
-| DeepSeek 客户端 | `deepseek.py` |
-| 后台慢追赶 worker | `server.py: _catchup_worker()` |
-| 伴读 API | `server.py` 中 `/api/companion/*` |
-| 手动 CRUD | `server.py` 中 characters / relationships 端点 |
+| 伴读数据模型 | `rust/server/src/companion.rs` 顶部（`CompanionState` / `Volume` / `Character` / `Relationship` / `TimelineEvent`） |
+| 卷划分 / 定位 | `rust/server/src/companion.rs: get_volumes()` / `volume_of()` |
+| 增量分析一步 | `rust/server/src/companion.rs: analyze_step()` |
+| 提示词 | `rust/server/src/companion.rs: SYSTEM_PROMPT` / `build_user_prompt()` |
+| DeepSeek 客户端 | `rust/server/src/deepseek.rs` |
+| 后台慢追赶 worker | `rust/server/src/main.rs: catchup_worker()` |
+| 伴读 API | `rust/server/src/main.rs` 中 `/api/companion/*` |
+| 手动 CRUD | `rust/server/src/main.rs` 中 characters / relationships 端点 |
 | 前端高亮 / 关系图 / 门控 | `templates/reader.html` 内 IIFE 脚本 |

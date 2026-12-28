@@ -1653,7 +1653,7 @@ pub fn download_and_import(
             .map_err(|err| SourceError::new(format!("导入失败：{err}")))?;
 
     progress(3, 4, "正在写入书库…");
-    let final_dir = root.join(book_id);
+    let final_dir = book::books_dir(root).join(book_id);
     if final_dir.exists() {
         return Err(SourceError::new(format!(
             "书库中已存在「{}」",

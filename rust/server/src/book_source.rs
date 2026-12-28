@@ -600,7 +600,6 @@ pub fn decode_bytes(raw: &[u8], charset: Option<&str>, content_type: &str) -> St
 pub struct Response {
     pub text: String,
     pub url: String,
-    pub content_type: String,
     pub data: Option<Value>,
     pub is_json: bool,
 }
@@ -781,7 +780,6 @@ impl Fetcher {
         Ok(Response {
             text,
             url: final_url,
-            content_type,
             data,
             is_json,
         })
@@ -1288,7 +1286,7 @@ fn python_json_escape(text: &str) -> String {
     out
 }
 
-fn python_json_dumps(value: &Value) -> String {
+pub(crate) fn python_json_dumps(value: &Value) -> String {
     match value {
         Value::Null => "null".to_string(),
         Value::Bool(b) => if *b { "true" } else { "false" }.to_string(),
@@ -1413,23 +1411,6 @@ pub fn remove_favorite(favorite_id: &str) -> Result<(), SourceError> {
     Ok(())
 }
 
-pub fn book_id_for_title(title: &str) -> String {
-    let illegal = Regex::new(r#"[<>:"/\\|?*\x00-\x1f]"#).unwrap();
-    let spaces = Regex::new(r"\s+").unwrap();
-    let replaced = illegal.replace_all(title, "_");
-    let trimmed = replaced.trim().trim_matches('.');
-    let squashed = spaces.replace_all(trimmed, " ");
-    let squashed = squashed.trim();
-    let stem = if squashed.is_empty() {
-        "未命名"
-    } else {
-        squashed
-    };
-    let limited: String = stem.chars().take(120).collect();
-    let limited = limited.trim_end_matches([' ', '.']);
-    format!("{limited}_data")
-}
-
 // ---------------------------------------------------------------------------
 // 搜索
 // ---------------------------------------------------------------------------
@@ -1494,15 +1475,6 @@ pub fn build_search_url(source: &BookSource, key: &str, page: i64) -> (String, M
     }
     let url = urljoin(&format!("{}/", source.url()), &path);
     (url, options)
-}
-
-pub fn normalize_link(raw: &Value, base_url: &str) -> String {
-    let text = match raw {
-        Value::String(s) => s.clone(),
-        value if py_truthy(value) => py_str(value),
-        _ => String::new(),
-    };
-    normalize_link_text(&text, base_url)
 }
 
 pub fn normalize_link_text(raw: &str, base_url: &str) -> String {
@@ -1803,14 +1775,3 @@ pub fn search_all(
     Ok(json!({ "books": books, "errors": errors }))
 }
 
-/// 供下载模块复用的字段辅助。
-pub fn remote_rule_field(
-    rules: Option<&Value>,
-    key: &str,
-    nodes: &[RVal],
-    ctx: &Value,
-    sep: &str,
-    first: bool,
-) -> String {
-    field(rule_value(rules, key), nodes, ctx, sep, first)
-}

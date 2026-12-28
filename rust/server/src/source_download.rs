@@ -156,8 +156,7 @@ pub fn fetch_chapters(
     );
     let ctx = Value::Object(ctx_map);
 
-    let check_result = fetcher.fetch(&book.book_url, None, MAX_PAGE_BYTES)?;
-    let mut resp = check_result;
+    let resp = fetcher.fetch(&book.book_url, None, MAX_PAGE_BYTES)?;
     let mut root = root_of(&resp);
     let mut info_nodes = vec![root.clone()];
     if let Value::Object(map) = &book.extra {

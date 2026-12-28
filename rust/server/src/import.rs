@@ -68,8 +68,8 @@ fn import_stem(filename: &str) -> Result<(String, String), String> {
     let name = basename_backslash(filename).trim().to_string();
     let (stem_part, ext) = split_ext(&name);
     let ext = ext.to_lowercase();
-    if ext != ".epub" && ext != ".txt" {
-        return Err("只支持导入 .epub 或 .txt 文件".to_string());
+    if ext != ".epub" && ext != ".txt" && ext != ".pdf" {
+        return Err("只支持导入 .epub、.txt 或 .pdf 文件".to_string());
     }
     let mut stem = stem_part.trim().trim_matches('.').to_string();
     if stem.is_empty() {
@@ -112,7 +112,7 @@ fn summary_of(book_id: &str, book: &store::NewBook) -> BookSummary {
     }
 }
 
-fn process_and_save(
+pub(crate) fn process_and_save(
     tmp_path: &Path,
     output_dir: &Path,
     source_name: &str,
@@ -122,10 +122,13 @@ fn process_and_save(
     let mut book = if ext == ".txt" {
         let data = std::fs::read(tmp_path).map_err(|err| err.to_string())?;
         txt_import::process_txt(&data, source_name)?
+    } else if ext == ".pdf" {
+        let data = std::fs::read(tmp_path).map_err(|err| err.to_string())?;
+        crate::pdf_import::process_pdf(&data, source_name)?
     } else if ext == ".epub" {
         epub_import::process_epub(tmp_path, output_dir)?
     } else {
-        return Err("只支持导入 .epub 或 .txt 文件".to_string());
+        return Err("只支持导入 .epub、.txt 或 .pdf 文件".to_string());
     };
     if book.chapters.is_empty() {
         return Err("文件中没有可阅读的章节".to_string());
@@ -145,6 +148,47 @@ fn process_and_save(
             .join(", "),
         book.chapters.len(),
     ))
+}
+
+/// 命令行离线导入（对应 `reader3.py <file.epub|file.txt>`）：
+/// 写入书库根目录 `root/data/<id>/`，ID 由 `book::generate_book_id` 生成。
+pub fn import_local_file(
+    root: &Path,
+    source: &Path,
+) -> Result<(String, String, String, usize), String> {
+    if !source.is_file() {
+        return Err(format!("文件不存在：{}", source.display()));
+    }
+    let raw_name = source
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let (_stem, ext) = import_stem(&raw_name)?;
+    let book_id = book::generate_book_id(root);
+    let output_dir = book::books_dir(root).join(&book_id);
+    let max_bytes = if ext == ".txt" {
+        MAX_TXT_IMPORT_BYTES
+    } else {
+        MAX_IMPORT_BYTES
+    };
+    let size = std::fs::metadata(source).map(|meta| meta.len()).unwrap_or(0) as usize;
+    if size > max_bytes {
+        return Err(format!(
+            "文件过大，最大支持 {} MB",
+            max_bytes / (1024 * 1024)
+        ));
+    }
+    if ext == ".epub" {
+        epub_import::validate_epub(source)?;
+    }
+    let result = process_and_save(source, &output_dir, &raw_name, &book_id, &ext);
+    match result {
+        Ok((title, author, chapters)) => Ok((book_id, title, author, chapters)),
+        Err(err) => {
+            let _ = std::fs::remove_dir_all(&output_dir);
+            Err(format!("导入失败：{err}"))
+        }
+    }
 }
 
 pub async fn import_book(State(state): State<AppState>, mut multipart: Multipart) -> Response {
@@ -169,13 +213,13 @@ async fn handle_upload_field(
     use tokio::io::AsyncWriteExt;
 
     let raw_filename = field.file_name().unwrap_or("").to_string();
-    let (stem, ext) = match import_stem(&raw_filename) {
+    let (_stem, ext) = match import_stem(&raw_filename) {
         Ok(value) => value,
         Err(detail) => return bad_request(&detail),
     };
 
-    let book_id = format!("{stem}_data");
-    let output_dir = state.root.join(&book_id);
+    let book_id = book::generate_book_id(&state.root);
+    let output_dir = book::books_dir(&state.root).join(&book_id);
     let fallback_name = format!("book{ext}");
     let name_ref = if raw_filename.is_empty() {
         fallback_name.as_str()
@@ -245,7 +289,7 @@ async fn handle_upload_field(
         return (
             StatusCode::CONFLICT,
             Json(json!({
-                "detail": format!("书库中已存在「{stem}」，请先删除 {book_id} 目录再导入"),
+                "detail": "这本书已存在，请先删除后再导入",
             })),
         )
             .into_response();
@@ -297,7 +341,11 @@ mod tests {
             import_stem("a:b?.txt").unwrap(),
             ("a_b_".to_string(), ".txt".to_string())
         );
-        assert!(import_stem("book.pdf").is_err());
+        assert_eq!(
+            import_stem("book.pdf").unwrap(),
+            ("book".to_string(), ".pdf".to_string())
+        );
+        assert!(import_stem("book.docx").is_err());
         assert!(import_stem(".txt").is_err());
     }
 }

@@ -118,7 +118,7 @@
     const POS_KEY = "reader3-mini-pos:" + BOOK_ID;
     const LAST_KEY = "reader3-last-position:" + BOOK_ID;
     const CHAPTERS_KEY = "reader3-chapters:" + BOOK_ID;
-    const DEFAULTS = { mode: "semi", tone: "auto", font: 22, maxLen: 60, width: 560, anchor: "br", bgAlpha: 40, alwaysOnTop: true };
+    const DEFAULTS = { mode: "semi", tone: "auto", font: 22, maxLen: 60, width: 560, anchor: "br", bgAlpha: 40, alwaysOnTop: true, clickThrough: false };
 
     const sentenceEl = document.getElementById("sentence");
     const metaEl = document.getElementById("meta");
@@ -137,6 +137,7 @@
             // 遮罩不透明度（20–80，数字越小越透明），只影响半透明底
             bgAlpha: Math.min(80, Math.max(20, parseInt(raw.bgAlpha, 10) || DEFAULTS.bgAlpha)),
             alwaysOnTop: raw.alwaysOnTop !== false,
+            clickThrough: raw.clickThrough === true,
         };
     }
 
@@ -251,6 +252,35 @@
         raw.alwaysOnTop = value;
         try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(raw)); } catch (e) { /* 忽略 */ }
     }
+
+    // ---------------- 鼠标穿透 ----------------
+    // 开启后小窗不再接收鼠标事件（点击/滚轮/拖动都落到下面的窗口），
+    // 由 Rust 侧 set_ignore_cursor_events 实现；托盘右键菜单可随时开关。
+
+    function applyWindowClickThrough() {
+        if (!isTauri()) return;
+        try {
+            const pending = window.__TAURI__.core.invoke("set_mini_click_through", {
+                enabled: settings.clickThrough === true,
+            });
+            if (pending && typeof pending.catch === "function") pending.catch(function () {});
+        } catch (e) { /* 旧版桌面端无此命令时忽略 */ }
+    }
+
+    function saveClickThrough(value) {
+        let raw = {};
+        try { raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}") || {}; } catch (e) { raw = {}; }
+        raw.clickThrough = !!value;
+        try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(raw)); } catch (e) { /* 忽略 */ }
+    }
+
+    // 托盘菜单切换鼠标穿透时由 Rust 调用：同步设置、保存并提示
+    window.reader3ApplyClickThrough = function (enabled) {
+        const value = !!enabled;
+        settings.clickThrough = value;
+        saveClickThrough(value);
+        toast(value ? "已开启鼠标穿透（滚轮翻句，Alt+拖动移动）" : "已关闭鼠标穿透");
+    };
 
     // ---------------- 分句 ----------------
 
@@ -414,7 +444,7 @@
         const pct = sentences.length ? Math.round(((index + 1) / sentences.length) * 100) : 0;
         const title = DATA.chapter_title ? " · " + DATA.chapter_title : "";
         metaEl.textContent = "第 " + (CHAPTER + 1) + "/" + TOTAL + " 节" + title + " · " + pct + "%";
-        document.title = (DATA.book_title || "Reader3") + " · 摸鱼";
+        document.title = (DATA.book_title || "墨鱼阅读") + " · 摸鱼";
     }
 
     function chapterUrl(target, atEnd) {
@@ -511,15 +541,22 @@
     // ---------------- 输入 ----------------
 
     let lastWheel = 0;
+    function handleWheelDelta(deltaY) {
+        if (Math.abs(deltaY) < 2) return;
+        const now = performance.now();
+        if (now - lastWheel < 110) return;
+        lastWheel = now;
+        if (deltaY > 0) next(); else prev();
+    }
+    // 鼠标穿透时小窗收不到 wheel 事件，由 Rust 低级鼠标钩子把滚轮转发到这里
+    window.reader3MiniWheel = handleWheelDelta;
+
     window.addEventListener("wheel", function (e) {
         // 鼠标悬停在小窗上即可翻句，不必先点击获得焦点：Windows 会把滚轮消息
         // 发给光标下的窗口，原来的 hasFocus() 判断反而要求先点一下。
         if (Math.abs(e.deltaY) < 2) return;
         e.preventDefault();
-        const now = performance.now();
-        if (now - lastWheel < 110) return;
-        lastWheel = now;
-        if (e.deltaY > 0) next(); else prev();
+        handleWheelDelta(e.deltaY);
     }, { passive: false });
 
     document.addEventListener("keydown", function (e) {
@@ -604,7 +641,12 @@
     window.addEventListener("storage", function (e) {
         if (e.key !== SETTINGS_KEY) return;
         const prevMaxLen = settings.maxLen;
+        const prevClickThrough = settings.clickThrough;
         Object.assign(settings, readSettings());
+        if (settings.clickThrough !== prevClickThrough) {
+            applyWindowClickThrough();
+            toast(settings.clickThrough ? "已开启鼠标穿透（滚轮翻句，Alt+拖动移动）" : "已关闭鼠标穿透");
+        }
         if (settings.maxLen !== prevMaxLen) {
             // 单句长度变了：按当前进度比例重建句子，保持在书里的大致位置
             const ratio = sentences.length > 1 ? index / (sentences.length - 1) : 0;
@@ -623,6 +665,7 @@
     // 改用 Rust 命令在独立线程里跟随光标移动窗口。
     document.getElementById("strip").addEventListener("mousedown", function (e) {
         if (e.button !== 0) return;
+        if (settings.clickThrough) return;
         if (e.target && e.target.closest && e.target.closest("#controls")) return;
         if (!isTauri()) return;
         e.preventDefault();
@@ -636,6 +679,7 @@
     bindCloseRequested();
     applyAppearance();
     applyWindowPin();
+    applyWindowClickThrough();
     syncBackgroundWatch();
     render();
 })();

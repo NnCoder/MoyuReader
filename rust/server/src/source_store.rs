@@ -6,7 +6,6 @@
 //!
 //! 旧版单文件 `reader3_sources.json` 会在首次读取时拆分并归档为 `.bak`。
 
-use std::collections::HashSet;
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -100,18 +99,6 @@ fn list_from_value(value: Option<&Value>) -> Vec<Value> {
         Some(Value::Array(items)) => items.clone(),
         _ => Vec::new(),
     }
-}
-
-fn store_sources(store: &Value) -> Vec<Value> {
-    list_from_value(store.get("sources"))
-}
-
-fn store_favorites(store: &Value) -> Vec<Value> {
-    list_from_value(store.get("favorites"))
-}
-
-fn store_lists(store: &Value) -> Vec<Value> {
-    list_from_value(store.get("lists"))
 }
 
 fn read_legacy_store() -> Value {
@@ -250,7 +237,7 @@ fn write_json(path: &Path, payload: &Value) -> io::Result<()> {
             }
         }
     }
-    if let Some(err) = last_err {
+    if last_err.is_some() {
         if let Err(final_err) = fs::rename(&tmp, path) {
             let _ = fs::remove_file(&tmp);
             return Err(final_err);
@@ -273,34 +260,4 @@ pub fn write_store(store: &Value, keys: &[&str]) -> io::Result<()> {
         write_json(&store_file(key), &payload)?;
     }
     Ok(())
-}
-
-pub fn sources(store: &Value) -> Vec<Value> {
-    store_sources(store)
-}
-
-pub fn favorites(store: &Value) -> Vec<Value> {
-    store_favorites(store)
-}
-
-pub fn lists(store: &Value) -> Vec<Value> {
-    store_lists(store)
-}
-
-pub fn set_key(store: &mut Value, key: &str, items: Vec<Value>) {
-    if let Some(Value::Object(map)) = Some(&mut *store) {
-        map.insert(key.to_string(), Value::Array(items));
-    }
-}
-
-/// 供去重使用的小工具（保留顺序）。
-pub fn dedupe_preserve<T: Eq + std::hash::Hash + Clone>(items: Vec<T>) -> Vec<T> {
-    let mut seen = HashSet::new();
-    let mut out = Vec::new();
-    for item in items {
-        if seen.insert(item.clone()) {
-            out.push(item);
-        }
-    }
-    out
 }

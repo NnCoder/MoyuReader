@@ -8,6 +8,7 @@ fn main() {
             "exit_mini",
             "sample_mini_background",
             "start_mini_drag",
+            "set_mini_click_through",
         ]),
     );
     tauri_build::try_build(attributes).expect("failed to run tauri-build");

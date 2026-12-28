@@ -2,7 +2,7 @@
 
 > 状态：M1 已实施（2026-12-12），M2–M4 待评审
 > 日期：2026-12-12
-> 范围：`templates/reader.html`、`server.py`，少量涉及 `reader3.py` 的数据结构
+> 范围：`templates/reader.html`、`rust/server/src/main.rs`，少量涉及 `book.rs`/`epub_import.rs` 的数据结构
 >
 > M1 已落地：顶部阅读条（书名/章节/进度，常驻显示）、键盘快捷键（`←/→`、`Home/End`、`Esc`）、
 > 目录自动定位/过滤/无结果提示/已读标记、≤900px 目录抽屉、宽屏目录收起（状态记忆）、点击正文快速翻页、复制选中、图片懒加载。
@@ -100,7 +100,7 @@
 
 - 给正文图片加 `loading="lazy" decoding="async"`（模板输出或 `reader.html` 初始化时批量设置）。
 - 已知尺寸的图片写 `width`/`height`，未知尺寸的给浅色占位背景，减少加载时的布局跳动。
-- 若要彻底消除跳动，需要在 `reader3.py` 处理阶段用 Pillow 读取图片尺寸并写入 `ChapterContent`，会引入依赖并需要重新处理书库；先不做，观察实际影响。
+- 若要彻底消除跳动，需要在 EPUB 导入处理阶段（`epub_import.rs`）用 Pillow 读取图片尺寸并写入 `ChapterContent`，会引入依赖并需要重新处理书库；先不做，观察实际影响。
 - 验收：含大量插图的章节滚动到图片位置时，正文不会突然“跳一下”。
 
 ## 5. 阶段二：检索与标注
@@ -132,7 +132,7 @@ GET /api/search/{book_id}?q=关键词&limit=50
 存储位置有两个选项：
 
 - **A. 浏览器 localStorage**：实现快，但清缓存/换浏览器会丢。
-- **B. 书目录下的 `annotations.json`**（推荐）：`<book>_data/annotations.json`，与 `companion.<卷>.json` 同级，服务端原子写入；桌面壳和浏览器共用，可备份、可导出。
+- **B. 书目录下的 `annotations.json`**（推荐）：`data/<id>/annotations.json`，与 `companion.<卷>.json` 同级，服务端原子写入；桌面壳和浏览器共用，可备份、可导出。
 
 建议采用 B，接口：
 
@@ -217,7 +217,7 @@ POST /api/companion/{book_id}/ask?chapter=N
 
 - 现有 `/api/companion/{book_id}/analyze?through=N` 已支持目标章节；面板增加按钮，`through=当前章`。
 - 状态显示：`已分析到第 N 章 / 共 M 章`；分析中禁用按钮，完成后刷新角色/时间线。
-- 与后台追赶互斥：检测 `_ANALYSIS_JOBS`，避免同一本书并发分析。
+- 与后台追赶互斥：检测 `analysis_jobs`，避免同一本书并发分析。
 - 验收：读到第 50 章时点按钮，分析完成后角色/时间线立即包含 50 章内容。
 
 ### 6.4 可选：翻译 / 名词解释
@@ -251,14 +251,14 @@ POST /api/companion/{book_id}/ask?chapter=N
 
 ### 8.1 文本锚点
 
-- EPUB 的 HTML 经过 `clean_html_content` 清洗，重新序列化后空白可能与原文不同；锚点只依赖可见文字，不依赖标签结构。
+- EPUB 的 HTML 经过 `soup::process_chapter_html` 清洗，重新序列化后空白可能与原文不同；锚点只依赖可见文字，不依赖标签结构。
 - 选择范围可能跨多个文本节点：用 `Range.cloneContents()` 取纯文本作为 `quote`，用前后各 30 字做 `prefix/suffix`。
 - 同一段文字在章节中重复出现时，用前后文消歧；仍失败则退化为“章节级书签”，UI 明确提示。
 - 划线渲染不要在服务端做，避免污染章节 HTML / manifest；全部在前端基于锚点动态包裹。
 
 ### 8.2 搜索定位
 
-- `chapter.text` 是 `get_text(separator=" ")` 后的结果，可能与 DOM 的 `textContent` 在空白上不同；匹配时统一 `\s+` 折叠。
+- 章节纯文本（`html_to_text`），可能与 DOM 的 `textContent` 在空白上不同；匹配时统一 `\s+` 折叠。
 - 跳转参数 `?q=` 只用于首屏定位，不写入阅读位置，避免污染续读进度。
 - 长章节首次搜索跳转后再执行高亮，等 `load` 与图片布局稳定（可复用现有的 3 秒对齐窗口）。
 
