@@ -87,7 +87,8 @@ MoyuReader/
 - **全局视觉语言**：
   - 统一采用 **纯白/浅灰（`#ffffff` / `#f7f8fa` / `#f3f5f8`）+ 深炭黑文字（`#1a1d24`）+ 现代蓝主色（`#2484ff`）**。
   - 默认书封采用 `book.rs` 中 `COVER_PALETTES` 的 8 组低饱和“书衣”渐变配合纯 CSS 精装内框与书脊高光；`/logo.png` 通过 `lib.rs` 内嵌路由全站提供。
-  - **弹窗关闭按钮与表单控件规范**：
+  - **新增界面与组件风格一致性规范**：
+    - 新增弹窗、面板、表单控件、按钮及卡片必须**严格沿用原页面与全局设计系统**（复用已有 CSS 变量如 `--bg-card` / `--bg-subtle` / `--border-light` / `--accent` / `--radius-ctl` 与既有按钮类 `.primary` / `.back` / `.danger`，保持字号、圆角、间距和配色与原界面一致，禁止出现突兀的原生黑框或孤立样式）。
     - 弹窗/抽屉右上角的纯图标关闭按钮（`✕`）必须显式重置 `padding: 0`、`min-height` 与 `line-height: 1`，配合 `display: inline-flex; align-items: center; justify-content: center`、圆形/圆角 `var(--bg-subtle)` 背景与 hover 高亮，避免被全局 `button` 的内边距撑偏。
     - 下拉框（`<select>`）应使用圆角定制菜单（或统一自定义组件），避免系统原生黑框弹窗破坏页面一致性。
 - **书库页 (`library.html`)**：
@@ -141,6 +142,6 @@ MoyuReader/
    - 检查桌面端编译：`cargo check --manifest-path desktop/src-tauri/Cargo.toml`
    - 启动桌面端开发：`pnpm --dir desktop run tauri dev`
 2. **模板热加载注意**：`rust/server` 在启动时加载 `templates/`，修改任意 `.html` 后**必须重启服务**才能生效。
-3. **前端样式自检门禁（必做）**：凡涉及 `templates/` 中的 HTML/CSS/交互改动，在提交代码或向用户交付前，必须重启本地服务并在真实浏览器中打开对应页面及弹窗/下拉菜单等动态状态，核验元素尺寸、对齐居中、遮挡与报错情况，确认视觉与交互均正常后再交付。
+3. **前端样式与风格自检门禁（必做）**：凡涉及 `templates/` 中的 HTML/CSS/交互改动，在提交代码或向用户交付前，必须重启本地服务并在真实浏览器中打开对应页面及弹窗/下拉菜单等动态状态，核验所有新增或修改的界面、按钮、控件是否贴合原有视觉风格（配色、圆角、间距、对齐、无错位/遮挡/报错），确认无误后再交付。
 4. **Windows 沙箱注意**：如在受限沙箱环境运行 `cargo test` / `cargo run` 遇到 `link.exe not found` 或 `.git/config` 权限问题，需在具备 MSVC 工具链的环境中执行。
 5. **Git 提交身份**：本仓库 `.git/config` 已独立配置提交身份，切勿覆盖用户的全局 `~/.gitconfig`。
