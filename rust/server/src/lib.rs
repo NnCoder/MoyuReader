@@ -640,6 +640,129 @@ async fn api_sync_lan_pull(
     }
 }
 
+fn current_app_version() -> &'static str {
+    option_env!("READER3_APP_VERSION")
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or(env!("CARGO_PKG_VERSION"))
+}
+
+fn parse_semver(raw: &str) -> Option<(u64, u64, u64)> {
+    let clean = raw.trim().trim_start_matches(['v', 'V']);
+    let core = clean.split(['-', '+']).next().unwrap_or(clean);
+    let mut parts = core.split('.');
+    let major = parts.next()?.parse::<u64>().ok()?;
+    let minor = parts.next().and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
+    let patch = parts.next().and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
+    Some((major, minor, patch))
+}
+
+fn is_newer_version(current: &str, latest: &str) -> bool {
+    match (parse_semver(current), parse_semver(latest)) {
+        (Some(c), Some(l)) => l > c,
+        _ => false,
+    }
+}
+
+fn fetch_latest_release() -> Result<Value, String> {
+    let url = std::env::var("READER3_UPDATE_URL")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| "https://api.github.com/repos/NnCoder/MoyuReader/releases/latest".to_string());
+    let client = reqwest::blocking::Client::builder()
+        .timeout(std::time::Duration::from_secs(10))
+        .user_agent("MoyuReader")
+        .build()
+        .map_err(|e| format!("初始化网络客户端失败：{e}"))?;
+    let resp = client
+        .get(&url)
+        .header("Accept", "application/vnd.github+json")
+        .send()
+        .map_err(|e| format!("检查更新失败（请检查网络连接）：{e}"))?;
+    if resp.status() == reqwest::StatusCode::NOT_FOUND {
+        let current = current_app_version();
+        return Ok(json!({
+            "ok": true,
+            "current_version": current,
+            "latest_version": "",
+            "has_update": false,
+            "notes": "",
+            "release_url": "https://github.com/NnCoder/MoyuReader/releases",
+            "apk_url": "",
+            "windows_url": "",
+        }));
+    }
+    if !resp.status().is_success() {
+        return Err(format!("获取版本信息失败（HTTP {}）", resp.status()));
+    }
+    let bytes = resp.bytes().map_err(|e| format!("读取更新响应失败：{e}"))?;
+    let release: Value =
+        serde_json::from_slice(&bytes).map_err(|e| format!("解析版本信息失败：{e}"))?;
+
+    let current = current_app_version();
+    let tag = release
+        .get("tag_name")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim();
+    let latest = tag.trim_start_matches(['v', 'V']);
+    let has_update = !latest.is_empty() && is_newer_version(current, latest);
+    let notes = release
+        .get("body")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    let release_url = release
+        .get("html_url")
+        .and_then(Value::as_str)
+        .unwrap_or("https://github.com/NnCoder/MoyuReader/releases")
+        .to_string();
+
+    let mut apk_url = String::new();
+    let mut windows_url = String::new();
+    if let Some(assets) = release.get("assets").and_then(Value::as_array) {
+        for asset in assets {
+            let name = asset
+                .get("name")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_ascii_lowercase();
+            let dl = asset
+                .get("browser_download_url")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            if dl.is_empty() {
+                continue;
+            }
+            if apk_url.is_empty() && name.ends_with(".apk") {
+                apk_url = dl.to_string();
+            } else if windows_url.is_empty() && (name.ends_with(".exe") || name.ends_with(".msi"))
+            {
+                windows_url = dl.to_string();
+            }
+        }
+    }
+
+    Ok(json!({
+        "ok": true,
+        "current_version": current,
+        "latest_version": latest,
+        "has_update": has_update,
+        "notes": notes,
+        "release_url": release_url,
+        "apk_url": apk_url,
+        "windows_url": windows_url,
+    }))
+}
+
+async fn api_check_update() -> Response {
+    match tokio::task::spawn_blocking(fetch_latest_release).await {
+        Ok(Ok(val)) => Json(val).into_response(),
+        Ok(Err(err)) => bad_request(&err),
+        Err(err) => server_error(&format!("检查更新任务失败：{err}")),
+    }
+}
+
 #[derive(Deserialize, Default)]
 struct ChapterQuery {
     chapter: Option<i64>,
@@ -1749,6 +1872,7 @@ fn router(state: AppState) -> Router {
         .route("/api/sync/lan-session", post(api_sync_lan_session))
         .route("/api/sync/lan-discover", get(api_sync_lan_discover))
         .route("/api/sync/lan-pull", post(api_sync_lan_pull))
+        .route("/api/app/check-update", get(api_check_update))
         .route("/api/companion/{book_id}", get(api_companion))
         .route(
             "/api/companion/{book_id}/analyze",
@@ -2044,4 +2168,19 @@ pub fn run_main() {
             eprintln!("服务退出：{err}");
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{is_newer_version, parse_semver};
+
+    #[test]
+    fn compares_semver_versions() {
+        assert_eq!(parse_semver("v0.2.0"), Some((0, 2, 0)));
+        assert_eq!(parse_semver("1.4.2-rc1"), Some((1, 4, 2)));
+        assert!(is_newer_version("0.1.0", "v0.2.0"));
+        assert!(is_newer_version("0.2.0", "1.0.0"));
+        assert!(!is_newer_version("0.2.0", "v0.2.0"));
+        assert!(!is_newer_version("0.2.1", "v0.2.0"));
+    }
 }

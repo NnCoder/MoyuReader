@@ -100,6 +100,40 @@
         .input:focus, .select:focus {
             outline: none; border-color: var(--accent); box-shadow: var(--ring);
         }
+        .cselect { position: relative; flex: 0 1 280px; min-width: 0; }
+        .cselect-btn {
+            width: 100%; min-height: 44px; padding: 9px 36px 9px 12px;
+            display: flex; align-items: center; justify-content: space-between; gap: 8px;
+            border: 1px solid var(--line-strong); border-radius: 10px;
+            background: #fff; color: var(--ink); font: inherit; font-size: .9rem; text-align: left; cursor: pointer;
+            transition: border-color .16s ease, box-shadow .16s ease;
+        }
+        .cselect-btn:hover { border-color: #c9c2b4; }
+        .cselect.open .cselect-btn, .cselect-btn:focus-visible { outline: none; border-color: var(--accent); box-shadow: var(--ring); }
+        .cselect-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 auto; }
+        .cselect-arrow {
+            position: absolute; right: 12px; top: 50%; width: 16px; height: 16px;
+            transform: translateY(-50%); pointer-events: none; color: var(--muted); transition: transform .18s ease;
+        }
+        .cselect.open .cselect-arrow { transform: translateY(-50%) rotate(180deg); color: var(--accent); }
+        .cselect-menu {
+            position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 60;
+            min-width: 100%; padding: 6px; border-radius: 12px;
+            background: var(--card); border: 1px solid var(--line);
+            box-shadow: 0 12px 32px rgba(31, 35, 44, .14); max-height: 260px; overflow-y: auto;
+        }
+        .cselect-menu[hidden] { display: none; }
+        .cselect-opt {
+            width: 100%; min-height: 36px; padding: 7px 10px; border: none; border-radius: 8px;
+            background: transparent; color: var(--ink); font: inherit; font-size: .88rem;
+            display: flex; align-items: center; justify-content: space-between; gap: 10px;
+            text-align: left; cursor: pointer; transition: background-color .12s ease, color .12s ease;
+        }
+        .cselect-opt:hover { background: #f3f5f8; }
+        .cselect-opt.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+        .cselect-check { width: 15px; height: 15px; flex: 0 0 auto; opacity: 0; }
+        .cselect-opt.active .cselect-check { opacity: 1; }
+        @media (max-width: 640px) { .cselect { flex: 1 1 100%; width: 100%; } }
         .status-line { margin: 10px 0 0; font-size: .8rem; color: var(--muted); }
         .status-line.error { color: #dc2626; }
         .status-line.ok { color: var(--ok); }
@@ -190,8 +224,18 @@
             color: #fff; background: #1f2937; box-shadow: 0 10px 30px rgba(0,0,0,.25);
         }
         .mobile-tabbar { display: none; }
+        @view-transition { navigation: auto; }
+        @keyframes tabPageIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: none; }
+        }
+        @keyframes tabFadeOut { from { opacity: 1; } to { opacity: 0; } }
+        ::view-transition-old(root) { animation: 140ms ease-out both tabFadeOut; }
+        ::view-transition-new(root) { animation: 180ms cubic-bezier(.22, 1, .36, 1) both tabPageIn; }
+        ::view-transition-old(mobile-tabbar),
+        ::view-transition-new(mobile-tabbar) { animation: none; }
         @media (max-width: 720px) {
-            .page { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+            .page { padding-bottom: calc(84px + env(safe-area-inset-bottom)); animation: tabPageIn .18s cubic-bezier(.22, 1, .36, 1); }
             header .ghost-btn { display: none; }
             .download-box { bottom: calc(68px + env(safe-area-inset-bottom)); }
             .mobile-tabbar {
@@ -201,13 +245,17 @@
                 padding-bottom: env(safe-area-inset-bottom);
                 background: rgba(255, 255, 255, .96); backdrop-filter: blur(10px);
                 border-top: 1px solid var(--border-light);
+                view-transition-name: mobile-tabbar;
             }
             .mobile-tab {
                 display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
                 color: var(--text-muted); text-decoration: none; font-size: .68rem; font-weight: 500;
+                transition: color .18s ease, transform .14s ease;
             }
+            .mobile-tab:active { transform: scale(.94); }
             .mobile-tab.active { color: var(--accent); font-weight: 600; }
-            .mobile-tab svg { width: 21px; height: 21px; }
+            .mobile-tab svg { width: 21px; height: 21px; transition: transform .18s ease; }
+            .mobile-tab.active svg { transform: scale(1.06); }
         }
         @media (max-width: 640px) {
             .page { padding: 22px max(16px, env(safe-area-inset-left)) calc(110px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-right)); }
@@ -637,6 +685,109 @@
     $("download-close").addEventListener("click", () => { $("download-box").hidden = true; });
 
     loadSources();
+
+    // 自定义美化下拉框（自动监听异步 option 变化）
+    (function () {
+        var sel = $("source-select");
+        if (!sel || sel.dataset.enhanced) return;
+        sel.dataset.enhanced = "1";
+        var protoDesc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value");
+        var wrap = document.createElement("div");
+        wrap.className = "cselect";
+        sel.parentNode.insertBefore(wrap, sel);
+        sel.hidden = true;
+        wrap.appendChild(sel);
+
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "cselect-btn";
+        btn.setAttribute("aria-haspopup", "listbox");
+        btn.setAttribute("aria-expanded", "false");
+        var labelSpan = document.createElement("span");
+        labelSpan.className = "cselect-label";
+        btn.appendChild(labelSpan);
+
+        var arrow = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        arrow.setAttribute("viewBox", "0 0 24 24");
+        arrow.setAttribute("fill", "none");
+        arrow.setAttribute("stroke", "currentColor");
+        arrow.setAttribute("stroke-width", "2");
+        arrow.setAttribute("stroke-linecap", "round");
+        arrow.setAttribute("stroke-linejoin", "round");
+        arrow.setAttribute("class", "cselect-arrow");
+        var ap = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        ap.setAttribute("d", "m6 9 6 6 6-6");
+        arrow.appendChild(ap);
+
+        var menu = document.createElement("div");
+        menu.className = "cselect-menu";
+        menu.setAttribute("role", "listbox");
+        menu.hidden = true;
+        wrap.appendChild(btn);
+        wrap.appendChild(arrow);
+        wrap.appendChild(menu);
+
+        function closeMenu() {
+            wrap.classList.remove("open");
+            menu.hidden = true;
+            btn.setAttribute("aria-expanded", "false");
+        }
+        function syncUI() {
+            var cur = protoDesc.get.call(sel);
+            var opts = Array.prototype.slice.call(sel.options);
+            var activeOpt = opts.find(function (o) { return o.value === cur; }) || opts[0];
+            labelSpan.textContent = activeOpt ? activeOpt.textContent : "选择书源";
+            menu.innerHTML = "";
+            opts.forEach(function (o) {
+                var item = document.createElement("button");
+                item.type = "button";
+                item.className = "cselect-opt" + (o.value === cur ? " active" : "");
+                item.setAttribute("role", "option");
+                item.setAttribute("aria-selected", o.value === cur ? "true" : "false");
+                var txt = document.createElement("span");
+                txt.textContent = o.textContent;
+                item.appendChild(txt);
+                var chk = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+                chk.setAttribute("viewBox", "0 0 24 24");
+                chk.setAttribute("fill", "none");
+                chk.setAttribute("stroke", "currentColor");
+                chk.setAttribute("stroke-width", "2.4");
+                chk.setAttribute("stroke-linecap", "round");
+                chk.setAttribute("stroke-linejoin", "round");
+                chk.setAttribute("class", "cselect-check");
+                var cp = document.createElementNS("http://www.w3.org/2000/svg", "path");
+                cp.setAttribute("d", "M20 6 9 17l-5-5");
+                chk.appendChild(cp);
+                item.appendChild(chk);
+                item.addEventListener("click", function (e) {
+                    e.stopPropagation();
+                    var prev = protoDesc.get.call(sel);
+                    protoDesc.set.call(sel, o.value);
+                    syncUI();
+                    closeMenu();
+                    if (prev !== o.value) sel.dispatchEvent(new Event("change", { bubbles: true }));
+                });
+                menu.appendChild(item);
+            });
+        }
+        Object.defineProperty(sel, "value", {
+            configurable: true,
+            get: function () { return protoDesc.get.call(sel); },
+            set: function (v) { protoDesc.set.call(sel, v); syncUI(); }
+        });
+        new MutationObserver(syncUI).observe(sel, { childList: true, attributes: true });
+        btn.addEventListener("click", function (e) {
+            e.stopPropagation();
+            var willOpen = menu.hidden;
+            menu.hidden = !willOpen;
+            wrap.classList.toggle("open", willOpen);
+            btn.setAttribute("aria-expanded", willOpen ? "true" : "false");
+        });
+        sel.addEventListener("change", syncUI);
+        document.addEventListener("click", closeMenu);
+        document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeMenu(); });
+        syncUI();
+    })();
 })();
 </script>
 <nav class="mobile-tabbar" aria-label="主导航">

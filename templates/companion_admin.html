@@ -69,6 +69,41 @@
         select { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
         input:hover, select:hover { border-color: #c9c2b4; }
         input:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: var(--ring); }
+        .cselect { position: relative; width: 100%; }
+        .cselect-btn {
+            width: 100%; min-height: 44px; padding: 9px 36px 9px 12px;
+            display: flex; align-items: center; justify-content: space-between; gap: 8px;
+            border: 1px solid var(--border-medium); border-radius: var(--radius-ctl);
+            background: var(--bg-card); color: var(--text-primary);
+            font: inherit; font-size: .94rem; font-weight: 400; text-align: left; cursor: pointer;
+            transition: border-color .16s ease, box-shadow .16s ease;
+        }
+        .cselect-btn:hover { border-color: #c9c2b4; }
+        .cselect.open .cselect-btn, .cselect-btn:focus-visible { outline: none; border-color: var(--accent); box-shadow: var(--ring); }
+        .cselect-btn:disabled { opacity: .55; cursor: default; }
+        .cselect-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 auto; }
+        .cselect-arrow {
+            position: absolute; right: 12px; top: 50%; width: 16px; height: 16px;
+            transform: translateY(-50%); pointer-events: none; color: var(--text-secondary); transition: transform .18s ease;
+        }
+        .cselect.open .cselect-arrow { transform: translateY(-50%) rotate(180deg); color: var(--accent); }
+        .cselect-menu {
+            position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 600;
+            min-width: 100%; padding: 6px; border-radius: 12px;
+            background: var(--bg-card); border: 1px solid var(--border-light);
+            box-shadow: 0 12px 32px rgba(31, 35, 44, .14); max-height: 260px; overflow-y: auto;
+        }
+        .cselect-menu[hidden] { display: none; }
+        .cselect-opt {
+            width: 100%; min-height: 36px; padding: 7px 10px; border: none; border-radius: 8px;
+            background: transparent; color: var(--text-primary); font: inherit; font-size: .9rem;
+            display: flex; align-items: center; justify-content: space-between; gap: 10px;
+            text-align: left; cursor: pointer; transition: background-color .12s ease, color .12s ease;
+        }
+        .cselect-opt:hover { background: var(--bg-subtle); }
+        .cselect-opt.active { background: rgba(36, 132, 255, .1); color: var(--accent); font-weight: 600; }
+        .cselect-check { width: 15px; height: 15px; flex: 0 0 auto; opacity: 0; }
+        .cselect-opt.active .cselect-check { opacity: 1; }
         button:focus-visible, .back:focus-visible, input:focus-visible, select:focus-visible {
             outline: 2px solid var(--accent); outline-offset: 2px;
         }
@@ -624,6 +659,119 @@
         var picked = BOOKS.find(function (b) { return b.id === wanted; }) || BOOKS[0];
         bookSel.value = picked.id;
         loadBook(picked.id, wantedChapter);
+    })();
+
+    (function () {
+        var protoDesc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value");
+        var instances = [];
+        function closeAll(except) {
+            instances.forEach(function (inst) {
+                if (inst.wrap !== except) {
+                    inst.wrap.classList.remove("open");
+                    inst.menu.hidden = true;
+                    inst.btn.setAttribute("aria-expanded", "false");
+                }
+            });
+        }
+        function enhance(sel) {
+            if (!sel || sel.dataset.enhanced) return;
+            sel.dataset.enhanced = "1";
+            var wrap = document.createElement("div");
+            wrap.className = "cselect";
+            sel.parentNode.insertBefore(wrap, sel);
+            sel.hidden = true;
+            wrap.appendChild(sel);
+
+            var btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "cselect-btn";
+            btn.setAttribute("aria-haspopup", "listbox");
+            btn.setAttribute("aria-expanded", "false");
+            var labelSpan = document.createElement("span");
+            labelSpan.className = "cselect-label";
+            btn.appendChild(labelSpan);
+
+            var arrow = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+            arrow.setAttribute("viewBox", "0 0 24 24");
+            arrow.setAttribute("fill", "none");
+            arrow.setAttribute("stroke", "currentColor");
+            arrow.setAttribute("stroke-width", "2");
+            arrow.setAttribute("stroke-linecap", "round");
+            arrow.setAttribute("stroke-linejoin", "round");
+            arrow.setAttribute("class", "cselect-arrow");
+            var ap = document.createElementNS("http://www.w3.org/2000/svg", "path");
+            ap.setAttribute("d", "m6 9 6 6 6-6");
+            arrow.appendChild(ap);
+
+            var menu = document.createElement("div");
+            menu.className = "cselect-menu";
+            menu.setAttribute("role", "listbox");
+            menu.hidden = true;
+            wrap.appendChild(btn);
+            wrap.appendChild(arrow);
+            wrap.appendChild(menu);
+
+            function syncUI() {
+                btn.disabled = !!sel.disabled;
+                var cur = protoDesc.get.call(sel);
+                var opts = Array.prototype.slice.call(sel.options);
+                var activeOpt = opts.find(function (o) { return o.value === cur; }) || opts[0];
+                labelSpan.textContent = activeOpt ? activeOpt.textContent : "";
+                menu.innerHTML = "";
+                opts.forEach(function (o) {
+                    var item = document.createElement("button");
+                    item.type = "button";
+                    item.className = "cselect-opt" + (o.value === cur ? " active" : "");
+                    item.setAttribute("role", "option");
+                    item.setAttribute("aria-selected", o.value === cur ? "true" : "false");
+                    var txt = document.createElement("span");
+                    txt.textContent = o.textContent;
+                    item.appendChild(txt);
+                    var chk = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+                    chk.setAttribute("viewBox", "0 0 24 24");
+                    chk.setAttribute("fill", "none");
+                    chk.setAttribute("stroke", "currentColor");
+                    chk.setAttribute("stroke-width", "2.4");
+                    chk.setAttribute("stroke-linecap", "round");
+                    chk.setAttribute("stroke-linejoin", "round");
+                    chk.setAttribute("class", "cselect-check");
+                    var cp = document.createElementNS("http://www.w3.org/2000/svg", "path");
+                    cp.setAttribute("d", "M20 6 9 17l-5-5");
+                    chk.appendChild(cp);
+                    item.appendChild(chk);
+                    item.addEventListener("click", function (e) {
+                        e.stopPropagation();
+                        var prev = protoDesc.get.call(sel);
+                        protoDesc.set.call(sel, o.value);
+                        syncUI();
+                        closeAll(null);
+                        if (prev !== o.value) sel.dispatchEvent(new Event("change", { bubbles: true }));
+                    });
+                    menu.appendChild(item);
+                });
+            }
+            Object.defineProperty(sel, "value", {
+                configurable: true,
+                get: function () { return protoDesc.get.call(sel); },
+                set: function (v) { protoDesc.set.call(sel, v); syncUI(); }
+            });
+            new MutationObserver(syncUI).observe(sel, { childList: true, attributes: true });
+            btn.addEventListener("click", function (e) {
+                e.stopPropagation();
+                if (btn.disabled) return;
+                var willOpen = menu.hidden;
+                closeAll(willOpen ? wrap : null);
+                menu.hidden = !willOpen;
+                wrap.classList.toggle("open", willOpen);
+                btn.setAttribute("aria-expanded", willOpen ? "true" : "false");
+            });
+            sel.addEventListener("change", syncUI);
+            instances.push({ wrap: wrap, menu: menu, btn: btn });
+            syncUI();
+        }
+        document.querySelectorAll("select").forEach(enhance);
+        document.addEventListener("click", function () { closeAll(null); });
+        document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeAll(null); });
     })();
     </script>
 </body>

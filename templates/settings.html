@@ -54,6 +54,7 @@
             white-space: nowrap; transition: border-color .18s ease, color .18s ease, background-color .18s ease;
         }
         .back:hover { border-color: var(--primary); color: var(--primary); background: var(--bg-subtle); }
+        [hidden] { display: none !important; }
         .card {
             background: var(--bg-card); border-radius: var(--radius-card);
             border: 1px solid var(--border-light); box-shadow: var(--shadow-card);
@@ -182,8 +183,19 @@
         .mini-preview.clear.light { color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .9), 0 0 10px rgba(0, 0, 0, .6); }
         .mini-preview.clear.dark { color: #17191f; text-shadow: 0 1px 2px rgba(255, 255, 255, .95), 0 0 10px rgba(255, 255, 255, .9); }
         .mobile-tabbar { display: none; }
+        @view-transition { navigation: auto; }
+        @keyframes tabPageIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: none; }
+        }
+        @keyframes tabFadeOut { from { opacity: 1; } to { opacity: 0; } }
+        ::view-transition-old(root) { animation: 140ms ease-out both tabFadeOut; }
+        ::view-transition-new(root) { animation: 180ms cubic-bezier(.22, 1, .36, 1) both tabPageIn; }
+        ::view-transition-old(mobile-tabbar),
+        ::view-transition-new(mobile-tabbar) { animation: none; }
         @media (max-width: 720px) {
             body { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+            .container { animation: tabPageIn .18s cubic-bezier(.22, 1, .36, 1); }
             .topbar .back { display: none; }
             .mobile-tabbar {
                 display: grid; grid-template-columns: repeat(3, 1fr);
@@ -192,13 +204,17 @@
                 padding-bottom: env(safe-area-inset-bottom);
                 background: rgba(255, 255, 255, .96); backdrop-filter: blur(10px);
                 border-top: 1px solid var(--border-light);
+                view-transition-name: mobile-tabbar;
             }
             .mobile-tab {
                 display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
                 color: var(--text-muted); text-decoration: none; font-size: .68rem; font-weight: 500;
+                transition: color .18s ease, transform .14s ease;
             }
+            .mobile-tab:active { transform: scale(.94); }
             .mobile-tab.active { color: var(--accent); font-weight: 600; }
-            .mobile-tab svg { width: 21px; height: 21px; }
+            .mobile-tab svg { width: 21px; height: 21px; transition: transform .18s ease; }
+            .mobile-tab.active svg { transform: scale(1.06); }
         }
         @media (max-width: 560px) {
             body { padding: calc(20px + env(safe-area-inset-top)) max(14px, env(safe-area-inset-left)) calc(40px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-right)); }
@@ -570,6 +586,23 @@
             </div>
 
             <div class="message" id="sync-message"></div>
+        </div>
+
+        <div class="card" id="update-card" style="margin-top: 14px;">
+            <h2 class="section-title">版本与更新</h2>
+            <p class="section-sub">检查 GitHub Releases 最新版本，获取 Android APK 或 Windows 安装包。</p>
+            <div class="status" style="margin-bottom: 14px;">
+                <span class="dot ok" id="update-dot"></span>
+                <div id="update-status-text">当前版本：读取中…</div>
+            </div>
+            <div id="update-notes" class="note" hidden style="margin-top: 0; margin-bottom: 14px; padding-top: 0; border-top: none; white-space: pre-wrap;"></div>
+            <div class="actions" style="margin-top: 0;">
+                <button type="button" class="primary" id="check-update-btn">检查更新</button>
+                <a class="back" id="update-apk-link" href="#" target="_blank" rel="noopener" hidden>下载 Android APK</a>
+                <a class="back" id="update-win-link" href="#" target="_blank" rel="noopener" hidden>下载 Windows 版</a>
+                <a class="back" id="update-release-link" href="#" target="_blank" rel="noopener" hidden>查看 Release</a>
+            </div>
+            <div class="message" id="update-message"></div>
         </div>
     </div>
 
@@ -1697,6 +1730,89 @@
         document.addEventListener("keydown", function (e) {
             if (e.key === "Escape") closeAll(null);
         });
+    })();
+
+    // 版本检测与更新
+    (function () {
+        var dot = document.getElementById("update-dot");
+        var statusEl = document.getElementById("update-status-text");
+        var notesEl = document.getElementById("update-notes");
+        var checkBtn = document.getElementById("check-update-btn");
+        var apkLink = document.getElementById("update-apk-link");
+        var winLink = document.getElementById("update-win-link");
+        var relLink = document.getElementById("update-release-link");
+        var msgEl = document.getElementById("update-message");
+        var busy = false;
+
+        function showUpdateMsg(text, isErr) {
+            msgEl.textContent = text || "";
+            msgEl.className = "message" + (text ? (isErr ? " err" : " ok") : "");
+        }
+
+        function renderUpdate(d, manual) {
+            if (!d || !d.ok) return;
+            var cur = d.current_version ? ("v" + d.current_version) : "未知";
+            var latest = d.latest_version ? ("v" + d.latest_version) : "";
+            dot.classList.toggle("ok", !d.has_update);
+            if (d.has_update) {
+                statusEl.textContent = "发现新版本 " + latest + "（当前 " + cur + "）";
+                if (d.notes) {
+                    notesEl.textContent = d.notes;
+                    notesEl.hidden = false;
+                } else {
+                    notesEl.hidden = true;
+                }
+                apkLink.hidden = !d.apk_url;
+                if (d.apk_url) apkLink.href = d.apk_url;
+                winLink.hidden = !d.windows_url;
+                if (d.windows_url) winLink.href = d.windows_url;
+                relLink.hidden = !d.release_url;
+                if (d.release_url) relLink.href = d.release_url;
+                if (manual) showUpdateMsg("已有新版本可用，可点击上方按钮下载更新。", false);
+            } else if (!d.latest_version) {
+                statusEl.textContent = "当前版本：" + cur + "（暂未检测到已发布的 Release）";
+                notesEl.hidden = true;
+                apkLink.hidden = true;
+                winLink.hidden = true;
+                relLink.hidden = !d.release_url;
+                if (d.release_url) relLink.href = d.release_url;
+                if (manual) showUpdateMsg("当前仓库暂无已发布的 Release 版本。", false);
+            } else {
+                statusEl.textContent = "已是最新版本（" + cur + "）";
+                notesEl.hidden = true;
+                apkLink.hidden = true;
+                winLink.hidden = true;
+                relLink.hidden = !d.release_url;
+                if (d.release_url) relLink.href = d.release_url;
+                if (manual) showUpdateMsg("当前已是最新版本。", false);
+            }
+        }
+
+        function runCheck(manual) {
+            if (busy) return;
+            busy = true;
+            checkBtn.disabled = true;
+            if (manual) showUpdateMsg("正在检查更新…", false);
+            fetch("/api/app/check-update")
+                .then(function (r) {
+                    return r.json().then(function (d) {
+                        if (!r.ok || !d.ok) throw new Error(d.detail || "检查更新失败");
+                        return d;
+                    });
+                })
+                .then(function (d) { renderUpdate(d, manual); })
+                .catch(function (e) {
+                    if (manual) showUpdateMsg(e.message || "检查更新失败", true);
+                    else statusEl.textContent = "点击「检查更新」获取最新版本信息";
+                })
+                .finally(function () {
+                    busy = false;
+                    checkBtn.disabled = false;
+                });
+        }
+
+        checkBtn.addEventListener("click", function () { runCheck(true); });
+        runCheck(false);
     })();
     </script>
     <nav class="mobile-tabbar" aria-label="主导航">

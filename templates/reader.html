@@ -948,6 +948,18 @@
                 display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
             }
         }
+        @view-transition { navigation: auto; }
+        @keyframes readerEnter {
+            from { opacity: 0; transform: scale(.985) translateY(8px); }
+            to { opacity: 1; transform: none; }
+        }
+        @keyframes readerFadeOut {
+            from { opacity: 1; }
+            to { opacity: 0; }
+        }
+        ::view-transition-old(root) { animation: 150ms ease-out both readerFadeOut; }
+        ::view-transition-new(root) { animation: 220ms cubic-bezier(.22, 1, .36, 1) both readerEnter; }
+        body { animation: readerEnter .22s cubic-bezier(.22, 1, .36, 1); }
         @media (prefers-reduced-motion: reduce) {
             *, *::before, *::after {
                 animation-duration: .001ms !important;

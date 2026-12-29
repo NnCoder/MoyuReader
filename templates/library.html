@@ -142,6 +142,33 @@
             cursor: pointer;
             padding: 0 2px 0 0;
         }
+        .sort-box .cselect { position: relative; display: inline-flex; align-items: center; }
+        .sort-box .cselect-btn {
+            display: inline-flex; align-items: center; gap: 6px;
+            border: none; background: transparent; padding: 0 2px 0 0;
+            color: var(--text-secondary); font: inherit; font-size: .81rem; font-weight: 500;
+            cursor: pointer; white-space: nowrap;
+        }
+        .sort-box .cselect-btn:focus-visible { outline: none; color: var(--accent); }
+        .sort-box .cselect-arrow { width: 14px; height: 14px; color: var(--text-muted); transition: transform .18s ease; }
+        .sort-box .cselect.open .cselect-arrow { transform: rotate(180deg); color: var(--accent); }
+        .sort-box .cselect-menu {
+            position: absolute; left: -28px; top: calc(100% + 10px); z-index: 50;
+            min-width: 144px; padding: 6px; border-radius: 12px;
+            background: var(--bg-card); border: 1px solid var(--border-light);
+            box-shadow: 0 12px 32px rgba(31, 35, 44, .14);
+        }
+        .sort-box .cselect-menu[hidden] { display: none; }
+        .sort-box .cselect-opt {
+            width: 100%; min-height: 36px; padding: 7px 10px; border: none; border-radius: 8px;
+            background: transparent; color: var(--text-primary); font: inherit; font-size: .84rem;
+            display: flex; align-items: center; justify-content: space-between; gap: 10px;
+            text-align: left; cursor: pointer; transition: background-color .12s ease, color .12s ease;
+        }
+        .sort-box .cselect-opt:hover { background: var(--bg-subtle); }
+        .sort-box .cselect-opt.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+        .sort-box .cselect-check { width: 14px; height: 14px; flex: 0 0 auto; opacity: 0; }
+        .sort-box .cselect-opt.active .cselect-check { opacity: 1; }
 
         .primary-btn, .ghost-btn, .danger-btn {
             height: 38px;
@@ -811,13 +838,23 @@
                 padding-bottom: env(safe-area-inset-bottom);
                 background: rgba(255, 255, 255, .96); backdrop-filter: blur(10px);
                 border-top: 1px solid var(--border-light);
+                view-transition-name: mobile-tabbar;
             }
+            .page { animation: tabPageIn .18s cubic-bezier(.22, 1, .36, 1); }
             .mobile-tab {
                 display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
                 color: var(--text-muted); text-decoration: none; font-size: .68rem; font-weight: 500;
+                transition: color .18s ease, transform .14s ease;
             }
+            .mobile-tab:active { transform: scale(.94); }
             .mobile-tab.active { color: var(--accent); font-weight: 600; }
-            .mobile-tab svg { width: 21px; height: 21px; }
+            .mobile-tab svg { width: 21px; height: 21px; transition: transform .18s ease; }
+            .mobile-tab.active svg { transform: scale(1.06); }
+        .update-badge-dot {
+            display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+            background: var(--danger); margin-left: 4px; vertical-align: middle;
+        }
+        .update-badge-dot[hidden] { display: none; }
             .empty { padding: 44px 18px; margin-top: 20px; }
             .import-dialog {
                 width: 100%;
@@ -840,6 +877,16 @@
             .dialog-actions button { min-height: 44px; }
             .lib-toast { bottom: calc(20px + env(safe-area-inset-bottom)); font-size: .84rem; }
         }
+        @view-transition { navigation: auto; }
+        @keyframes tabPageIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: none; }
+        }
+        @keyframes tabFadeOut { from { opacity: 1; } to { opacity: 0; } }
+        ::view-transition-old(root) { animation: 140ms ease-out both tabFadeOut; }
+        ::view-transition-new(root) { animation: 180ms cubic-bezier(.22, 1, .36, 1) both tabPageIn; }
+        ::view-transition-old(mobile-tabbar),
+        ::view-transition-new(mobile-tabbar) { animation: none; }
         @media (prefers-reduced-motion: reduce) {
             *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
             .book-card:hover { transform: none; }
@@ -895,11 +942,11 @@
                     </svg>
                     <span class="btn-label">同步</span>
                 </button>
-                <a class="ghost-btn" href="/settings" title="设置">
+                <a class="ghost-btn" href="/settings" title="设置" id="desktop-settings-link">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>
                     </svg>
-                    设置
+                    设置<span class="update-badge-dot" id="desktop-update-dot" hidden></span>
                 </a>
                 <button type="button" class="primary-btn import-open">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -931,7 +978,7 @@
         {% else %}
 
         <div class="list-bar">
-            <label class="sort-box" title="选择排序方式">
+            <div class="sort-box" title="选择排序方式">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="m3 16 4 4 4-4"/><path d="M7 20V4"/><path d="M11 4h10"/><path d="M11 8h7"/><path d="M11 12h4"/>
                 </svg>
@@ -940,7 +987,7 @@
                     <option value="title">名称</option>
                     <option value="added">加入时间</option>
                 </select>
-            </label>
+            </div>
         </div>
 
         <div class="book-grid" id="book-grid">
@@ -1017,9 +1064,23 @@
         </a>
         <a class="mobile-tab" href="/settings">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/></svg>
-            <span>设置</span>
+            <span>设置<span class="update-badge-dot" id="mobile-update-dot" hidden></span></span>
         </a>
     </nav>
+    <dialog id="update-dialog" class="import-dialog" aria-labelledby="update-dialog-title">
+        <form method="dialog" class="dialog-head">
+            <h2 id="update-dialog-title" class="dialog-title">发现新版本</h2>
+            <button type="button" class="icon-btn" id="update-dialog-close" aria-label="关闭">✕</button>
+        </form>
+        <div class="dialog-body">
+            <div id="update-dialog-ver" style="font-weight:600;color:var(--text-primary);margin-bottom:8px;"></div>
+            <div id="update-dialog-notes" style="font-size:.84rem;color:var(--text-secondary);line-height:1.6;white-space:pre-wrap;max-height:220px;overflow-y:auto;"></div>
+            <div class="dialog-actions" style="justify-content:flex-end;">
+                <button type="button" class="ghost-btn" id="update-dismiss-btn">忽略此版本</button>
+                <a class="primary-btn" id="update-go-btn" href="/settings#update-card" target="_blank" rel="noopener" style="text-decoration:none;">前往下载</a>
+            </div>
+        </div>
+    </dialog>
     <dialog id="import-dialog" class="import-dialog" aria-labelledby="import-title">
         <form method="dialog" class="dialog-head">
             <h2 id="import-title" class="dialog-title">
@@ -1167,7 +1228,8 @@
         }
 
         // ---------- 续读进度 ----------
-        document.querySelectorAll(".book-card").forEach(function (card) {
+        function hydrateProgress() {
+            document.querySelectorAll(".book-card").forEach(function (card) {
             var id = card.dataset.bookId;
             var total = parseInt(card.dataset.chapters, 10) || 0;
             if (!id) return;
@@ -1209,6 +1271,8 @@
                 }
             }
         });
+        }
+        hydrateProgress();
 
         // ---------- 搜索 ----------
         var search = document.getElementById("search");
@@ -1252,10 +1316,23 @@
             try { return ta.localeCompare(tb, "zh-Hans-CN", { sensitivity: "base" }); }
             catch (e) { return ta < tb ? -1 : (ta > tb ? 1 : 0); }
         }
-        function applySort() {
+        var ORDER_KEY = "reader3-library-order";
+        function saveOrder(cards) {
+            try {
+                sessionStorage.setItem(ORDER_KEY, JSON.stringify(cards.map(function (c) { return c.dataset.bookId; })));
+            } catch (e) {}
+        }
+        function applySort(animate) {
             if (!grid) return;
             var mode = sortSelect ? sortSelect.value : "recent";
             var cards = Array.prototype.slice.call(grid.querySelectorAll(".book-card"));
+            var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+            var firstRects = {};
+            if (animate && !reduceMotion) {
+                cards.forEach(function (card) {
+                    firstRects[card.dataset.bookId] = card.getBoundingClientRect();
+                });
+            }
             cards.sort(function (a, b) {
                 if (mode === "title") return compareTitle(a, b);
                 if (mode === "added") return (cardAddedAt(b) - cardAddedAt(a)) || compareTitle(a, b);
@@ -1265,6 +1342,37 @@
                     || compareTitle(a, b);
             });
             cards.forEach(function (card) { grid.appendChild(card); });
+            saveOrder(cards);
+
+            if (animate && !reduceMotion) {
+                var moved = [];
+                cards.forEach(function (card) {
+                    var prev = firstRects[card.dataset.bookId];
+                    if (!prev) return;
+                    var next = card.getBoundingClientRect();
+                    var dx = prev.left - next.left;
+                    var dy = prev.top - next.top;
+                    if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) {
+                        card.style.transition = "none";
+                        card.style.transform = "translate3d(" + dx + "px, " + dy + "px, 0)";
+                        moved.push(card);
+                    }
+                });
+                if (moved.length) {
+                    grid.offsetHeight;
+                    requestAnimationFrame(function () {
+                        moved.forEach(function (card) {
+                            card.style.transition = "transform 340ms cubic-bezier(.22, 1, .36, 1)";
+                            card.style.transform = "";
+                        });
+                        setTimeout(function () {
+                            moved.forEach(function (card) {
+                                card.style.transition = "";
+                            });
+                        }, 360);
+                    });
+                }
+            }
         }
         if (sortSelect && grid) {
             var savedSort = null;
@@ -1274,9 +1382,127 @@
             }
             sortSelect.addEventListener("change", function () {
                 try { localStorage.setItem(SORT_KEY, sortSelect.value); } catch (e) { /* 忽略隐私模式错误 */ }
-                applySort();
+                applySort(true);
             });
-            applySort();
+
+            // 若从阅读页返回且顺序发生变化，先按旧顺序铺开一帧再用 FLIP 动画滑入新位置
+            var prevOrder = null;
+            try { prevOrder = JSON.parse(sessionStorage.getItem(ORDER_KEY) || "null"); } catch (e) {}
+            if (Array.isArray(prevOrder) && prevOrder.length > 1) {
+                var byId = {};
+                grid.querySelectorAll(".book-card").forEach(function (c) { byId[c.dataset.bookId] = c; });
+                prevOrder.forEach(function (id) { if (byId[id]) grid.appendChild(byId[id]); });
+                requestAnimationFrame(function () { applySort(true); });
+            } else {
+                applySort(false);
+            }
+
+            window.addEventListener("pageshow", function (e) {
+                if (e.persisted) {
+                    hydrateProgress();
+                    applySort(true);
+                }
+            });
+
+            // 自定义美化排序下拉框
+            (function (sel) {
+                if (!sel || sel.dataset.enhanced) return;
+                sel.dataset.enhanced = "1";
+                var protoDesc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value");
+                var wrap = document.createElement("div");
+                wrap.className = "cselect";
+                sel.parentNode.insertBefore(wrap, sel);
+                sel.hidden = true;
+                wrap.appendChild(sel);
+
+                var btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = "cselect-btn";
+                btn.setAttribute("aria-haspopup", "listbox");
+                btn.setAttribute("aria-expanded", "false");
+                var labelSpan = document.createElement("span");
+                btn.appendChild(labelSpan);
+
+                var arrow = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+                arrow.setAttribute("viewBox", "0 0 24 24");
+                arrow.setAttribute("fill", "none");
+                arrow.setAttribute("stroke", "currentColor");
+                arrow.setAttribute("stroke-width", "2");
+                arrow.setAttribute("stroke-linecap", "round");
+                arrow.setAttribute("stroke-linejoin", "round");
+                arrow.setAttribute("class", "cselect-arrow");
+                var ap = document.createElementNS("http://www.w3.org/2000/svg", "path");
+                ap.setAttribute("d", "m6 9 6 6 6-6");
+                arrow.appendChild(ap);
+                btn.appendChild(arrow);
+
+                var menu = document.createElement("div");
+                menu.className = "cselect-menu";
+                menu.setAttribute("role", "listbox");
+                menu.hidden = true;
+                wrap.appendChild(btn);
+                wrap.appendChild(menu);
+
+                function closeMenu() {
+                    wrap.classList.remove("open");
+                    menu.hidden = true;
+                    btn.setAttribute("aria-expanded", "false");
+                }
+                function syncUI() {
+                    var cur = protoDesc.get.call(sel);
+                    var opts = Array.prototype.slice.call(sel.options);
+                    var activeOpt = opts.find(function (o) { return o.value === cur; }) || opts[0];
+                    labelSpan.textContent = activeOpt ? activeOpt.textContent : "";
+                    menu.innerHTML = "";
+                    opts.forEach(function (o) {
+                        var item = document.createElement("button");
+                        item.type = "button";
+                        item.className = "cselect-opt" + (o.value === cur ? " active" : "");
+                        item.setAttribute("role", "option");
+                        item.setAttribute("aria-selected", o.value === cur ? "true" : "false");
+                        var txt = document.createElement("span");
+                        txt.textContent = o.textContent;
+                        item.appendChild(txt);
+                        var chk = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+                        chk.setAttribute("viewBox", "0 0 24 24");
+                        chk.setAttribute("fill", "none");
+                        chk.setAttribute("stroke", "currentColor");
+                        chk.setAttribute("stroke-width", "2.4");
+                        chk.setAttribute("stroke-linecap", "round");
+                        chk.setAttribute("stroke-linejoin", "round");
+                        chk.setAttribute("class", "cselect-check");
+                        var cp = document.createElementNS("http://www.w3.org/2000/svg", "path");
+                        cp.setAttribute("d", "M20 6 9 17l-5-5");
+                        chk.appendChild(cp);
+                        item.appendChild(chk);
+                        item.addEventListener("click", function (e) {
+                            e.stopPropagation();
+                            var prev = protoDesc.get.call(sel);
+                            protoDesc.set.call(sel, o.value);
+                            syncUI();
+                            closeMenu();
+                            if (prev !== o.value) sel.dispatchEvent(new Event("change", { bubbles: true }));
+                        });
+                        menu.appendChild(item);
+                    });
+                }
+                Object.defineProperty(sel, "value", {
+                    configurable: true,
+                    get: function () { return protoDesc.get.call(sel); },
+                    set: function (v) { protoDesc.set.call(sel, v); syncUI(); }
+                });
+                btn.addEventListener("click", function (e) {
+                    e.stopPropagation();
+                    var willOpen = menu.hidden;
+                    menu.hidden = !willOpen;
+                    wrap.classList.toggle("open", willOpen);
+                    btn.setAttribute("aria-expanded", willOpen ? "true" : "false");
+                });
+                sel.addEventListener("change", syncUI);
+                document.addEventListener("click", closeMenu);
+                document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeMenu(); });
+                syncUI();
+            })(sortSelect);
         }
 
         // ---------- 导入 ----------
@@ -1982,6 +2208,44 @@
             .catch(function () {
                 if (syncBtn) syncBtn.addEventListener("click", function () { location.href = "/settings#sync"; });
             });
+    })();
+
+    // 启动静默检测新版本
+    (function () {
+        var CHECK_AT_KEY = "reader3-update-checked-at";
+        var DISMISS_KEY = "reader3-update-dismissed";
+        var now = Date.now();
+        var lastCheck = Number(localStorage.getItem(CHECK_AT_KEY) || "0") || 0;
+        if (now - lastCheck < 24 * 60 * 60 * 1000) return;
+        localStorage.setItem(CHECK_AT_KEY, String(now));
+
+        fetch("/api/app/check-update")
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                if (!d || !d.ok || !d.has_update) return;
+                var dDot = document.getElementById("desktop-update-dot");
+                var mDot = document.getElementById("mobile-update-dot");
+                if (dDot) dDot.hidden = false;
+                if (mDot) mDot.hidden = false;
+
+                if (localStorage.getItem(DISMISS_KEY) === d.latest_version) return;
+                var dlg = document.getElementById("update-dialog");
+                if (!dlg || typeof dlg.showModal !== "function") return;
+                document.getElementById("update-dialog-ver").textContent =
+                    "最新版本 v" + d.latest_version + "（当前 v" + d.current_version + "）";
+                document.getElementById("update-dialog-notes").textContent =
+                    d.notes || "包含功能优化与问题修复，建议更新体验。";
+                var goBtn = document.getElementById("update-go-btn");
+                var isAndroid = /Android/i.test(navigator.userAgent || "");
+                goBtn.href = (isAndroid && d.apk_url) ? d.apk_url : (d.windows_url || d.release_url || "/settings#update-card");
+                document.getElementById("update-dialog-close").onclick = function () { dlg.close(); };
+                document.getElementById("update-dismiss-btn").onclick = function () {
+                    localStorage.setItem(DISMISS_KEY, d.latest_version);
+                    dlg.close();
+                };
+                dlg.showModal();
+            })
+            .catch(function () {});
     })();
     </script>
 </body>
