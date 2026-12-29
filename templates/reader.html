@@ -295,6 +295,43 @@
             font-size: 12px; color: var(--text-muted);
         }
         .chapter-meta-line .meta-dot { opacity: .6; }
+        .meta-hint-page { display: none; }
+        #page-indicator { display: none; }
+
+        /* 书籍翻页模式（CSS 多栏横向分页） */
+        html[data-page-mode="page"] #main {
+            overflow: hidden;
+            padding: calc(var(--topbar-h) + 18px) clamp(16px, 3.2vw, 36px) 42px;
+            display: flex; justify-content: center;
+        }
+        html[data-page-mode="page"] .content-container {
+            width: 100%; max-width: 700px; height: 100%;
+            margin: 0; padding: 0; overflow: hidden; position: relative;
+        }
+        html[data-page-mode="page"] .page-track {
+            height: 100%;
+            column-width: var(--col-w, 660px);
+            column-gap: var(--col-gap, 48px);
+            column-fill: auto;
+            transition: transform .26s cubic-bezier(.22, 1, .36, 1);
+            will-change: transform;
+        }
+        html[data-page-mode="page"] .chapter-header {
+            break-inside: avoid;
+            margin-bottom: 22px; padding-bottom: 16px;
+        }
+        html[data-page-mode="page"] .book-content img {
+            max-height: calc(100vh - var(--topbar-h) - 140px);
+            object-fit: contain; break-inside: avoid;
+        }
+        html[data-page-mode="page"] .chapter-nav { display: none; }
+        html[data-page-mode="page"] .meta-hint-scroll { display: none; }
+        html[data-page-mode="page"] .meta-hint-page { display: inline; }
+        html[data-page-mode="page"] #page-indicator {
+            display: block; position: absolute; right: clamp(16px, 3.2vw, 36px); bottom: 12px;
+            font-size: 11.5px; color: var(--text-muted); font-variant-numeric: tabular-nums;
+            pointer-events: none; user-select: none;
+        }
         .book-content {
             font-family: var(--reader-font);
             font-size: var(--reader-font-size);
@@ -381,7 +418,7 @@
         .qn-progress { display: flex; flex-direction: column; gap: 6px; }
         .qn-meta {
             display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
-            padding: 0 2px; color: var(--text-muted); font-size: .72em;
+            padding: 0 2px; color: var(--text-muted); font-size: 12px;
             white-space: nowrap; font-variant-numeric: tabular-nums;
         }
         .qn-meta b { color: var(--text-main); font-weight: 600; }
@@ -390,45 +427,33 @@
         .qn-row { display: flex; align-items: center; gap: 8px; }
         .qn-btn {
             display: inline-flex; align-items: center; justify-content: center; gap: 5px;
-            height: 36px; padding: 0 14px; border-radius: 10px;
-            border: 1px solid var(--border-subtle); font: inherit; font-size: .82em; font-weight: 600;
+            height: 38px; padding: 0 14px; border-radius: 10px;
+            border: 1px solid var(--border-subtle); font: inherit; font-size: 13.5px; font-weight: 600;
             color: var(--text-main); background: var(--bg-sidebar);
             text-decoration: none; white-space: nowrap; cursor: pointer;
             transition: background-color .16s ease, border-color .16s ease, color .16s ease;
         }
         .qn-row .qn-btn { flex: 1; }
-        #reading-settings-toggle { flex: 0 0 auto; width: 46px; font-weight: 700; }
         .qn-btn:hover { border-color: var(--primary); color: var(--primary); }
         .qn-btn.next { background: var(--primary); border-color: transparent; color: #fff; }
         .qn-btn.next:hover { background: var(--primary-hover); color: #fff; }
         .qn-btn.disabled { opacity: .5; pointer-events: none; background: transparent; border-style: dashed; }
-        .qn-novel-row { display: flex; align-items: center; gap: 8px; padding-top: 2px; border-top: 1px solid var(--border-subtle); }
-        .qn-novel-row .qn-btn { flex: 1; height: 34px; font-size: .78em; }
+        .qn-novel-row { display: flex; align-items: center; gap: 8px; padding-top: 4px; border-top: 1px solid var(--border-subtle); }
+        .qn-novel-row .qn-btn { flex: 1; height: 36px; font-size: 13px; }
         .qn-btn.active { background: var(--primary-soft); border-color: var(--primary); color: var(--primary); }
         #reading-settings {
-            position: absolute; left: 50%; bottom: calc(100% + 12px);
-            transform: translateX(-50%); z-index: 1;
-            width: 276px; max-width: calc(100vw - 40px); max-height: calc(100vh - 160px);
-            overflow-y: auto; padding: 14px;
-            background: var(--bg-elevated); border: 1px solid var(--border-strong);
-            border-radius: 14px; box-shadow: var(--shadow-popover);
-            font-size: 13px; display: none;
+            padding-top: 8px;
+            border-top: 1px solid var(--border-subtle);
+            font-size: 14px;
         }
-        #reading-settings.open { display: block; animation: popIn .16s ease; }
-        @keyframes popIn {
-            from { opacity: 0; transform: translate(-50%, -6px) scale(.98); }
-            to { opacity: 1; transform: translate(-50%, 0) scale(1); }
-        }
-        .rs-head { display: flex; align-items: center; justify-content: space-between; font-weight: 700; color: var(--text-main); }
-        .rs-head .rs-close { cursor: pointer; color: var(--text-muted); font-weight: 400; }
-        .rs-head .rs-close:hover { color: var(--primary); }
-        .rs-label { margin: 12px 0 6px; font-size: .72em; font-weight: 600; color: var(--text-muted); }
+        .rs-label { margin: 10px 0 6px; font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+        .rs-label:first-child { margin-top: 2px; }
         .rs-themes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
         .rs-theme {
             display: flex; flex-direction: column; align-items: center; gap: 5px;
-            padding: 7px 2px; border: 1px solid var(--border-subtle); border-radius: 9px;
-            background: var(--bg-sidebar); color: var(--text-secondary);
-            font: inherit; font-size: .68em; cursor: pointer;
+            padding: 8px 2px; border: 1px solid var(--border-subtle); border-radius: 9px;
+            background: var(--bg-sidebar); color: var(--text-main);
+            font: inherit; font-size: 12px; font-weight: 500; cursor: pointer;
             transition: border-color .16s ease, color .16s ease;
         }
         .rs-theme i { width: 18px; height: 18px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, .18); }
@@ -436,21 +461,22 @@
         .rs-theme.active { border-color: var(--primary); color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); font-weight: 700; }
         .rs-size-row { display: flex; align-items: center; gap: 8px; }
         .rs-btn {
-            height: 30px; padding: 0 10px; border: 1px solid var(--border-subtle); border-radius: 8px;
-            background: var(--bg-sidebar); color: var(--text-main); font: inherit; font-size: .85em;
+            height: 34px; padding: 0 10px; border: 1px solid var(--border-subtle); border-radius: 8px;
+            background: var(--bg-sidebar); color: var(--text-main); font: inherit; font-size: 13.5px; font-weight: 600;
             cursor: pointer; white-space: nowrap;
         }
         .rs-btn:hover { border-color: var(--primary); color: var(--primary); }
-        .rs-size-row .rs-btn { flex: 0 0 40px; padding: 0; }
-        #rs-font-val { flex: 1; text-align: center; font-size: .82em; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+        .rs-size-row .rs-btn { flex: 0 0 46px; padding: 0; }
+        #rs-font-val { flex: 1; text-align: center; font-size: 13px; font-weight: 600; color: var(--text-main); font-variant-numeric: tabular-nums; }
         .rs-lines { display: flex; gap: 6px; }
-        .rs-line {
-            flex: 1; height: 30px; border: 1px solid var(--border-subtle); border-radius: 8px;
-            background: var(--bg-sidebar); color: var(--text-secondary); font: inherit; font-size: .72em;
+        .rs-line, .rs-pm {
+            flex: 1; height: 34px; border: 1px solid var(--border-subtle); border-radius: 8px;
+            background: var(--bg-sidebar); color: var(--text-main); font: inherit; font-size: 13px; font-weight: 500;
             cursor: pointer;
         }
-        .rs-line:hover { border-color: var(--primary); }
-        .rs-line.active { border-color: var(--primary); color: var(--primary); background: var(--primary-soft); font-weight: 600; }
+        .rs-line:hover, .rs-pm:hover { border-color: var(--primary); }
+        .rs-line.active, .rs-pm.active { border-color: var(--primary); color: var(--primary); background: var(--primary-soft); font-weight: 600; }
+        .rs-pagemode { display: flex; gap: 6px; }
         #bar-mini[hidden] { display: none; }
 
         /* ===== 进入摸鱼：操作提示 + 快速设置 ===== */
@@ -864,9 +890,16 @@
             .qn-btn { height: 44px; }
             .rs-btn { height: 40px; }
             .rs-size-row .rs-btn { flex-basis: 48px; }
-            .rs-line { height: 40px; }
+            .rs-line, .rs-pm { height: 40px; }
             .rs-theme { padding: 10px 2px; min-height: 54px; }
             #reading-settings { max-height: calc(100dvh - 200px - env(safe-area-inset-bottom)); }
+            html[data-page-mode="page"] #main {
+                padding: calc(var(--topbar-h) + 12px) max(16px, env(safe-area-inset-left)) calc(36px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-right));
+            }
+            html[data-page-mode="page"] #page-indicator {
+                right: max(16px, env(safe-area-inset-right));
+                bottom: calc(10px + env(safe-area-inset-bottom));
+            }
             .content-container {
                 padding: 30px max(18px, env(safe-area-inset-left)) calc(112px + env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-right));
             }
@@ -932,8 +965,10 @@
                 var themes = ["day", "sepia", "green", "night"];
                 var font = Math.min(26, Math.max(14, parseInt(s.font, 10) || 18));
                 var line = [1.6, 1.8, 2.1].indexOf(Number(s.line)) >= 0 ? Number(s.line) : 1.8;
+                var pageMode = s.pageMode === "page" ? "page" : "scroll";
                 var root = document.documentElement;
                 root.setAttribute("data-theme", themes.indexOf(s.theme) >= 0 ? s.theme : "day");
+                root.setAttribute("data-page-mode", pageMode);
                 root.style.setProperty("--reader-font-size", font + "px");
                 root.style.setProperty("--reader-line-height", String(line));
             } catch (e) { /* localStorage 不可用时用默认样式 */ }
@@ -1029,18 +1064,21 @@
     <!-- 正文 -->
     <main id="main">
         <div class="content-container">
+            <div class="page-track" id="page-track">
             <header class="chapter-header">
                 {% if current_volume %}<div class="chapter-volume-tag">{{ current_volume }}</div>{% endif %}
                 <h1 class="chapter-title">{{ current_title }}</h1>
                 <div class="chapter-meta-line">
                     <span id="chapter-word-count"></span>
                     <span class="meta-dot" aria-hidden="true">·</span>
-                    <span>点击正文空白处快速翻页</span>
+                    <span class="meta-hint-scroll">点击正文空白处快速翻页</span>
+                    <span class="meta-hint-page">点击左右两侧翻页 · 点击中间呼出菜单</span>
                 </div>
             </header>
 
             <div class="book-content">
                 {{ current_chapter.content | safe }}
+            </div>
             </div>
 
             <nav class="chapter-nav" aria-label="章节导航">
@@ -1073,6 +1111,7 @@
                 {% endif %}
             </nav>
         </div>
+        <div id="page-indicator" aria-live="polite"></div>
     </main>
     </div>
 
@@ -1155,13 +1194,12 @@
   </div>
   <div class="qn-row">
     {% if prev_idx is not none %}
-      <a class="qn-btn prev" href="/read/{{ book_id }}/{{ prev_idx }}">← 上一页</a>
+      <a class="qn-btn prev" href="/read/{{ book_id }}/{{ prev_idx }}">← 上一章</a>
     {% else %}
-      <span class="qn-btn prev disabled">← 上一页</span>
+      <span class="qn-btn prev disabled">← 上一章</span>
     {% endif %}
-    <button type="button" class="qn-btn" id="reading-settings-toggle" title="阅读设置" aria-label="阅读设置" aria-expanded="false">Aa</button>
     {% if next_idx is not none %}
-      <a class="qn-btn next" href="/read/{{ book_id }}/{{ next_idx }}">下一页 →</a>
+      <a class="qn-btn next" href="/read/{{ book_id }}/{{ next_idx }}">下一章 →</a>
     {% else %}
       <span class="qn-btn next disabled">已读完</span>
     {% endif %}
@@ -1171,7 +1209,6 @@
     <button type="button" class="qn-btn" id="qn-panel-open">人物面板</button>
   </div>
   <div id="reading-settings">
-    <div class="rs-head"><strong>阅读设置</strong><span class="rs-close" id="rs-close">✕</span></div>
     <div class="rs-label">主题</div>
     <div class="rs-themes">
       <button class="rs-theme" data-theme="day" type="button"><i style="background:#ffffff"></i>日间</button>
@@ -1190,6 +1227,11 @@
       <button class="rs-line" data-line="1.6" type="button">紧凑</button>
       <button class="rs-line" data-line="1.8" type="button">标准</button>
       <button class="rs-line" data-line="2.1" type="button">宽松</button>
+    </div>
+    <div class="rs-label">翻页</div>
+    <div class="rs-pagemode">
+      <button class="rs-pm" data-pagemode="scroll" type="button">上下滑动</button>
+      <button class="rs-pm" data-pagemode="page" type="button">书籍翻页</button>
     </div>
   </div>
 </div>
@@ -1277,48 +1319,33 @@
       theme: THEMES.indexOf(raw.theme) >= 0 ? raw.theme : "day",
       font: Math.min(FONT_MAX, Math.max(FONT_MIN, parseInt(raw.font, 10) || FONT_DEFAULT)),
       line: LINES.indexOf(Number(raw.line)) >= 0 ? Number(raw.line) : 1.8,
+      pageMode: raw.pageMode === "page" ? "page" : "scroll",
     };
   }
 
   let settings = readSettings();
-  const toggleBtn = document.getElementById("reading-settings-toggle");
   const panel = document.getElementById("reading-settings");
 
   function apply() {
     const root = document.documentElement;
     root.setAttribute("data-theme", settings.theme);
+    root.setAttribute("data-page-mode", settings.pageMode);
     root.style.setProperty("--reader-font-size", settings.font + "px");
     root.style.setProperty("--reader-line-height", String(settings.line));
     document.querySelectorAll(".rs-theme").forEach(b => b.classList.toggle("active", b.dataset.theme === settings.theme));
     document.querySelectorAll(".rs-line").forEach(b => b.classList.toggle("active", Number(b.dataset.line) === settings.line));
+    document.querySelectorAll(".rs-pm").forEach(b => b.classList.toggle("active", b.dataset.pagemode === settings.pageMode));
     document.getElementById("rs-font-val").textContent = settings.font + "px";
   }
 
   function persist() {
-    try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch (e) { /* 隐私模式下忽略 */ }
-  }
-
-  function setOpen(open) {
-    panel.classList.toggle("open", open);
-    toggleBtn.setAttribute("aria-expanded", open ? "true" : "false");
+    try {
+      localStorage.setItem(KEY, JSON.stringify(settings));
+      localStorage.setItem("reader3-ui-updated-at", String(Date.now()));
+    } catch (e) { /* 隐私模式下忽略 */ }
   }
 
   apply();
-
-  toggleBtn.addEventListener("click", (e) => {
-    e.stopPropagation();
-    setOpen(!panel.classList.contains("open"));
-  });
-  document.getElementById("rs-close").addEventListener("click", () => setOpen(false));
-  document.addEventListener("click", (e) => {
-    if (!panel.contains(e.target) && e.target !== toggleBtn) setOpen(false);
-  });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") setOpen(false); });
-
-  // 快速翻页面板关闭时一并收起阅读设置
-  window.reader3CloseReadingSettings = () => setOpen(false);
-  // 顶部栏 Aa 直接打开阅读设置（快速翻页面板作为定位容器同时展开）
-  window.reader3OpenReadingSettings = () => setOpen(true);
 
   panel.querySelectorAll(".rs-theme").forEach(btn => {
     btn.addEventListener("click", () => {
@@ -1328,17 +1355,33 @@
   });
   panel.querySelectorAll(".rs-line").forEach(btn => {
     btn.addEventListener("click", () => {
+      const r = typeof window.reader3GetRatio === "function" ? window.reader3GetRatio() : null;
       settings = Object.assign({}, settings, { line: Number(btn.dataset.line) });
       apply(); persist();
+      if (typeof window.reader3SyncPageMode === "function") window.reader3SyncPageMode(r);
+    });
+  });
+  panel.querySelectorAll(".rs-pm").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const nextMode = btn.dataset.pagemode === "page" ? "page" : "scroll";
+      if (nextMode === settings.pageMode) return;
+      const r = typeof window.reader3GetRatio === "function" ? window.reader3GetRatio() : 0;
+      settings = Object.assign({}, settings, { pageMode: nextMode });
+      apply(); persist();
+      if (typeof window.reader3SyncPageMode === "function") window.reader3SyncPageMode(r);
     });
   });
   document.getElementById("rs-font-down").addEventListener("click", () => {
+    const r = typeof window.reader3GetRatio === "function" ? window.reader3GetRatio() : null;
     settings = Object.assign({}, settings, { font: Math.max(FONT_MIN, settings.font - 1) });
     apply(); persist();
+    if (typeof window.reader3SyncPageMode === "function") window.reader3SyncPageMode(r);
   });
   document.getElementById("rs-font-up").addEventListener("click", () => {
+    const r = typeof window.reader3GetRatio === "function" ? window.reader3GetRatio() : null;
     settings = Object.assign({}, settings, { font: Math.min(FONT_MAX, settings.font + 1) });
     apply(); persist();
+    if (typeof window.reader3SyncPageMode === "function") window.reader3SyncPageMode(r);
   });
 
   // ---------- 摸鱼模式：开一个置顶透明小窗，只显示一句 ----------
@@ -1538,16 +1581,22 @@
 
   function savePos() {
     if (restoring) return; // 排版尚未稳定，别用中间值覆盖已保存的位置
-    const max = main.scrollHeight - main.clientHeight;
-    // 没有可滚动空间说明本章已完整显示，按 100% 记
-    const ratio = max > 0 ? Math.min(1, Math.max(0, main.scrollTop / max)) : 1;
+    let ratio;
+    if (typeof window.reader3GetRatio === "function") {
+      ratio = window.reader3GetRatio();
+    } else {
+      const max = main.scrollHeight - main.clientHeight;
+      ratio = max > 0 ? Math.min(1, Math.max(0, main.scrollTop / max)) : 1;
+    }
     if (typeof window.reader3MarkProgress === "function") {
       window.reader3MarkProgress(CURRENT_CHAPTER, ratio);
     }
     try {
       localStorage.setItem(KEY, JSON.stringify({ chapter: CURRENT_CHAPTER, ratio: ratio, at: Date.now() }));
     } catch (e) { /* 隐私模式下忽略 */ }
+    if (typeof window.reader3PushSyncState === "function") window.reader3PushSyncState();
   }
+  window.reader3SavePos = savePos;
 
   // 防抖保存滚动位置
   let saveTimer = null;
@@ -1574,8 +1623,16 @@
   }
 
   function alignToTarget() {
+    if (targetRatio === null || userMoved) return;
+    if (document.documentElement.getAttribute("data-page-mode") === "page" && typeof window.reader3SetRatio === "function") {
+      aligning = true;
+      alignAt = performance.now();
+      window.reader3SetRatio(targetRatio);
+      requestAnimationFrame(() => { aligning = false; });
+      return;
+    }
     const max = main.scrollHeight - main.clientHeight;
-    if (targetRatio === null || userMoved || max <= 0) return;
+    if (max <= 0) return;
     const prevBehavior = main.style.scrollBehavior;
     main.style.scrollBehavior = "auto"; // 恢复位置不要走平滑滚动动画
     aligning = true;
@@ -1652,9 +1709,11 @@
     let pos = null;
     const query = new URLSearchParams(location.search);
     const queryRatio = parseFloat(query.get("pos"));
-    if (isFinite(queryRatio)) {
-      pos = { chapter: CURRENT_CHAPTER, ratio: clampRatio(queryRatio) };
+    const atEnd = query.get("at") === "end";
+    if (isFinite(queryRatio) || atEnd) {
+      pos = { chapter: CURRENT_CHAPTER, ratio: atEnd ? 1 : clampRatio(queryRatio) };
       query.delete("pos");
+      query.delete("at");
       const search = query.toString();
       try {
         history.replaceState(null, "", location.pathname + (search ? "?" + search : "") + location.hash);
@@ -1662,8 +1721,9 @@
     } else {
       pos = readPos();
     }
+    const isPage = document.documentElement.getAttribute("data-page-mode") === "page";
     const max = main.scrollHeight - main.clientHeight;
-    if (pos && pos.chapter === CURRENT_CHAPTER && max > 0) {
+    if (pos && pos.chapter === CURRENT_CHAPTER && (isPage || max > 0)) {
       targetRatio = clampRatio(pos.ratio);
       restoring = true;
       alignToTarget();
@@ -1716,8 +1776,114 @@
     toastTimer = setTimeout(() => toastEl.classList.remove("show"), 1800);
   }
 
-  // ---------- 进度 ----------
+  // ---------- 书籍翻页模式引擎 & 进度 ----------
+  const pageContainer = document.querySelector(".content-container");
+  const pageTrack = document.getElementById("page-track");
+  const pageIndicator = document.getElementById("page-indicator");
+  let currentPage = 0;
+  let totalPages = 1;
+  let pageStride = 1;
+
+  function isPageMode() {
+    return document.documentElement.getAttribute("data-page-mode") === "page";
+  }
+
+  function applyPageTransform(animate) {
+    if (!pageTrack) return;
+    if (!animate) pageTrack.style.transition = "none";
+    pageTrack.style.transform = isPageMode() ? ("translateX(" + (-currentPage * pageStride) + "px)") : "";
+    if (!animate) {
+      void pageTrack.offsetWidth;
+      pageTrack.style.transition = "";
+    }
+    if (pageIndicator) {
+      pageIndicator.textContent = isPageMode() ? ("第 " + (currentPage + 1) + " / " + totalPages + " 页") : "";
+    }
+  }
+
+  function layoutPages(keepRatio) {
+    if (!pageContainer || !pageTrack) return;
+    if (!isPageMode()) {
+      pageTrack.style.removeProperty("--col-w");
+      pageTrack.style.removeProperty("--col-gap");
+      pageTrack.style.transform = "";
+      if (pageIndicator) pageIndicator.textContent = "";
+      if (typeof keepRatio === "number") {
+        const max = main.scrollHeight - main.clientHeight;
+        if (max > 0) main.scrollTop = Math.min(1, Math.max(0, keepRatio)) * max;
+      }
+      updateProgress();
+      return;
+    }
+    const prevRatio = typeof keepRatio === "number"
+      ? Math.min(1, Math.max(0, keepRatio))
+      : (totalPages > 1 ? currentPage / (totalPages - 1) : 0);
+    main.scrollTop = 0;
+    const colW = Math.max(240, pageContainer.clientWidth);
+    const colGap = window.innerWidth <= 720 ? 28 : 48;
+    pageStride = colW + colGap;
+    pageTrack.style.setProperty("--col-w", colW + "px");
+    pageTrack.style.setProperty("--col-gap", colGap + "px");
+    pageTrack.style.transition = "none";
+    pageTrack.style.transform = "translateX(0px)";
+    void pageTrack.offsetWidth;
+    totalPages = Math.max(1, Math.round((pageTrack.scrollWidth + colGap) / pageStride));
+    currentPage = totalPages > 1 ? Math.min(totalPages - 1, Math.max(0, Math.round(prevRatio * (totalPages - 1)))) : 0;
+    applyPageTransform(false);
+    updateProgress();
+  }
+
+  function goToPage(p) {
+    if (!isPageMode()) return;
+    if (p < 0) {
+      if (PREV_IDX === null || PREV_IDX === undefined) {
+        toast("已经是第一章");
+        return;
+      }
+      location.href = "/read/" + encodeURIComponent(BOOK_ID) + "/" + PREV_IDX + "?at=end";
+      return;
+    }
+    if (p >= totalPages) {
+      if (NEXT_IDX === null || NEXT_IDX === undefined) {
+        toast("已经是最后一章");
+        return;
+      }
+      location.href = "/read/" + encodeURIComponent(BOOK_ID) + "/" + NEXT_IDX;
+      return;
+    }
+    currentPage = p;
+    applyPageTransform(true);
+    updateProgress();
+    if (typeof window.reader3SavePos === "function") window.reader3SavePos();
+  }
+
+  window.reader3GetRatio = () => {
+    if (isPageMode()) return totalPages > 1 ? currentPage / (totalPages - 1) : 1;
+    const max = main.scrollHeight - main.clientHeight;
+    return max > 0 ? Math.min(1, Math.max(0, main.scrollTop / max)) : 1;
+  };
+  window.reader3SetRatio = (r) => {
+    if (!isPageMode()) return;
+    layoutPages(r);
+  };
+  window.reader3SyncPageMode = (prevRatio) => {
+    layoutPages(prevRatio);
+    if (typeof window.reader3SavePos === "function") window.reader3SavePos();
+  };
+
+  if (pageContainer && typeof ResizeObserver !== "undefined") {
+    let resizeRaf = null;
+    new ResizeObserver(() => {
+      if (!isPageMode()) return;
+      if (resizeRaf) cancelAnimationFrame(resizeRaf);
+      resizeRaf = requestAnimationFrame(() => layoutPages());
+    }).observe(pageContainer);
+  }
+  window.addEventListener("load", () => { if (isPageMode()) layoutPages(); });
+  window.addEventListener("reader3-ready", () => { if (isPageMode()) layoutPages(); });
+
   function currentRatio() {
+    if (isPageMode()) return totalPages > 1 ? currentPage / (totalPages - 1) : 1;
     const max = main.scrollHeight - main.clientHeight;
     return max > 0 ? Math.min(1, Math.max(0, main.scrollTop / max)) : 1;
   }
@@ -1956,25 +2122,13 @@
     quickNav.setAttribute("aria-hidden", open ? "false" : "true");
     const topToggle = document.getElementById("quick-nav-toggle");
     if (topToggle) topToggle.setAttribute("aria-expanded", open ? "true" : "false");
-    if (open) {
-      updateProgress();
-    } else if (typeof window.reader3CloseReadingSettings === "function") {
-      window.reader3CloseReadingSettings();
-    }
+    if (open) updateProgress();
   }
   const quickNavToggle = document.getElementById("quick-nav-toggle");
   if (quickNavToggle) {
     quickNavToggle.addEventListener("click", (e) => {
       e.stopPropagation();
-      const settingsOpen = document.getElementById("reading-settings").classList.contains("open");
-      if (!quickNav.classList.contains("open") || !settingsOpen) {
-        setQuickNav(true);
-        if (typeof window.reader3OpenReadingSettings === "function") {
-          window.reader3OpenReadingSettings();
-        }
-      } else {
-        setQuickNav(false);
-      }
+      setQuickNav(!quickNav.classList.contains("open"));
     });
   }
 
@@ -2012,21 +2166,68 @@
       }
     }
   }
-  if (quickNav && contentEl) {
-    contentEl.addEventListener("click", (e) => {
+  if (quickNav && main) {
+    main.addEventListener("click", (e) => {
       // 链接、角色名有各自的点击行为；选中文字时不要弹出
-      if (e.target.closest("a, .char-mention")) return;
+      if (e.target.closest("a, .char-mention, #quick-nav")) return;
       const sel = window.getSelection();
       if (sel && !sel.isCollapsed) return;
+      if (isPageMode()) {
+        if (quickNav.classList.contains("open")) {
+          setQuickNav(false);
+          return;
+        }
+        const rect = main.getBoundingClientRect();
+        const relX = rect.width > 0 ? (e.clientX - rect.left) / rect.width : 0.5;
+        if (relX < 0.30) {
+          goToPage(currentPage - 1);
+        } else if (relX > 0.70) {
+          goToPage(currentPage + 1);
+        } else {
+          setQuickNav(true);
+        }
+        return;
+      }
       setQuickNav(!quickNav.classList.contains("open"));
     });
     document.addEventListener("click", (e) => {
       if (quickNav.contains(e.target)) return;
-      if (e.target.closest && e.target.closest(".book-content")) return;
+      if (e.target.closest && e.target.closest("#main")) return;
       setQuickNav(false);
     });
     main.addEventListener("scroll", () => setQuickNav(false), { passive: true });
   }
+
+  // 书籍翻页模式：触屏左右滑动 + 鼠标滚轮翻页
+  let touchStartX = 0, touchStartY = 0;
+  main.addEventListener("touchstart", (e) => {
+    if (!isPageMode() || e.touches.length !== 1) return;
+    touchStartX = e.touches[0].clientX;
+    touchStartY = e.touches[0].clientY;
+  }, { passive: true });
+  main.addEventListener("touchend", (e) => {
+    if (!isPageMode() || e.changedTouches.length !== 1) return;
+    const dx = e.changedTouches[0].clientX - touchStartX;
+    const dy = e.changedTouches[0].clientY - touchStartY;
+    if (Math.abs(dx) > 42 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      setQuickNav(false);
+      goToPage(dx < 0 ? currentPage + 1 : currentPage - 1);
+    }
+  }, { passive: true });
+
+  let wheelCooldown = 0;
+  main.addEventListener("wheel", (e) => {
+    if (!isPageMode() || overlayOpen()) return;
+    if (e.target.closest && e.target.closest("#sidebar, #companion-panel, #quick-nav")) return;
+    const delta = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+    if (Math.abs(delta) < 8) return;
+    e.preventDefault();
+    const now = performance.now();
+    if (now < wheelCooldown) return;
+    wheelCooldown = now + 240;
+    setQuickNav(false);
+    goToPage(delta > 0 ? currentPage + 1 : currentPage - 1);
+  }, { passive: false });
 
   // ---------- 键盘快捷键 ----------
   function isTypingTarget(el) {
@@ -2039,8 +2240,7 @@
     return !!el && getComputedStyle(el).display !== "none" && el.getClientRects().length > 0;
   }
   function overlayOpen() {
-    const settings = document.getElementById("reading-settings");
-    return (settings && settings.classList.contains("open")) ||
+    return (quickNav && quickNav.classList.contains("open")) ||
       document.body.classList.contains("sidebar-open") ||
       isShown(document.getElementById("graph-overlay")) ||
       isShown(document.getElementById("char-popup"));
@@ -2055,8 +2255,12 @@
     if (isTypingTarget(e.target) || overlayOpen()) return;
 
     if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-      const target = e.key === "ArrowLeft" ? PREV_IDX : NEXT_IDX;
       e.preventDefault();
+      if (isPageMode()) {
+        goToPage(e.key === "ArrowLeft" ? currentPage - 1 : currentPage + 1);
+        return;
+      }
+      const target = e.key === "ArrowLeft" ? PREV_IDX : NEXT_IDX;
       if (target === null || target === undefined) {
         toast(e.key === "ArrowLeft" ? "已经是第一章" : "已经是最后一章");
         return;
@@ -2064,8 +2268,17 @@
       location.href = "/read/" + encodeURIComponent(BOOK_ID) + "/" + target;
       return;
     }
+    if (isPageMode() && (e.key === "PageDown" || e.key === "PageUp" || e.key === " ")) {
+      e.preventDefault();
+      goToPage(e.key === "PageUp" ? currentPage - 1 : currentPage + 1);
+      return;
+    }
     if (e.key === "Home" || e.key === "End") {
       e.preventDefault();
+      if (isPageMode()) {
+        goToPage(e.key === "Home" ? 0 : totalPages - 1);
+        return;
+      }
       // 长章节平滑滚动要走好几秒，章首/章尾直接跳更符合预期
       const prevBehavior = main.style.scrollBehavior;
       main.style.scrollBehavior = "auto";
@@ -3260,6 +3473,43 @@
       }).catch(() => {});
     });
   }
+
+  let syncPushTimer = null;
+  let syncAutoEnabled = false;
+  fetch("/api/settings/sync").then(r => r.json()).then(st => {
+    syncAutoEnabled = !!(st && st.configured && st.auto_sync);
+  }).catch(() => {});
+  window.reader3PushSyncState = () => {
+    if (syncPushTimer) clearTimeout(syncPushTimer);
+    syncPushTimer = setTimeout(() => {
+      const positions = {}, chapters = {};
+      try {
+        const p = JSON.parse(localStorage.getItem("reader3-last-position:" + BOOK_ID) || "null");
+        if (p && typeof p.chapter === "number") positions[BOOK_ID] = p;
+        const c = JSON.parse(localStorage.getItem("reader3-chapters:" + BOOK_ID) || "null");
+        if (c && typeof c === "object") chapters[BOOK_ID] = c;
+      } catch (e) {}
+      let reading = null, mini = null;
+      try { reading = JSON.parse(localStorage.getItem("reader3-reading-settings") || "null"); } catch (e) {}
+      try { mini = JSON.parse(localStorage.getItem("reader3-mini-settings") || "null"); } catch (e) {}
+      fetch("/api/sync/client-state", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          settings: {
+            updated_at: Number(localStorage.getItem("reader3-ui-updated-at") || "0") || 0,
+            reading,
+            novel_mode: localStorage.getItem("reader3-novel-mode") || "",
+            mini,
+            library_sort: localStorage.getItem("reader3-library-sort") || ""
+          },
+          progress: { positions, chapters }
+        })
+      }).then(() => {
+        if (syncAutoEnabled) fetch("/api/sync/run", { method: "POST" }).catch(() => {});
+      }).catch(() => {});
+    }, 1500);
+  };
 })();
 </script>
 </body>

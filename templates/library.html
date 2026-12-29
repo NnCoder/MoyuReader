@@ -717,7 +717,8 @@
             h1 { font-family: inherit; font-size: 1.25rem; font-weight: 700; letter-spacing: 0; }
             .top-actions { display: contents; }
             .top-actions > a[href="/sources"],
-            .top-actions > a[href="/settings"] { display: none; }
+            .top-actions > a[href="/settings"],
+            .top-actions > #sync-btn { display: none; }
             .search-box {
                 order: -1; flex: 1 1 100%; width: 100%; min-width: 0;
                 height: 40px; padding: 0 6px 0 14px; border-radius: 999px;
@@ -888,6 +889,12 @@
                     </svg>
                     远程书源
                 </a>
+                <button type="button" class="ghost-btn" id="sync-btn" title="云同步（S3）">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/>
+                    </svg>
+                    <span class="btn-label">同步</span>
+                </button>
                 <a class="ghost-btn" href="/settings" title="设置">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>
@@ -1871,6 +1878,110 @@
                     showToast("封面更新失败：" + (err.message || "未知错误"));
                 });
         });
+        // ---------- 云同步 ----------
+        var syncBtn = document.getElementById("sync-btn");
+        function collectClientState() {
+            var reading = null;
+            try { reading = JSON.parse(localStorage.getItem("reader3-reading-settings") || "null"); } catch (e) {}
+            var mini = null;
+            try { mini = JSON.parse(localStorage.getItem("reader3-mini-settings") || "null"); } catch (e) {}
+            var positions = {}, chapters = {};
+            for (var i = 0; i < localStorage.length; i++) {
+                var k = localStorage.key(i) || "";
+                if (k.indexOf("reader3-last-position:") === 0) {
+                    try {
+                        var p = JSON.parse(localStorage.getItem(k) || "null");
+                        if (p && typeof p.chapter === "number") positions[k.slice(22)] = { chapter: p.chapter, ratio: Number(p.ratio) || 0, at: Number(p.at) || 0 };
+                    } catch (e) {}
+                } else if (k.indexOf("reader3-chapters:") === 0) {
+                    try {
+                        var ch = JSON.parse(localStorage.getItem(k) || "null");
+                        if (ch && typeof ch === "object") chapters[k.slice(17)] = ch;
+                    } catch (e) {}
+                }
+            }
+            return {
+                settings: {
+                    updated_at: Number(localStorage.getItem("reader3-ui-updated-at") || "0") || 0,
+                    reading: reading,
+                    novel_mode: localStorage.getItem("reader3-novel-mode") || "",
+                    mini: mini,
+                    library_sort: localStorage.getItem("reader3-library-sort") || ""
+                },
+                progress: { positions: positions, chapters: chapters }
+            };
+        }
+        function applyClientState(st) {
+            if (!st) return;
+            if (st.settings && st.settings.updated_at > 0) {
+                var localTs = Number(localStorage.getItem("reader3-ui-updated-at") || "0") || 0;
+                if (st.settings.updated_at >= localTs) {
+                    localStorage.setItem("reader3-ui-updated-at", String(st.settings.updated_at));
+                    if (st.settings.reading) localStorage.setItem("reader3-reading-settings", JSON.stringify(st.settings.reading));
+                    if (st.settings.novel_mode === "1") localStorage.setItem("reader3-novel-mode", "1");
+                    else localStorage.removeItem("reader3-novel-mode");
+                    if (st.settings.mini) localStorage.setItem("reader3-mini-settings", JSON.stringify(st.settings.mini));
+                    if (st.settings.library_sort) localStorage.setItem("reader3-library-sort", st.settings.library_sort);
+                }
+            }
+            if (st.progress && st.progress.positions) {
+                Object.keys(st.progress.positions).forEach(function (id) {
+                    var remote = st.progress.positions[id], key = "reader3-last-position:" + id, local = null;
+                    try { local = JSON.parse(localStorage.getItem(key) || "null"); } catch (e) {}
+                    if (!local || (remote.at || 0) > (local.at || 0)) localStorage.setItem(key, JSON.stringify(remote));
+                });
+            }
+            if (st.progress && st.progress.chapters) {
+                Object.keys(st.progress.chapters).forEach(function (id) {
+                    var key = "reader3-chapters:" + id, local = {};
+                    try { local = JSON.parse(localStorage.getItem(key) || "{}") || {}; } catch (e) {}
+                    var remote = st.progress.chapters[id] || {};
+                    Object.keys(remote).forEach(function (c) {
+                        if ((remote[c] || 0) > (local[c] || 0)) local[c] = remote[c];
+                    });
+                    localStorage.setItem(key, JSON.stringify(local));
+                });
+            }
+        }
+        function triggerSync(silent) {
+            if (!silent) showToast("正在同步…");
+            if (syncBtn) syncBtn.disabled = true;
+            return fetch("/api/sync/client-state", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(collectClientState())
+            })
+                .then(function () { return fetch("/api/sync/run", { method: "POST" }); })
+                .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.detail || "同步失败"); return d; }); })
+                .then(function (report) {
+                    applyClientState(report.state);
+                    var needReload = report.downloaded_books > 0 || report.deleted_books > 0 || report.progress_updated;
+                    if (!silent) {
+                        showToast("同步完成：上传 " + report.uploaded_books + " 本，下载 " + report.downloaded_books + " 本");
+                    }
+                    if (needReload) setTimeout(function () { location.reload(); }, silent ? 150 : 700);
+                })
+                .catch(function (err) {
+                    if (!silent) showToast("同步失败：" + (err.message || "请检查同步设置"));
+                })
+                .finally(function () { if (syncBtn) syncBtn.disabled = false; });
+        }
+        fetch("/api/settings/sync")
+            .then(function (r) { return r.json(); })
+            .then(function (st) {
+                if (syncBtn) {
+                    syncBtn.addEventListener("click", function () {
+                        if (!st.configured) { location.href = "/settings#sync"; return; }
+                        triggerSync(false);
+                    });
+                }
+                if (st.configured && st.auto_sync) {
+                    triggerSync(true);
+                }
+            })
+            .catch(function () {
+                if (syncBtn) syncBtn.addEventListener("click", function () { location.href = "/settings#sync"; });
+            });
     })();
     </script>
 </body>

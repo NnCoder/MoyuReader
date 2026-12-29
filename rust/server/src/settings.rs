@@ -252,3 +252,272 @@ pub fn update_ai_settings(
     write_settings(root, &data)?;
     Ok(ai_status(root))
 }
+
+// ---------- 数据同步设置（多协议架构：当前支持 S3，预留 WebDAV 等） ----------
+
+use crate::s3_client::S3Config;
+
+#[derive(Debug, Clone)]
+pub struct SyncSettings {
+    pub provider: String,
+    pub auto_sync: bool,
+    pub lan_access: bool,
+    pub s3: S3Config,
+}
+
+#[derive(Serialize)]
+pub struct S3Status {
+    pub endpoint: String,
+    pub region: String,
+    pub bucket: String,
+    pub prefix: String,
+    pub access_key: String,
+    pub secret_masked: String,
+    pub secret_configured: bool,
+    pub path_style: bool,
+}
+
+#[derive(Serialize)]
+pub struct SyncStatus {
+    pub provider: String,
+    pub configured: bool,
+    pub auto_sync: bool,
+    pub lan_access: bool,
+    pub s3: S3Status,
+}
+
+pub fn lan_access_enabled(root: &Path) -> bool {
+    read(root)
+        .get("sync")
+        .and_then(|v| v.get("lan_access"))
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+}
+
+pub fn get_sync_settings(root: &Path) -> SyncSettings {
+    let data = read(root);
+    let sync = data.get("sync");
+    let provider = sync
+        .and_then(|v| v.get("provider"))
+        .and_then(Value::as_str)
+        .unwrap_or("s3")
+        .trim()
+        .to_lowercase();
+    let auto_sync = sync
+        .and_then(|v| v.get("auto_sync"))
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let lan_access = sync
+        .and_then(|v| v.get("lan_access"))
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let s3 = sync.and_then(|v| v.get("s3"));
+    let s3_str = |k: &str, def: &str| -> String {
+        s3.and_then(|v| v.get(k))
+            .and_then(Value::as_str)
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| def.to_string())
+    };
+    let path_style = s3
+        .and_then(|v| v.get("path_style"))
+        .and_then(Value::as_bool)
+        .unwrap_or(true);
+    SyncSettings {
+        provider: if provider.is_empty() { "s3".to_string() } else { provider },
+        auto_sync,
+        lan_access,
+        s3: S3Config {
+            endpoint: s3_str("endpoint", "").trim_end_matches('/').to_string(),
+            region: s3_str("region", "auto"),
+            bucket: s3_str("bucket", ""),
+            prefix: s3_str("prefix", "moyureader/"),
+            access_key: s3_str("access_key", ""),
+            secret_key: s3_str("secret_key", ""),
+            path_style,
+        },
+    }
+}
+
+pub fn sync_status(root: &Path) -> SyncStatus {
+    let cfg = get_sync_settings(root);
+    let s3_ok = !cfg.s3.endpoint.is_empty()
+        && !cfg.s3.bucket.is_empty()
+        && !cfg.s3.access_key.is_empty()
+        && !cfg.s3.secret_key.is_empty();
+    let configured = match cfg.provider.as_str() {
+        "s3" => s3_ok,
+        _ => false,
+    };
+    SyncStatus {
+        provider: cfg.provider,
+        configured,
+        auto_sync: cfg.auto_sync,
+        lan_access: cfg.lan_access,
+        s3: S3Status {
+            endpoint: cfg.s3.endpoint,
+            region: cfg.s3.region,
+            bucket: cfg.s3.bucket,
+            prefix: cfg.s3.prefix,
+            access_key: cfg.s3.access_key,
+            secret_masked: mask_key(&cfg.s3.secret_key),
+            secret_configured: !cfg.s3.secret_key.is_empty(),
+            path_style: cfg.s3.path_style,
+        },
+    }
+}
+
+pub fn update_sync_settings(root: &Path, payload: &Value) -> Result<SyncStatus, String> {
+    let mut data = read(root);
+    if !data.is_object() {
+        data = Value::Object(Default::default());
+    }
+    let root_map = data.as_object_mut().expect("data 已确保是对象");
+    let mut sync_obj = root_map
+        .get("sync")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+
+    if let Some(p) = payload.get("provider").and_then(Value::as_str) {
+        let p = p.trim().to_lowercase();
+        if p != "s3" && p != "webdav" {
+            return Err("不支持的同步协议".to_string());
+        }
+        sync_obj.insert("provider".to_string(), Value::String(p));
+    }
+    if let Some(auto) = payload.get("auto_sync").and_then(Value::as_bool) {
+        sync_obj.insert("auto_sync".to_string(), Value::Bool(auto));
+    }
+    if let Some(lan) = payload.get("lan_access").and_then(Value::as_bool) {
+        sync_obj.insert("lan_access".to_string(), Value::Bool(lan));
+    }
+
+    if let Some(s3_in) = payload.get("s3").and_then(Value::as_object) {
+        let mut s3_obj = sync_obj
+            .get("s3")
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+
+        for (field, label, max_len) in [
+            ("endpoint", "S3 Endpoint", 500),
+            ("region", "Region", 100),
+            ("bucket", "Bucket", 200),
+            ("prefix", "路径前缀", 200),
+            ("access_key", "Access Key", 256),
+        ] {
+            if let Some(v) = s3_in.get(field).filter(|v| !v.is_null()) {
+                let mut text = clean_text(v, label, max_len)?;
+                if field == "endpoint" {
+                    text = text.trim_end_matches('/').to_string();
+                    if !text.is_empty()
+                        && !text.starts_with("http://")
+                        && !text.starts_with("https://")
+                    {
+                        return Err("S3 Endpoint 必须以 http:// 或 https:// 开头".to_string());
+                    }
+                }
+                if text.is_empty() {
+                    s3_obj.remove(field);
+                } else {
+                    s3_obj.insert(field.to_string(), Value::String(text));
+                }
+            }
+        }
+
+        if let Some(v) = s3_in.get("secret_key").filter(|v| !v.is_null()) {
+            let secret = clean_text(v, "Secret Key", 512)?;
+            if secret.contains('\r') || secret.contains('\n') {
+                return Err("Secret Key 不能包含换行".to_string());
+            }
+            if secret.is_empty() {
+                s3_obj.remove("secret_key");
+            } else {
+                s3_obj.insert("secret_key".to_string(), Value::String(secret));
+            }
+        }
+
+        if let Some(ps) = s3_in.get("path_style").and_then(Value::as_bool) {
+            s3_obj.insert("path_style".to_string(), Value::Bool(ps));
+        }
+
+        sync_obj.insert("s3".to_string(), Value::Object(s3_obj));
+    }
+
+    root_map.insert("sync".to_string(), Value::Object(sync_obj));
+    write_settings(root, &data)?;
+    Ok(sync_status(root))
+}
+
+/// 导出便携配置包（包含完整同步密钥及可选 AI 配置），用于一键复制或生成配置二维码。
+pub fn export_config_bundle(root: &Path, include_ai: bool) -> Value {
+    let sync = get_sync_settings(root);
+    let mut bundle = serde_json::Map::new();
+    bundle.insert(
+        "type".to_string(),
+        Value::String("moyureader-config".to_string()),
+    );
+    bundle.insert("version".to_string(), serde_json::json!(1));
+    bundle.insert(
+        "sync".to_string(),
+        serde_json::json!({
+            "provider": sync.provider,
+            "auto_sync": sync.auto_sync,
+            "s3": {
+                "endpoint": sync.s3.endpoint,
+                "region": sync.s3.region,
+                "bucket": sync.s3.bucket,
+                "prefix": sync.s3.prefix,
+                "access_key": sync.s3.access_key,
+                "secret_key": sync.s3.secret_key,
+                "path_style": sync.s3.path_style,
+            }
+        }),
+    );
+
+    if include_ai {
+        let ai = get_ai_settings(root);
+        bundle.insert(
+            "ai".to_string(),
+            serde_json::json!({
+                "api_key": ai.api_key,
+                "model": ai.model,
+                "base_url": ai.base_url,
+            }),
+        );
+    }
+
+    Value::Object(bundle)
+}
+
+/// 导入便携配置包（支持同时更新 sync 与可选 ai 配置）。
+pub fn import_config_bundle(root: &Path, payload: &Value) -> Result<(SyncStatus, AiStatus), String> {
+    let Some(obj) = payload.as_object() else {
+        return Err("配置格式无效：必须是 JSON 对象".to_string());
+    };
+    if let Some(kind) = obj.get("type").and_then(Value::as_str) {
+        if kind != "moyureader-config" {
+            return Err(format!("不支持的配置类型：{kind}"));
+        }
+    }
+    if !obj.contains_key("sync") && !obj.contains_key("ai") {
+        return Err("配置包中未找到 sync 或 ai 字段".to_string());
+    }
+
+    if let Some(sync_val) = obj.get("sync") {
+        if !sync_val.is_null() {
+            update_sync_settings(root, sync_val)?;
+        }
+    }
+    if let Some(ai_obj) = obj.get("ai").and_then(Value::as_object) {
+        update_ai_settings(
+            root,
+            ai_obj.get("api_key"),
+            ai_obj.get("model"),
+            ai_obj.get("base_url"),
+        )?;
+    }
+
+    Ok((sync_status(root), ai_status(root)))
+}

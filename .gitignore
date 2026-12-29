@@ -19,6 +19,8 @@ data/
 # 本机运行时设置（可能包含 AI Key），不上传
 reader3_settings.json
 .reader3_settings.*.tmp
+reader3_sync_state.json
+.reader3_sync_state.*.tmp
 reader3_server.log
 # 远程书源/收藏（按导入的书源列表变化），不上传
 reader3_sources/

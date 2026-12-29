@@ -71,9 +71,54 @@
         input[type="password"], input[type="text"], input[type="url"], select {
             width: 100%; min-height: 44px; padding: 10px 12px;
             border: 1px solid var(--border-medium); border-radius: var(--radius-ctl);
-            font-size: 1rem; font-family: inherit; background: var(--bg-card); color: var(--text-primary);
+            font-size: .95rem; font-family: inherit; background: var(--bg-card); color: var(--text-primary);
             transition: border-color .16s ease, box-shadow .16s ease;
         }
+        select {
+            appearance: none; -webkit-appearance: none; cursor: pointer;
+            padding-right: 36px;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23596170' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+            background-repeat: no-repeat; background-position: right 12px center;
+        }
+        .cselect { position: relative; width: 100%; }
+        .option-row .cselect { width: auto; min-width: 128px; flex: 0 0 auto; }
+        .cselect-btn {
+            width: 100%; min-height: 44px; padding: 9px 36px 9px 12px;
+            display: flex; align-items: center; justify-content: space-between; gap: 8px;
+            border: 1px solid var(--border-medium); border-radius: var(--radius-ctl);
+            background: var(--bg-card); color: var(--text-primary);
+            font-size: .94rem; font-weight: 400; text-align: left; cursor: pointer;
+            transition: border-color .16s ease, box-shadow .16s ease, background-color .16s ease;
+        }
+        .cselect-btn:hover { border-color: #c9c2b4; }
+        .cselect.open .cselect-btn, .cselect-btn:focus-visible {
+            outline: none; border-color: var(--accent); box-shadow: var(--ring);
+        }
+        .cselect-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 auto; }
+        .cselect-arrow {
+            position: absolute; right: 12px; top: 50%; width: 16px; height: 16px;
+            transform: translateY(-50%); pointer-events: none; color: var(--text-secondary);
+            transition: transform .18s ease;
+        }
+        .cselect.open .cselect-arrow { transform: translateY(-50%) rotate(180deg); color: var(--accent); }
+        .cselect-menu {
+            position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 600;
+            min-width: 100%; padding: 6px; border-radius: 12px;
+            background: var(--bg-card); border: 1px solid var(--border-light);
+            box-shadow: 0 12px 32px rgba(31, 35, 44, .14);
+            max-height: 260px; overflow-y: auto;
+        }
+        .cselect-menu[hidden] { display: none; }
+        .cselect-opt {
+            width: 100%; min-height: 36px; padding: 7px 10px; border: none; border-radius: 8px;
+            background: transparent; color: var(--text-primary); font-size: .9rem; font-weight: 400;
+            display: flex; align-items: center; justify-content: space-between; gap: 10px;
+            text-align: left; cursor: pointer; transition: background-color .12s ease, color .12s ease;
+        }
+        .cselect-opt:hover { background: var(--bg-subtle); }
+        .cselect-opt.active { background: rgba(36, 132, 255, .1); color: var(--accent); font-weight: 600; }
+        .cselect-check { width: 15px; height: 15px; flex: 0 0 auto; opacity: 0; }
+        .cselect-opt.active .cselect-check { opacity: 1; }
         input:hover, select:hover { border-color: #c9c2b4; }
         input:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: var(--ring); }
         button:focus-visible, .back:focus-visible, input:focus-visible, select:focus-visible {
@@ -144,7 +189,7 @@
             .tabs { display: flex; width: 100%; }
             .tab-btn { flex: 1; min-height: 44px; }
             .option-row { align-items: flex-start; flex-direction: column; gap: 10px; padding: 14px 0; }
-            .option-row select { width: 100%; }
+            .option-row select, .option-row .cselect { width: 100%; }
             .option-row input[type="range"] { width: 100%; max-width: none; }
             .range-val { text-align: right; }
             .actions button, .mini-actions button { min-height: 44px; }
@@ -153,6 +198,64 @@
         @media (prefers-reduced-motion: reduce) {
             *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; }
         }
+        .sync-share-box {
+            margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--border-light);
+        }
+        .sync-share-title { margin: 0 0 6px; font-size: .95rem; font-weight: 600; color: var(--text-primary); }
+        .sync-check {
+            display: inline-flex; align-items: center; gap: 8px; margin: 6px 0 12px;
+            font-size: .84rem; color: var(--text-secondary); cursor: pointer; user-select: none;
+        }
+        .sync-check input { width: auto; min-height: 0; margin: 0; accent-color: var(--accent); }
+        .sync-modal-backdrop {
+            position: fixed; inset: 0; z-index: 900; background: rgba(15, 23, 42, .48);
+            display: flex; align-items: center; justify-content: center; padding: 16px;
+        }
+        .sync-modal-backdrop[hidden] { display: none; }
+        .sync-modal {
+            width: 100%; max-width: 420px; background: var(--bg-card); border-radius: 16px;
+            border: 1px solid var(--border-light); padding: 20px; box-shadow: 0 18px 48px rgba(15, 23, 42, .22);
+        }
+        .sync-modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+        .sync-modal-head h3 { margin: 0; font-size: 1rem; color: var(--text-primary); }
+        .sync-modal-close {
+            display: inline-flex; align-items: center; justify-content: center;
+            width: 32px; height: 32px; min-height: 32px; padding: 0; flex: 0 0 auto;
+            border: 1px solid var(--border-light); border-radius: 50%;
+            background: var(--bg-subtle); color: var(--text-secondary);
+            cursor: pointer; font-size: .95rem; line-height: 1;
+            transition: background-color .15s ease, color .15s ease, border-color .15s ease;
+        }
+        .sync-modal-close:hover {
+            background: var(--border-light); color: var(--text-primary); border-color: var(--border-medium);
+        }
+        .qr-box {
+            display: flex; align-items: center; justify-content: center; padding: 14px;
+            background: #fff; border: 1px solid var(--border-light); border-radius: 12px; margin: 12px 0;
+        }
+        .qr-box svg { width: 220px; height: 220px; display: block; }
+        .qr-video-wrap {
+            position: relative; width: 100%; aspect-ratio: 1 / 1; max-height: 260px;
+            background: #111827; border-radius: 12px; overflow: hidden; margin: 10px 0;
+        }
+        .qr-video-wrap video { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .sync-textarea {
+            width: 100%; min-height: 92px; padding: 10px 12px; border-radius: 10px;
+            border: 1px solid var(--border-light); background: var(--bg-page); color: var(--text-primary);
+            font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: .8rem; resize: vertical;
+        }
+        .lan-peers-list {
+            display: flex; flex-direction: column; gap: 6px; margin: 8px 0 10px;
+        }
+        .lan-peer-btn {
+            width: 100%; padding: 9px 12px; border-radius: 10px;
+            border: 1px solid var(--border-light); background: var(--bg-page); color: var(--text-primary);
+            display: flex; align-items: center; justify-content: space-between; gap: 8px;
+            text-align: left; font-size: .86rem; cursor: pointer;
+        }
+        .lan-peer-btn:hover { border-color: var(--accent); background: var(--bg-subtle); }
+        .lan-peer-btn.active { border-color: var(--accent); background: rgba(36, 132, 255, .1); color: var(--accent); font-weight: 600; }
+        .lan-peer-sub { font-size: .78rem; color: var(--text-muted); font-weight: 400; }
     </style>
 </head>
 <body>
@@ -165,6 +268,7 @@
         <div class="tabs" role="tablist" aria-label="设置分类">
             <button type="button" class="tab-btn active" data-tab="ai" role="tab" aria-selected="true">AI 设置</button>
             <button type="button" class="tab-btn" data-tab="mini" role="tab" aria-selected="false">摸鱼模式</button>
+            <button type="button" class="tab-btn" data-tab="sync" role="tab" aria-selected="false">数据同步</button>
         </div>
 
         <div class="card tab-panel" id="tab-ai">
@@ -342,6 +446,163 @@
                 小窗悬浮在所有窗口上方，屏幕共享时仍会被看到。
             </div>
         </div>
+
+        <div class="card tab-panel" id="tab-sync" hidden>
+            <h2 class="section-title">多端数据同步</h2>
+            <p class="section-sub">
+                在多个设备之间同步本地书籍（含伴读人物关系）、阅读进度与阅读设置（不同步本机 AI Key 与存储密钥）。
+                支持多协议扩展架构，当前内置 S3 兼容协议。
+            </p>
+
+            <div class="status" style="margin-bottom: 14px;">
+                <span class="dot" id="sync-status-dot"></span>
+                <div id="sync-status-text">加载同步配置中…</div>
+            </div>
+
+            <form id="sync-form" autocomplete="off" onsubmit="return false;">
+                <label for="sync-provider">同步协议</label>
+                <select id="sync-provider">
+                    <option value="s3">S3 兼容存储（AWS S3 / Cloudflare R2 / MinIO / 阿里云 OSS / 腾讯云 COS）</option>
+                    <option value="webdav">WebDAV（即将支持）</option>
+                </select>
+
+                <div class="option-row" style="margin-top: 14px;">
+                    <div class="opt-main">
+                        <strong>自动同步</strong>
+                        <div class="hint">开启后，书库加载与阅读进度更新时后台静默同步到云端。</div>
+                    </div>
+                    <select id="sync-auto">
+                        <option value="off">关闭</option>
+                        <option value="on">开启</option>
+                    </select>
+                </div>
+
+                <div class="option-row">
+                    <div class="opt-main">
+                        <strong>允许局域网访问 Web 端</strong>
+                        <div class="hint" id="sync-lan-web-hint">开启并保存后，同一 Wi-Fi 下手机/其他设备浏览器可直接打开本机 Web 阅读器（重启服务后生效）。</div>
+                    </div>
+                    <select id="sync-lan-access">
+                        <option value="off">仅本机</option>
+                        <option value="on">允许局域网</option>
+                    </select>
+                </div>
+
+                <div id="sync-panel-s3">
+                    <label for="s3-endpoint">Endpoint 地址</label>
+                    <input type="url" id="s3-endpoint" spellcheck="false" placeholder="https://s3.amazonaws.com 或 https://xxx.r2.cloudflarestorage.com">
+
+                    <label for="s3-region">Region</label>
+                    <input type="text" id="s3-region" spellcheck="false" placeholder="auto 或 us-east-1">
+
+                    <label for="s3-bucket">Bucket 名称</label>
+                    <input type="text" id="s3-bucket" spellcheck="false" placeholder="moyureader">
+
+                    <label for="s3-prefix">存储路径前缀</label>
+                    <input type="text" id="s3-prefix" spellcheck="false" placeholder="moyureader/">
+
+                    <label for="s3-ak">Access Key ID</label>
+                    <input type="text" id="s3-ak" spellcheck="false" placeholder="Access Key">
+
+                    <label for="s3-sk">Secret Access Key</label>
+                    <input type="password" id="s3-sk" spellcheck="false" autocomplete="new-password" placeholder="留空表示保持当前密钥不变">
+
+                    <div class="option-row" style="margin-top: 12px;">
+                        <div class="opt-main">
+                            <strong>Path-Style 访问</strong>
+                            <div class="hint">MinIO、本地 S3 网关或多数兼容服务建议开启；部分云厂商需关闭以使用虚拟主机域名。</div>
+                        </div>
+                        <select id="s3-path-style">
+                            <option value="on">开启</option>
+                            <option value="off">关闭</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div id="sync-panel-webdav" hidden style="margin-top: 14px;">
+                    <div class="note">
+                        WebDAV 协议适配器已在服务端接口层预留，将在后续版本中开放配置。当前请先选择「S3 兼容存储」。
+                    </div>
+                </div>
+
+                <div class="actions">
+                    <button type="button" class="primary" id="sync-save-btn">保存设置</button>
+                    <button type="button" class="back" id="sync-test-btn">测试连接</button>
+                    <button type="button" class="back" id="sync-run-btn">立即同步</button>
+                </div>
+            </form>
+
+            <div class="sync-share-box">
+                <h3 class="sync-share-title">多端快速迁移与扫码同步</h3>
+                <div class="hint" style="margin-top:0;">
+                    可在设备间一键复制配置，或通过二维码直接同步配置、书籍与阅读进度。
+                </div>
+                <label class="sync-check">
+                    <input type="checkbox" id="sync-include-ai" checked>
+                    <span>包含 AI 设置（含 API Key）</span>
+                </label>
+                <div class="actions" style="margin-top: 6px;">
+                    <button type="button" class="back" id="sync-copy-btn">一键复制配置</button>
+                    <button type="button" class="back" id="sync-import-btn">粘贴导入配置</button>
+                    <button type="button" class="back" id="sync-qr-config-btn">云配置二维码</button>
+                    <button type="button" class="back" id="sync-qr-lan-btn">局域网双向同步</button>
+                    <button type="button" class="primary" id="sync-scan-btn">扫码 / 配对同步</button>
+                </div>
+            </div>
+
+            <div class="message" id="sync-message"></div>
+        </div>
+    </div>
+
+    <div class="sync-modal-backdrop" id="sync-qr-modal" hidden>
+        <div class="sync-modal" role="dialog" aria-modal="true" aria-labelledby="sync-qr-title">
+            <div class="sync-modal-head">
+                <h3 id="sync-qr-title">同步二维码</h3>
+                <button type="button" class="sync-modal-close" id="sync-qr-close" aria-label="关闭">✕</button>
+            </div>
+            <div class="hint" id="sync-qr-desc"></div>
+            <div class="qr-box" id="sync-qr-box"></div>
+            <div class="hint" id="sync-qr-meta" style="word-break: break-all;"></div>
+        </div>
+    </div>
+
+    <div class="sync-modal-backdrop" id="sync-scan-modal" hidden>
+        <div class="sync-modal" role="dialog" aria-modal="true" aria-labelledby="sync-scan-title">
+            <div class="sync-modal-head">
+                <h3 id="sync-scan-title">扫码 / 导入同步</h3>
+                <button type="button" class="sync-modal-close" id="sync-scan-close" aria-label="关闭">✕</button>
+            </div>
+            <div class="hint" id="sync-scan-hint">将摄像头对准另一台设备的同步二维码，或拍照/选择二维码图片。</div>
+            <div class="qr-video-wrap" id="qr-video-wrap" hidden>
+                <video id="qr-video" playsinline muted></video>
+            </div>
+            <div class="actions" style="margin: 10px 0;">
+                <button type="button" class="primary" id="qr-cam-btn">打开摄像头扫码</button>
+                <label class="back" style="display:inline-flex;align-items:center;cursor:pointer;margin:0;">
+                    <span>拍照 / 选图识别</span>
+                    <input type="file" id="qr-file-input" accept="image/*" capture="environment" hidden>
+                </label>
+            </div>
+            <label for="qr-paste-input" style="margin-top:8px;">或粘贴配置 JSON / 局域网配对数据</label>
+            <textarea id="qr-paste-input" class="sync-textarea" placeholder='{"type":"moyureader-config",...}'></textarea>
+            <div class="actions" style="margin-top:10px;">
+                <button type="button" class="primary" id="qr-paste-apply-btn">识别并同步</button>
+            </div>
+            <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border-light);">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">
+                    <label style="margin:0;">附近局域网设备（自动发现）</label>
+                    <button type="button" class="back" id="lan-discover-btn" style="min-height:30px;padding:4px 10px;font-size:.8rem;">重新扫描</button>
+                </div>
+                <div class="lan-peers-list" id="lan-peers-list">
+                    <div class="hint" style="margin:0;">正在扫描同一局域网下的设备…</div>
+                </div>
+                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                    <input type="text" id="lan-manual-code" placeholder="输入对方屏幕上的 6 位配对码" maxlength="32" style="flex:1 1 160px;">
+                    <button type="button" class="primary" id="lan-manual-sync-btn">连接并双向同步</button>
+                </div>
+            </div>
+            <div class="message" id="sync-scan-msg"></div>
+        </div>
     </div>
 
     <script>
@@ -447,10 +708,14 @@
     </script>
 
     <script>
-    // 设置页 Tab：AI 设置 / 摸鱼模式
+    // 设置页 Tab：AI 设置 / 摸鱼模式 / 数据同步
     (function () {
         var tabs = Array.prototype.slice.call(document.querySelectorAll(".tab-btn"));
-        var panels = { ai: document.getElementById("tab-ai"), mini: document.getElementById("tab-mini") };
+        var panels = {
+            ai: document.getElementById("tab-ai"),
+            mini: document.getElementById("tab-mini"),
+            sync: document.getElementById("tab-sync")
+        };
 
         function selectTab(name, updateHash) {
             if (!panels[name]) name = "ai";
@@ -467,13 +732,668 @@
             }
         }
 
+        function tabFromHash() {
+            var h = (location.hash || "").replace(/^#/, "");
+            return panels[h] ? h : "ai";
+        }
+
         tabs.forEach(function (btn) {
             btn.addEventListener("click", function () { selectTab(btn.dataset.tab, true); });
         });
-        selectTab(location.hash === "#mini" ? "mini" : "ai", false);
+        selectTab(tabFromHash(), false);
         window.addEventListener("hashchange", function () {
-            selectTab(location.hash === "#mini" ? "mini" : "ai", false);
+            selectTab(tabFromHash(), false);
         });
+    })();
+
+    // 数据同步设置与执行（多协议架构）
+    (function () {
+        var providerEl = document.getElementById("sync-provider");
+        var autoEl = document.getElementById("sync-auto");
+        var lanAccessEl = document.getElementById("sync-lan-access");
+        var lanWebHintEl = document.getElementById("sync-lan-web-hint");
+        var s3Panel = document.getElementById("sync-panel-s3");
+        var webdavPanel = document.getElementById("sync-panel-webdav");
+        var epEl = document.getElementById("s3-endpoint");
+        var regEl = document.getElementById("s3-region");
+        var bktEl = document.getElementById("s3-bucket");
+        var pfxEl = document.getElementById("s3-prefix");
+        var akEl = document.getElementById("s3-ak");
+        var skEl = document.getElementById("s3-sk");
+        var psEl = document.getElementById("s3-path-style");
+        var dotEl = document.getElementById("sync-status-dot");
+        var statusEl = document.getElementById("sync-status-text");
+        var msgEl = document.getElementById("sync-message");
+        var saveBtn = document.getElementById("sync-save-btn");
+        var testBtn = document.getElementById("sync-test-btn");
+        var runBtn = document.getElementById("sync-run-btn");
+        var busy = false;
+
+        function showSyncMsg(text, isErr) {
+            msgEl.textContent = text || "";
+            msgEl.className = "message" + (text ? (isErr ? " err" : " ok") : "");
+        }
+
+        function syncProviderPanels() {
+            var p = providerEl.value;
+            s3Panel.hidden = p !== "s3";
+            webdavPanel.hidden = p !== "webdav";
+        }
+
+        function renderSyncStatus(st) {
+            providerEl.value = st.provider || "s3";
+            autoEl.value = st.auto_sync ? "on" : "off";
+            if (lanAccessEl) lanAccessEl.value = st.lan_access ? "on" : "off";
+            if (lanWebHintEl) {
+                lanWebHintEl.textContent = st.lan_access && st.lan_web_url
+                    ? ("已允许局域网访问：同一 Wi-Fi 设备可打开 " + st.lan_web_url + "（若刚切换请重启服务生效）。")
+                    : "开启并保存后，同一 Wi-Fi 下手机/其他设备浏览器可直接打开本机 Web 阅读器（重启服务后生效）。";
+            }
+            syncProviderPanels();
+            var s3 = st.s3 || {};
+            epEl.value = s3.endpoint || "";
+            regEl.value = s3.region || "auto";
+            bktEl.value = s3.bucket || "";
+            pfxEl.value = s3.prefix || "moyureader/";
+            akEl.value = s3.access_key || "";
+            skEl.value = "";
+            skEl.placeholder = s3.secret_configured ? ("已保存（" + (s3.secret_masked || "****") + "），留空不修改") : "Secret Access Key";
+            psEl.value = s3.path_style !== false ? "on" : "off";
+            dotEl.classList.toggle("ok", !!st.configured);
+            if (st.configured) {
+                statusEl.textContent = "已配置 " + String(st.provider || "s3").toUpperCase() + "：Bucket " + (s3.bucket || "") + (st.auto_sync ? " · 自动同步已开启" : "");
+            } else {
+                statusEl.textContent = "未完成同步配置。请填写参数并点击保存。";
+            }
+        }
+
+        function collectLocalClientState() {
+            var reading = null;
+            try { reading = JSON.parse(localStorage.getItem("reader3-reading-settings") || "null"); } catch (e) {}
+            var mini = null;
+            try { mini = JSON.parse(localStorage.getItem("reader3-mini-settings") || "null"); } catch (e) {}
+            var positions = {};
+            var chapters = {};
+            for (var i = 0; i < localStorage.length; i++) {
+                var k = localStorage.key(i) || "";
+                if (k.indexOf("reader3-last-position:") === 0) {
+                    var id = k.slice("reader3-last-position:".length);
+                    try {
+                        var p = JSON.parse(localStorage.getItem(k) || "null");
+                        if (p && typeof p.chapter === "number") {
+                            positions[id] = { chapter: p.chapter, ratio: Number(p.ratio) || 0, at: Number(p.at) || 0 };
+                        }
+                    } catch (e) {}
+                } else if (k.indexOf("reader3-chapters:") === 0) {
+                    var cid = k.slice("reader3-chapters:".length);
+                    try {
+                        var ch = JSON.parse(localStorage.getItem(k) || "null");
+                        if (ch && typeof ch === "object") chapters[cid] = ch;
+                    } catch (e) {}
+                }
+            }
+            var updatedAt = Number(localStorage.getItem("reader3-ui-updated-at") || "0") || 0;
+            return {
+                settings: {
+                    updated_at: updatedAt,
+                    reading: reading,
+                    novel_mode: localStorage.getItem("reader3-novel-mode") || "",
+                    mini: mini,
+                    library_sort: localStorage.getItem("reader3-library-sort") || ""
+                },
+                progress: { positions: positions, chapters: chapters }
+            };
+        }
+
+        function applyMergedClientState(st) {
+            if (!st) return;
+            if (st.settings && st.settings.updated_at > 0) {
+                var localTs = Number(localStorage.getItem("reader3-ui-updated-at") || "0") || 0;
+                if (st.settings.updated_at >= localTs) {
+                    localStorage.setItem("reader3-ui-updated-at", String(st.settings.updated_at));
+                    if (st.settings.reading) localStorage.setItem("reader3-reading-settings", JSON.stringify(st.settings.reading));
+                    if (st.settings.novel_mode === "1") localStorage.setItem("reader3-novel-mode", "1");
+                    else localStorage.removeItem("reader3-novel-mode");
+                    if (st.settings.mini) localStorage.setItem("reader3-mini-settings", JSON.stringify(st.settings.mini));
+                    if (st.settings.library_sort) localStorage.setItem("reader3-library-sort", st.settings.library_sort);
+                }
+            }
+            if (st.progress && st.progress.positions) {
+                Object.keys(st.progress.positions).forEach(function (id) {
+                    var remote = st.progress.positions[id];
+                    var key = "reader3-last-position:" + id;
+                    var local = null;
+                    try { local = JSON.parse(localStorage.getItem(key) || "null"); } catch (e) {}
+                    if (!local || (remote.at || 0) > (local.at || 0)) {
+                        localStorage.setItem(key, JSON.stringify(remote));
+                    }
+                });
+            }
+            if (st.progress && st.progress.chapters) {
+                Object.keys(st.progress.chapters).forEach(function (id) {
+                    var key = "reader3-chapters:" + id;
+                    var local = {};
+                    try { local = JSON.parse(localStorage.getItem(key) || "{}") || {}; } catch (e) {}
+                    var remote = st.progress.chapters[id] || {};
+                    Object.keys(remote).forEach(function (c) {
+                        if ((remote[c] || 0) > (local[c] || 0)) local[c] = remote[c];
+                    });
+                    localStorage.setItem(key, JSON.stringify(local));
+                });
+            }
+        }
+
+        function setBusy(v) {
+            busy = v;
+            saveBtn.disabled = v;
+            testBtn.disabled = v;
+            runBtn.disabled = v;
+        }
+
+        function saveSyncConfig() {
+            var payload = {
+                provider: providerEl.value,
+                auto_sync: autoEl.value === "on",
+                lan_access: lanAccessEl ? lanAccessEl.value === "on" : false,
+                s3: {
+                    endpoint: epEl.value.trim(),
+                    region: regEl.value.trim(),
+                    bucket: bktEl.value.trim(),
+                    prefix: pfxEl.value.trim(),
+                    access_key: akEl.value.trim(),
+                    path_style: psEl.value === "on"
+                }
+            };
+            if (skEl.value.trim()) payload.s3.secret_key = skEl.value.trim();
+            return fetch("/api/settings/sync", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload)
+            }).then(function (r) {
+                return r.json().then(function (d) {
+                    if (!r.ok) throw new Error(d.detail || "保存失败");
+                    renderSyncStatus(d);
+                    return d;
+                });
+            });
+        }
+
+        providerEl.addEventListener("change", syncProviderPanels);
+
+        saveBtn.addEventListener("click", function () {
+            if (busy) return;
+            setBusy(true);
+            showSyncMsg("保存中…", false);
+            saveSyncConfig()
+                .then(function () { showSyncMsg("同步设置已保存。", false); })
+                .catch(function (e) { showSyncMsg(e.message || "保存失败", true); })
+                .finally(function () { setBusy(false); });
+        });
+
+        testBtn.addEventListener("click", function () {
+            if (busy) return;
+            setBusy(true);
+            showSyncMsg("正在保存并测试连接…", false);
+            saveSyncConfig()
+                .then(function () {
+                    return fetch("/api/sync/test", { method: "POST" }).then(function (r) {
+                        return r.json().then(function (d) {
+                            if (!r.ok) throw new Error(d.detail || "连接失败");
+                            return d;
+                        });
+                    });
+                })
+                .then(function () { showSyncMsg("连接测试成功！", false); })
+                .catch(function (e) { showSyncMsg(e.message || "连接失败", true); })
+                .finally(function () { setBusy(false); });
+        });
+
+        function runFullSync() {
+            return saveSyncConfig()
+                .then(function () {
+                    return fetch("/api/sync/client-state", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify(collectLocalClientState())
+                    });
+                })
+                .then(function () {
+                    return fetch("/api/sync/run", { method: "POST" }).then(function (r) {
+                        return r.json().then(function (d) {
+                            if (!r.ok) throw new Error(d.detail || "同步失败");
+                            return d;
+                        });
+                    });
+                })
+                .then(function (report) {
+                    applyMergedClientState(report.state);
+                    showSyncMsg(
+                        "同步完成：上传书籍 " + report.uploaded_books + " 本，下载 " + report.downloaded_books + " 本"
+                        + (report.deleted_books ? "，清理已删 " + report.deleted_books + " 本" : "")
+                        + (report.progress_updated ? "，已更新阅读进度" : "")
+                        + (report.settings_updated ? "，已更新阅读设置" : "") + "。",
+                        false
+                    );
+                    return report;
+                });
+        }
+
+        runBtn.addEventListener("click", function () {
+            if (busy) return;
+            setBusy(true);
+            showSyncMsg("正在同步本地进度与云端数据…", false);
+            runFullSync()
+                .catch(function (e) { showSyncMsg(e.message || "同步失败", true); })
+                .finally(function () { setBusy(false); });
+        });
+
+        // ---------- 一键复制配置 / 二维码生成 / 扫码导入同步 ----------
+        var includeAiEl = document.getElementById("sync-include-ai");
+        var copyBtn = document.getElementById("sync-copy-btn");
+        var importBtn = document.getElementById("sync-import-btn");
+        var qrConfigBtn = document.getElementById("sync-qr-config-btn");
+        var qrLanBtn = document.getElementById("sync-qr-lan-btn");
+        var scanBtn = document.getElementById("sync-scan-btn");
+
+        var qrModal = document.getElementById("sync-qr-modal");
+        var qrTitle = document.getElementById("sync-qr-title");
+        var qrDesc = document.getElementById("sync-qr-desc");
+        var qrBox = document.getElementById("sync-qr-box");
+        var qrMeta = document.getElementById("sync-qr-meta");
+        document.getElementById("sync-qr-close").addEventListener("click", function () {
+            qrModal.hidden = true;
+        });
+        qrModal.addEventListener("click", function (e) {
+            if (e.target === qrModal) qrModal.hidden = true;
+        });
+
+        function copyText(text) {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                return navigator.clipboard.writeText(text).catch(function () {
+                    return fallbackCopy(text);
+                });
+            }
+            return fallbackCopy(text);
+        }
+
+        function fallbackCopy(text) {
+            return new Promise(function (resolve, reject) {
+                var ta = document.createElement("textarea");
+                ta.value = text;
+                ta.style.position = "fixed";
+                ta.style.opacity = "0";
+                document.body.appendChild(ta);
+                ta.select();
+                try {
+                    var ok = document.execCommand("copy");
+                    document.body.removeChild(ta);
+                    if (ok) resolve(); else reject(new Error("复制失败"));
+                } catch (err) {
+                    document.body.removeChild(ta);
+                    reject(err);
+                }
+            });
+        }
+
+        copyBtn.addEventListener("click", function () {
+            var inc = includeAiEl.checked ? "true" : "false";
+            showSyncMsg("正在导出配置…", false);
+            fetch("/api/sync/config-bundle?include_ai=" + inc)
+                .then(function (r) { return r.json(); })
+                .then(function (d) {
+                    if (!d.ok) throw new Error(d.detail || "导出失败");
+                    var text = JSON.stringify(d.bundle, null, 2);
+                    return copyText(text);
+                })
+                .then(function () {
+                    showSyncMsg("配置已复制到剪贴板，可在另一台设备「粘贴导入配置」。", false);
+                })
+                .catch(function (e) { showSyncMsg(e.message || "复制失败", true); });
+        });
+
+        qrConfigBtn.addEventListener("click", function () {
+            var inc = includeAiEl.checked ? "true" : "false";
+            showSyncMsg("正在生成云配置二维码…", false);
+            fetch("/api/sync/config-bundle?include_ai=" + inc + "&qr=true")
+                .then(function (r) {
+                    return r.json().then(function (d) {
+                        if (!r.ok || !d.ok) throw new Error(d.detail || "生成失败");
+                        return d;
+                    });
+                })
+                .then(function (d) {
+                    qrTitle.textContent = "云配置同步二维码";
+                    qrDesc.textContent = "另一台设备扫码后将自动导入同步配置，并从云端拉取书籍与阅读进度。";
+                    qrBox.innerHTML = d.qr_svg;
+                    qrMeta.textContent = includeAiEl.checked ? "已包含 AI 设置（含 Key）" : "仅包含同步配置";
+                    qrModal.hidden = false;
+                    showSyncMsg("", false);
+                })
+                .catch(function (e) { showSyncMsg(e.message || "生成失败", true); });
+        });
+
+        qrLanBtn.addEventListener("click", function () {
+            showSyncMsg("正在启动局域网直传会话…", false);
+            fetch("/api/sync/lan-session", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ include_ai: includeAiEl.checked })
+            })
+                .then(function (r) {
+                    return r.json().then(function (d) {
+                        if (!r.ok || !d.ok) throw new Error(d.detail || "启动失败");
+                        return d.session;
+                    });
+                })
+                .then(function (sess) {
+                    qrTitle.textContent = "局域网双向同步";
+                    qrDesc.textContent = "无需 S3！另一台设备扫码，或在「扫码 / 配对同步」中选择本设备并输入 6 位配对码，即可双向同步书籍与进度（10 分钟内有效）。";
+                    qrBox.innerHTML = sess.qr_svg;
+                    qrMeta.innerHTML = "6 位配对码：<strong style=\"font-size:1.15rem;letter-spacing:.12em;\">" + sess.code + "</strong><br><span class=\"hint\">已开启局域网自动发现广播</span>";
+                    qrModal.hidden = false;
+                    showSyncMsg("", false);
+                })
+                .catch(function (e) { showSyncMsg(e.message || "启动失败", true); });
+        });
+
+        // 扫码与导入弹窗
+        var scanModal = document.getElementById("sync-scan-modal");
+        var scanMsgEl = document.getElementById("sync-scan-msg");
+        var videoWrap = document.getElementById("qr-video-wrap");
+        var videoEl = document.getElementById("qr-video");
+        var camBtn = document.getElementById("qr-cam-btn");
+        var fileInput = document.getElementById("qr-file-input");
+        var pasteInput = document.getElementById("qr-paste-input");
+        var pasteApplyBtn = document.getElementById("qr-paste-apply-btn");
+        var lanPeersListEl = document.getElementById("lan-peers-list");
+        var lanDiscoverBtn = document.getElementById("lan-discover-btn");
+        var lanManualCodeEl = document.getElementById("lan-manual-code");
+        var lanManualSyncBtn = document.getElementById("lan-manual-sync-btn");
+        var selectedLanUrl = "";
+        var camStream = null;
+        var scanTimer = 0;
+
+        function renderLanPeers(peers) {
+            lanPeersListEl.innerHTML = "";
+            if (!peers || !peers.length) {
+                selectedLanUrl = "";
+                var empty = document.createElement("div");
+                empty.className = "hint";
+                empty.style.margin = "0";
+                empty.textContent = "暂未发现开启「局域网双向同步」的设备，请确认对方已打开同步二维码弹窗且在同一 Wi-Fi 下。";
+                lanPeersListEl.appendChild(empty);
+                return;
+            }
+            if (!peers.some(function (p) { return p.url === selectedLanUrl; })) {
+                selectedLanUrl = peers[0].url;
+            }
+            peers.forEach(function (peer) {
+                var btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = "lan-peer-btn" + (peer.url === selectedLanUrl ? " active" : "");
+                var nameSpan = document.createElement("span");
+                nameSpan.textContent = peer.device_name || "墨鱼阅读设备";
+                var subSpan = document.createElement("span");
+                subSpan.className = "lan-peer-sub";
+                subSpan.textContent = peer.url.replace(/^https?:\/\//, "");
+                btn.appendChild(nameSpan);
+                btn.appendChild(subSpan);
+                btn.addEventListener("click", function () {
+                    selectedLanUrl = peer.url;
+                    Array.prototype.forEach.call(lanPeersListEl.querySelectorAll(".lan-peer-btn"), function (el) {
+                        el.classList.remove("active");
+                    });
+                    btn.classList.add("active");
+                });
+                lanPeersListEl.appendChild(btn);
+            });
+        }
+
+        function discoverLanPeers() {
+            lanDiscoverBtn.disabled = true;
+            lanPeersListEl.innerHTML = '<div class="hint" style="margin:0;">正在扫描同一局域网下的设备…</div>';
+            fetch("/api/sync/lan-discover")
+                .then(function (r) { return r.json(); })
+                .then(function (d) { renderLanPeers(d.peers || []); })
+                .catch(function () { renderLanPeers([]); })
+                .finally(function () { lanDiscoverBtn.disabled = false; });
+        }
+
+        lanDiscoverBtn.addEventListener("click", discoverLanPeers);
+
+        function showScanMsg(text, isErr) {
+            scanMsgEl.textContent = text || "";
+            scanMsgEl.className = "message" + (text ? (isErr ? " err" : " ok") : "");
+        }
+
+        function stopCamera() {
+            if (scanTimer) {
+                cancelAnimationFrame(scanTimer);
+                scanTimer = 0;
+            }
+            if (camStream) {
+                camStream.getTracks().forEach(function (t) { t.stop(); });
+                camStream = null;
+            }
+            videoEl.srcObject = null;
+            videoWrap.hidden = true;
+        }
+
+        function openScanModal(focusPaste) {
+            showScanMsg("", false);
+            scanModal.hidden = false;
+            if (focusPaste) {
+                pasteInput.focus();
+            } else {
+                discoverLanPeers();
+            }
+        }
+
+        document.getElementById("sync-scan-close").addEventListener("click", function () {
+            stopCamera();
+            scanModal.hidden = true;
+        });
+        scanModal.addEventListener("click", function (e) {
+            if (e.target === scanModal) {
+                stopCamera();
+                scanModal.hidden = true;
+            }
+        });
+
+        importBtn.addEventListener("click", function () { openScanModal(true); });
+        scanBtn.addEventListener("click", function () { openScanModal(false); });
+
+        function runLanSync(url, token) {
+            stopCamera();
+            showScanMsg("正在局域网双向同步配置、书籍与阅读进度…", false);
+            return fetch("/api/sync/client-state", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(collectLocalClientState())
+            })
+                .then(function () {
+                    return fetch("/api/sync/lan-pull", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ url: url, token: token })
+                    });
+                })
+                .then(function (r) {
+                    return r.json().then(function (d) {
+                        if (!r.ok || !d.ok) throw new Error(d.detail || "局域网同步失败");
+                        return d;
+                    });
+                })
+                .then(function (res) {
+                    if (res.sync) renderSyncStatus(res.sync);
+                    if (res.report && res.report.state) applyMergedClientState(res.report.state);
+                    var rep = res.report || {};
+                    var msg = "局域网双向同步完成：上传书籍 " + (rep.uploaded_books || 0)
+                        + " 本，下载 " + (rep.downloaded_books || 0) + " 本"
+                        + (rep.deleted_books ? "，清理已删 " + rep.deleted_books + " 本" : "")
+                        + (rep.progress_updated ? "，已更新阅读进度" : "")
+                        + (rep.settings_updated ? "，已更新阅读设置" : "") + "。";
+                    scanModal.hidden = true;
+                    showSyncMsg(msg, false);
+                })
+                .catch(function (e) { showScanMsg(e.message || "局域网同步失败", true); });
+        }
+
+        lanManualSyncBtn.addEventListener("click", function () {
+            var c = (lanManualCodeEl.value || "").trim();
+            if (!selectedLanUrl) {
+                showScanMsg("请先扫描并选择一台局域网设备。", true);
+                return;
+            }
+            if (!c) {
+                showScanMsg("请输入对方屏幕上的 6 位配对码。", true);
+                return;
+            }
+            runLanSync(selectedLanUrl, c);
+        });
+
+        function handleDecodedPayload(rawText) {
+            var trimmed = String(rawText || "").trim();
+            if (!trimmed) {
+                showScanMsg("请先扫描或粘贴配置内容。", true);
+                return;
+            }
+            var data;
+            try {
+                data = JSON.parse(trimmed);
+            } catch (e) {
+                showScanMsg("内容不是有效的 JSON 配置格式。", true);
+                return;
+            }
+
+            if (data && data.type === "moyureader-lan" && data.url && data.token) {
+                runLanSync(data.url, data.token);
+                return;
+            }
+
+            if (data && (data.type === "moyureader-config" || data.sync || data.ai)) {
+                stopCamera();
+                showScanMsg("正在导入配置…", false);
+                fetch("/api/sync/config-bundle", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(data)
+                })
+                    .then(function (r) {
+                        return r.json().then(function (d) {
+                            if (!r.ok || !d.ok) throw new Error(d.detail || "导入失败");
+                            return d;
+                        });
+                    })
+                    .then(function (res) {
+                        if (res.sync) renderSyncStatus(res.sync);
+                        if (res.sync && res.sync.configured) {
+                            showScanMsg("配置已导入，正在自动执行云端同步…", false);
+                            return runFullSync().then(function () {
+                                scanModal.hidden = true;
+                            });
+                        }
+                        scanModal.hidden = true;
+                        showSyncMsg("配置已导入并保存。", false);
+                    })
+                    .catch(function (e) { showScanMsg(e.message || "导入失败", true); });
+                return;
+            }
+
+            showScanMsg("未识别的同步二维码或配置数据。", true);
+        }
+
+        pasteApplyBtn.addEventListener("click", function () {
+            handleDecodedPayload(pasteInput.value);
+        });
+
+        function createQrDetector() {
+            if (typeof window.BarcodeDetector !== "function") return null;
+            try {
+                return new window.BarcodeDetector({ formats: ["qr_code"] });
+            } catch (e) {
+                return null;
+            }
+        }
+
+        camBtn.addEventListener("click", function () {
+            var detector = createQrDetector();
+            if (!detector) {
+                showScanMsg("当前环境不支持原生摄像头二维码识别，请使用「拍照 / 选图」或直接粘贴配置。", true);
+                return;
+            }
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                showScanMsg("当前浏览器未开放摄像头权限，请尝试「拍照 / 选图」或粘贴配置。", true);
+                return;
+            }
+            stopCamera();
+            showScanMsg("正在开启摄像头…", false);
+            navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } })
+                .then(function (stream) {
+                    camStream = stream;
+                    videoEl.srcObject = stream;
+                    videoWrap.hidden = false;
+                    return videoEl.play();
+                })
+                .then(function () {
+                    showScanMsg("请将二维码放入取景框内…", false);
+                    var busyDetect = false;
+                    function tick() {
+                        if (!camStream) return;
+                        if (!busyDetect && videoEl.readyState >= 2) {
+                            busyDetect = true;
+                            detector.detect(videoEl)
+                                .then(function (codes) {
+                                    if (codes && codes.length > 0 && codes[0].rawValue) {
+                                        pasteInput.value = codes[0].rawValue;
+                                        handleDecodedPayload(codes[0].rawValue);
+                                        return;
+                                    }
+                                    busyDetect = false;
+                                    scanTimer = requestAnimationFrame(tick);
+                                })
+                                .catch(function () {
+                                    busyDetect = false;
+                                    scanTimer = requestAnimationFrame(tick);
+                                });
+                        } else {
+                            scanTimer = requestAnimationFrame(tick);
+                        }
+                    }
+                    scanTimer = requestAnimationFrame(tick);
+                })
+                .catch(function (e) {
+                    stopCamera();
+                    showScanMsg("无法打开摄像头：" + (e.message || e) + "，可改用「拍照 / 选图」或粘贴配置。", true);
+                });
+        });
+
+        fileInput.addEventListener("change", function () {
+            var file = fileInput.files && fileInput.files[0];
+            fileInput.value = "";
+            if (!file) return;
+            var detector = createQrDetector();
+            if (!detector) {
+                showScanMsg("当前内核不支持图片二维码识别，请使用「粘贴配置」。", true);
+                return;
+            }
+            showScanMsg("正在识别二维码图片…", false);
+            createImageBitmap(file)
+                .then(function (bmp) { return detector.detect(bmp); })
+                .then(function (codes) {
+                    if (!codes || !codes.length || !codes[0].rawValue) {
+                        throw new Error("未在图片中检测到二维码");
+                    }
+                    pasteInput.value = codes[0].rawValue;
+                    handleDecodedPayload(codes[0].rawValue);
+                })
+                .catch(function (e) { showScanMsg(e.message || "识别失败", true); });
+        });
+
+        fetch("/api/settings/sync")
+            .then(function (r) { return r.json(); })
+            .then(renderSyncStatus)
+            .catch(function () {});
     })();
 
     // 摸鱼模式选项：保存在 localStorage，和阅读页共享
@@ -627,6 +1547,137 @@
         });
 
         fillForm(readSettings());
+    })();
+
+    // 自定义美化下拉框（保持原生 select 值与 change 事件完全兼容）
+    (function () {
+        var protoDesc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value");
+        var instances = [];
+
+        function closeAll(except) {
+            instances.forEach(function (inst) {
+                if (inst.wrap !== except) {
+                    inst.wrap.classList.remove("open");
+                    inst.menu.hidden = true;
+                    inst.btn.setAttribute("aria-expanded", "false");
+                }
+            });
+        }
+
+        function enhance(sel) {
+            if (!sel || sel.dataset.enhanced) return;
+            sel.dataset.enhanced = "1";
+
+            var wrap = document.createElement("div");
+            wrap.className = "cselect";
+            sel.parentNode.insertBefore(wrap, sel);
+            sel.hidden = true;
+            wrap.appendChild(sel);
+
+            var btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "cselect-btn";
+            btn.setAttribute("aria-haspopup", "listbox");
+            btn.setAttribute("aria-expanded", "false");
+
+            var labelSpan = document.createElement("span");
+            labelSpan.className = "cselect-label";
+            btn.appendChild(labelSpan);
+
+            var arrow = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+            arrow.setAttribute("viewBox", "0 0 24 24");
+            arrow.setAttribute("fill", "none");
+            arrow.setAttribute("stroke", "currentColor");
+            arrow.setAttribute("stroke-width", "2");
+            arrow.setAttribute("stroke-linecap", "round");
+            arrow.setAttribute("stroke-linejoin", "round");
+            arrow.setAttribute("class", "cselect-arrow");
+            var path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+            path.setAttribute("d", "m6 9 6 6 6-6");
+            arrow.appendChild(path);
+
+            var menu = document.createElement("div");
+            menu.className = "cselect-menu";
+            menu.setAttribute("role", "listbox");
+            menu.hidden = true;
+
+            wrap.appendChild(btn);
+            wrap.appendChild(arrow);
+            wrap.appendChild(menu);
+
+            function syncUI() {
+                var cur = protoDesc.get.call(sel);
+                var opts = Array.prototype.slice.call(sel.options);
+                var activeOpt = opts.find(function (o) { return o.value === cur; }) || opts[0];
+                labelSpan.textContent = activeOpt ? activeOpt.textContent : "";
+
+                menu.innerHTML = "";
+                opts.forEach(function (o) {
+                    var item = document.createElement("button");
+                    item.type = "button";
+                    item.className = "cselect-opt" + (o.value === cur ? " active" : "");
+                    item.setAttribute("role", "option");
+                    item.setAttribute("aria-selected", o.value === cur ? "true" : "false");
+
+                    var txt = document.createElement("span");
+                    txt.textContent = o.textContent;
+                    item.appendChild(txt);
+
+                    var chk = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+                    chk.setAttribute("viewBox", "0 0 24 24");
+                    chk.setAttribute("fill", "none");
+                    chk.setAttribute("stroke", "currentColor");
+                    chk.setAttribute("stroke-width", "2.4");
+                    chk.setAttribute("stroke-linecap", "round");
+                    chk.setAttribute("stroke-linejoin", "round");
+                    chk.setAttribute("class", "cselect-check");
+                    var p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+                    p.setAttribute("d", "M20 6 9 17l-5-5");
+                    chk.appendChild(p);
+                    item.appendChild(chk);
+
+                    item.addEventListener("click", function (e) {
+                        e.stopPropagation();
+                        var prev = protoDesc.get.call(sel);
+                        protoDesc.set.call(sel, o.value);
+                        syncUI();
+                        closeAll(null);
+                        if (prev !== o.value) {
+                            sel.dispatchEvent(new Event("change", { bubbles: true }));
+                        }
+                    });
+                    menu.appendChild(item);
+                });
+            }
+
+            Object.defineProperty(sel, "value", {
+                configurable: true,
+                get: function () { return protoDesc.get.call(sel); },
+                set: function (v) {
+                    protoDesc.set.call(sel, v);
+                    syncUI();
+                }
+            });
+
+            btn.addEventListener("click", function (e) {
+                e.stopPropagation();
+                var willOpen = menu.hidden;
+                closeAll(willOpen ? wrap : null);
+                menu.hidden = !willOpen;
+                wrap.classList.toggle("open", willOpen);
+                btn.setAttribute("aria-expanded", willOpen ? "true" : "false");
+            });
+
+            sel.addEventListener("change", syncUI);
+            instances.push({ wrap: wrap, menu: menu, btn: btn });
+            syncUI();
+        }
+
+        document.querySelectorAll("select").forEach(enhance);
+        document.addEventListener("click", function () { closeAll(null); });
+        document.addEventListener("keydown", function (e) {
+            if (e.key === "Escape") closeAll(null);
+        });
     })();
     </script>
 </body>

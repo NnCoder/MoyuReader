@@ -28,3 +28,6 @@ sha1 = "0.10"
 sxd-xpath = "0.4"
 sxd-document = "0.3"
 pdf-extract = "0.7"
+hmac = "0.12"
+sha2 = "0.10"
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }

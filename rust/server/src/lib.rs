@@ -16,12 +16,14 @@ mod html_entities;
 mod import;
 mod legacy;
 mod pdf_import;
+mod s3_client;
 mod settings;
 mod soup;
 mod source_download;
 mod source_rules;
 mod source_store;
 mod store;
+mod sync;
 mod text;
 mod txt_import;
 mod zlibrary;
@@ -124,6 +126,7 @@ pub(crate) struct AppState {
     analysis_jobs: Arc<Mutex<HashMap<String, AnalysisJob>>>,
     analysis_targets: Arc<Mutex<HashMap<String, i64>>>,
     analysis_seq: Arc<AtomicU64>,
+    lan_session: Arc<Mutex<Option<sync::LanSessionHandle>>>,
 }
 
 fn conflict(detail: &str) -> Response {
@@ -470,6 +473,170 @@ async fn save_ai_settings(
     ) {
         Ok(status) => Json(status).into_response(),
         Err(err) => bad_request(&err),
+    }
+}
+
+fn sync_status_json(root: &Path) -> Value {
+    let status = settings::sync_status(root);
+    let mut val = serde_json::to_value(status).unwrap_or_else(|_| json!({}));
+    let port: u16 = std::env::var("READER3_PORT")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(8123);
+    if let Some(obj) = val.as_object_mut() {
+        obj.insert(
+            "lan_web_url".to_string(),
+            Value::String(sync::lan_web_url(port)),
+        );
+    }
+    val
+}
+
+async fn api_sync_settings(State(state): State<AppState>) -> Json<Value> {
+    Json(sync_status_json(&state.root))
+}
+
+async fn save_sync_settings(
+    State(state): State<AppState>,
+    Json(payload): Json<Value>,
+) -> Response {
+    match settings::update_sync_settings(&state.root, &payload) {
+        Ok(_) => Json(sync_status_json(&state.root)).into_response(),
+        Err(err) => bad_request(&err),
+    }
+}
+
+async fn api_sync_test(State(state): State<AppState>) -> Response {
+    let root = state.root.clone();
+    match tokio::task::spawn_blocking(move || sync::test_connection(&root)).await {
+        Ok(Ok(())) => Json(json!({ "ok": true, "message": "连接成功" })).into_response(),
+        Ok(Err(err)) => bad_request(&err),
+        Err(err) => server_error(&format!("测试连接失败：{err}")),
+    }
+}
+
+async fn api_sync_run(State(state): State<AppState>) -> Response {
+    let _guard = state.import_lock.lock().await;
+    let root = state.root.clone();
+    match tokio::task::spawn_blocking(move || sync::run_sync(&root)).await {
+        Ok(Ok(report)) => Json(report).into_response(),
+        Ok(Err(err)) => bad_request(&err),
+        Err(err) => server_error(&format!("同步失败：{err}")),
+    }
+}
+
+async fn api_sync_client_state_get(State(state): State<AppState>) -> Json<sync::LocalSyncState> {
+    Json(sync::load_local_state(&state.root))
+}
+
+async fn api_sync_client_state_post(
+    State(state): State<AppState>,
+    Json(payload): Json<sync::LocalSyncState>,
+) -> Response {
+    match sync::merge_client_state(&state.root, &payload) {
+        Ok(merged) => Json(merged).into_response(),
+        Err(err) => server_error(&err),
+    }
+}
+
+#[derive(Deserialize, Default)]
+struct ConfigBundleQuery {
+    include_ai: Option<bool>,
+    qr: Option<bool>,
+}
+
+async fn api_sync_config_export(
+    State(state): State<AppState>,
+    Query(q): Query<ConfigBundleQuery>,
+) -> Response {
+    let include_ai = q.include_ai.unwrap_or(true);
+    let bundle = settings::export_config_bundle(&state.root, include_ai);
+    if q.qr.unwrap_or(false) {
+        let compact = match serde_json::to_string(&bundle) {
+            Ok(s) => s,
+            Err(err) => return server_error(&format!("序列化配置失败：{err}")),
+        };
+        match sync::render_qr_svg(&compact) {
+            Ok(qr_svg) => Json(json!({
+                "ok": true,
+                "bundle": bundle,
+                "qr_payload": compact,
+                "qr_svg": qr_svg,
+            }))
+            .into_response(),
+            Err(err) => bad_request(&err),
+        }
+    } else {
+        Json(json!({
+            "ok": true,
+            "bundle": bundle,
+        }))
+        .into_response()
+    }
+}
+
+async fn api_sync_config_import(
+    State(state): State<AppState>,
+    Json(payload): Json<Value>,
+) -> Response {
+    match settings::import_config_bundle(&state.root, &payload) {
+        Ok((sync_st, ai_st)) => Json(json!({
+            "ok": true,
+            "sync": sync_st,
+            "ai": ai_st,
+        }))
+        .into_response(),
+        Err(err) => bad_request(&err),
+    }
+}
+
+#[derive(Deserialize, Default)]
+struct LanSessionReq {
+    include_ai: Option<bool>,
+}
+
+async fn api_sync_lan_session(
+    State(state): State<AppState>,
+    payload: Option<Json<LanSessionReq>>,
+) -> Response {
+    let include_ai = payload.and_then(|p| p.0.include_ai).unwrap_or(true);
+    match sync::start_lan_session(state.root.clone(), include_ai, state.lan_session.clone()).await {
+        Ok(info) => Json(json!({ "ok": true, "session": info })).into_response(),
+        Err(err) => server_error(&err),
+    }
+}
+
+async fn api_sync_lan_discover() -> Response {
+    match tokio::task::spawn_blocking(|| sync::discover_lan_peers(1000)).await {
+        Ok(Ok(peers)) => Json(json!({ "ok": true, "peers": peers })).into_response(),
+        Ok(Err(err)) => server_error(&err),
+        Err(err) => server_error(&format!("扫描局域网设备失败：{err}")),
+    }
+}
+
+#[derive(Deserialize)]
+struct LanPullReq {
+    url: String,
+    token: String,
+}
+
+async fn api_sync_lan_pull(
+    State(state): State<AppState>,
+    Json(req): Json<LanPullReq>,
+) -> Response {
+    let _guard = state.import_lock.lock().await;
+    let root = state.root.clone();
+    match tokio::task::spawn_blocking(move || sync::pull_from_lan(&root, &req.url, &req.token)).await
+    {
+        Ok(Ok(report)) => Json(json!({
+            "ok": true,
+            "report": report,
+            "sync": settings::sync_status(&state.root),
+            "ai": settings::ai_status(&state.root),
+        }))
+        .into_response(),
+        Ok(Err(err)) => bad_request(&err),
+        Err(err) => server_error(&format!("局域网拉取任务失败：{err}")),
     }
 }
 
@@ -1464,7 +1631,10 @@ async fn delete_book(
     cancel_analysis(&state, &book_id);
     let _guard = state.import_lock.lock().await;
     match tokio::task::spawn_blocking(move || std::fs::remove_dir_all(&folder)).await {
-        Ok(Ok(())) => Json(json!({ "ok": true, "id": book_id })).into_response(),
+        Ok(Ok(())) => {
+            sync::record_deleted_book(&state.root, &book_id);
+            Json(json!({ "ok": true, "id": book_id })).into_response()
+        }
         Ok(Err(err)) => server_error(&format!("删除失败：{err}")),
         Err(err) => server_error(&format!("删除任务失败：{err}")),
     }
@@ -1509,7 +1679,10 @@ async fn batch_delete_books(
         cancel_analysis(&state, &book_id);
         let path = folder.clone();
         match tokio::task::spawn_blocking(move || std::fs::remove_dir_all(&path)).await {
-            Ok(Ok(())) => deleted.push(book_id),
+            Ok(Ok(())) => {
+                sync::record_deleted_book(&state.root, &book_id);
+                deleted.push(book_id);
+            }
             Ok(Err(err)) => {
                 failed.push(json!({ "id": book_id, "detail": format!("删除失败：{err}") }))
             }
@@ -1565,6 +1738,17 @@ fn router(state: AppState) -> Router {
             get(zlibrary_download_status),
         )
         .route("/api/settings/ai", get(api_ai_settings).post(save_ai_settings))
+        .route("/api/settings/sync", get(api_sync_settings).post(save_sync_settings))
+        .route("/api/sync/test", post(api_sync_test))
+        .route("/api/sync/run", post(api_sync_run))
+        .route("/api/sync/client-state", get(api_sync_client_state_get).post(api_sync_client_state_post))
+        .route(
+            "/api/sync/config-bundle",
+            get(api_sync_config_export).post(api_sync_config_import),
+        )
+        .route("/api/sync/lan-session", post(api_sync_lan_session))
+        .route("/api/sync/lan-discover", get(api_sync_lan_discover))
+        .route("/api/sync/lan-pull", post(api_sync_lan_pull))
         .route("/api/companion/{book_id}", get(api_companion))
         .route(
             "/api/companion/{book_id}/analyze",
@@ -1763,13 +1947,32 @@ fn build_state(root: PathBuf) -> AppState {
         analysis_jobs: Arc::new(Mutex::new(HashMap::new())),
         analysis_targets: Arc::new(Mutex::new(HashMap::new())),
         analysis_seq: Arc::new(AtomicU64::new(0)),
+        lan_session: Arc::new(Mutex::new(None)),
+    }
+}
+
+fn resolve_bind_ip(root: &Path) -> [u8; 4] {
+    if let Ok(host) = std::env::var("READER3_HOST") {
+        let h = host.trim();
+        if let Ok(ip) = h.parse::<std::net::Ipv4Addr>() {
+            return ip.octets();
+        }
+        if h == "*" || h.eq_ignore_ascii_case("all") {
+            return [0, 0, 0, 0];
+        }
+    }
+    if settings::lan_access_enabled(root) {
+        [0, 0, 0, 0]
+    } else {
+        [127, 0, 0, 1]
     }
 }
 
 /// 在当前进程内启动服务（供 Android 等无法拉起子进程的宿主调用）。
 /// `root` 同时用作书库/设置目录，模板从二进制内置副本读取。
 pub fn spawn_embedded(root: PathBuf, port: u16) {
-    let addr = SocketAddr::from(([127, 0, 0, 1], port));
+    let ip = resolve_bind_ip(&root);
+    let addr = SocketAddr::from((ip, port));
     std::thread::spawn(move || {
         let runtime = match tokio::runtime::Builder::new_multi_thread()
             .enable_all()
@@ -1790,7 +1993,7 @@ pub fn spawn_embedded(root: PathBuf, port: u16) {
                     return;
                 }
             };
-            println!("Starting embedded server at http://127.0.0.1:{port}");
+            println!("Starting embedded server at http://{addr}");
             if let Err(err) = axum::serve(listener, app).await {
                 eprintln!("服务退出：{err}");
             }
@@ -1815,6 +2018,7 @@ pub fn run_main() {
         .ok()
         .and_then(|value| value.parse().ok())
         .unwrap_or(8123);
+    let ip = resolve_bind_ip(&root);
     let runtime = match tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
@@ -1826,7 +2030,7 @@ pub fn run_main() {
         }
     };
     runtime.block_on(async move {
-        let addr = SocketAddr::from(([127, 0, 0, 1], port));
+        let addr = SocketAddr::from((ip, port));
         let app = router(build_state(root));
         let listener = match tokio::net::TcpListener::bind(addr).await {
             Ok(listener) => listener,
@@ -1835,7 +2039,7 @@ pub fn run_main() {
                 std::process::exit(1);
             }
         };
-        println!("Starting server at http://127.0.0.1:{port}");
+        println!("Starting server at http://127.0.0.1:{port} (bind: {addr})");
         if let Err(err) = axum::serve(listener, app).await {
             eprintln!("服务退出：{err}");
         }
