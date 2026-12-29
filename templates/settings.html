@@ -223,7 +223,7 @@
             .topbar { margin-bottom: 14px; }
             h1 { font-size: 1.3rem; }
             .tabs { display: flex; width: 100%; }
-            .tab-btn { flex: 1; min-height: 44px; }
+            .tab-btn { flex: 1 1 0; padding: 8px 6px; font-size: .82rem; min-height: 44px; }
             .option-row { align-items: flex-start; flex-direction: column; gap: 10px; padding: 14px 0; }
             .option-row select, .option-row .cselect { width: 100%; }
             .option-row input[type="range"] { width: 100%; max-width: none; }
@@ -304,7 +304,9 @@
         <div class="tabs" role="tablist" aria-label="设置分类">
             <button type="button" class="tab-btn active" data-tab="ai" role="tab" aria-selected="true">AI 设置</button>
             <button type="button" class="tab-btn" data-tab="mini" role="tab" aria-selected="false">摸鱼模式</button>
-            <button type="button" class="tab-btn" data-tab="sync" role="tab" aria-selected="false">数据同步</button>
+            <button type="button" class="tab-btn" data-tab="sync" role="tab" aria-selected="false">云同步</button>
+            <button type="button" class="tab-btn" data-tab="migrate" role="tab" aria-selected="false">多端迁移</button>
+            <button type="button" class="tab-btn" data-tab="update" role="tab" aria-selected="false">版本更新</button>
         </div>
 
         <div class="card tab-panel" id="tab-ai">
@@ -568,38 +570,44 @@
                 </div>
             </form>
 
-            <div class="sync-share-box">
-                <h3 class="sync-share-title">多端快速迁移与扫码同步</h3>
-                <div class="hint" style="margin-top:0;">
-                    可在设备间一键复制配置，或通过二维码直接同步配置、书籍与阅读进度。
-                </div>
-                <label class="sync-check">
-                    <input type="checkbox" id="sync-include-ai" checked>
-                    <span>包含 AI 设置（含 API Key）</span>
-                </label>
-                <div class="actions" style="margin-top: 6px;">
-                    <button type="button" class="back" id="sync-copy-btn">一键复制配置</button>
-                    <button type="button" class="back" id="sync-import-btn">粘贴导入配置</button>
-                    <button type="button" class="back" id="sync-qr-config-btn">云配置二维码</button>
-                    <button type="button" class="back" id="sync-qr-lan-btn">局域网双向同步</button>
-                    <button type="button" class="primary" id="sync-scan-btn">扫码 / 配对同步</button>
-                </div>
-            </div>
-
             <div class="message" id="sync-message"></div>
         </div>
 
-        <div class="card" id="update-card" style="margin-top: 14px;">
+        <div class="card tab-panel" id="tab-migrate" hidden>
+            <h2 class="section-title">多端快速迁移与扫码同步</h2>
+            <p class="section-sub">
+                无需手动重复填写配置，可在设备间一键复制配置，或通过二维码 / 局域网自动发现直接同步配置、书籍与阅读进度。
+            </p>
+            <label class="sync-check">
+                <input type="checkbox" id="sync-include-ai" checked>
+                <span>包含 AI 设置（含 API Key）</span>
+            </label>
+            <div class="actions" style="margin-top: 6px;">
+                <button type="button" class="back" id="sync-copy-btn">一键复制配置</button>
+                <button type="button" class="back" id="sync-import-btn">粘贴导入配置</button>
+                <button type="button" class="back" id="sync-qr-config-btn">云配置二维码</button>
+                <button type="button" class="back" id="sync-qr-lan-btn">局域网双向同步</button>
+                <button type="button" class="primary" id="sync-scan-btn">扫码 / 配对同步</button>
+            </div>
+            <div class="message" id="migrate-message"></div>
+        </div>
+
+        <div class="card tab-panel" id="tab-update" hidden>
             <h2 class="section-title">版本与更新</h2>
-            <p class="section-sub">检查 GitHub Releases 最新版本，自动匹配当前平台安装包。</p>
+            <p class="section-sub">检查 GitHub Releases 最新版本，自动匹配当前平台安装包并下载安装。</p>
             <div class="status" style="margin-bottom: 14px;">
                 <span class="dot ok" id="update-dot"></span>
                 <div id="update-status-text">当前版本：读取中…</div>
             </div>
             <div id="update-notes" class="note" hidden style="margin-top: 0; margin-bottom: 14px; padding-top: 0; border-top: none; white-space: pre-wrap;"></div>
+            <div id="update-progress-wrap" hidden style="margin-bottom: 14px;">
+                <div style="height:6px;border-radius:999px;background:var(--bg-subtle);overflow:hidden;">
+                    <div id="update-progress-fill" style="height:100%;width:0%;background:var(--accent);transition:width .2s ease;"></div>
+                </div>
+            </div>
             <div class="actions" style="margin-top: 0;">
                 <button type="button" class="primary" id="check-update-btn">检查更新</button>
-                <a class="primary" id="update-download-btn" href="#" target="_blank" rel="noopener" hidden style="display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:9px 18px;border-radius:var(--radius-ctl);text-decoration:none;font-size:.9rem;">立即下载更新</a>
+                <button type="button" class="primary" id="update-download-btn" hidden>立即更新</button>
             </div>
             <div class="message" id="update-message"></div>
         </div>
@@ -765,7 +773,9 @@
         var panels = {
             ai: document.getElementById("tab-ai"),
             mini: document.getElementById("tab-mini"),
-            sync: document.getElementById("tab-sync")
+            sync: document.getElementById("tab-sync"),
+            migrate: document.getElementById("tab-migrate"),
+            update: document.getElementById("tab-update")
         };
 
         function selectTab(name, updateHash) {
@@ -788,6 +798,7 @@
 
         function tabFromHash() {
             var h = (location.hash || "").replace(/^#/, "");
+            if (h === "update-card") h = "update";
             return panels[h] ? h : "ai";
         }
 
@@ -818,14 +829,16 @@
         var dotEl = document.getElementById("sync-status-dot");
         var statusEl = document.getElementById("sync-status-text");
         var msgEl = document.getElementById("sync-message");
+        var migrateMsgEl = document.getElementById("migrate-message");
         var saveBtn = document.getElementById("sync-save-btn");
         var testBtn = document.getElementById("sync-test-btn");
         var runBtn = document.getElementById("sync-run-btn");
         var busy = false;
 
         function showSyncMsg(text, isErr) {
-            msgEl.textContent = text || "";
-            msgEl.className = "message" + (text ? (isErr ? " err" : " ok") : "");
+            var cls = "message" + (text ? (isErr ? " err" : " ok") : "");
+            if (msgEl) { msgEl.textContent = text || ""; msgEl.className = cls; }
+            if (migrateMsgEl) { migrateMsgEl.textContent = text || ""; migrateMsgEl.className = cls; }
         }
 
         function syncProviderPanels() {
@@ -1818,8 +1831,12 @@
         var notesEl = document.getElementById("update-notes");
         var checkBtn = document.getElementById("check-update-btn");
         var dlBtn = document.getElementById("update-download-btn");
+        var progWrap = document.getElementById("update-progress-wrap");
+        var progFill = document.getElementById("update-progress-fill");
         var msgEl = document.getElementById("update-message");
         var busy = false;
+        var currentDownloadUrl = "";
+        var pollTimer = 0;
 
         function showUpdateMsg(text, isErr) {
             msgEl.textContent = text || "";
@@ -1833,22 +1850,68 @@
             return d.apk_url || d.windows_url || d.release_url || "";
         }
 
-        function openDownloadUrl(url) {
-            if (!url || url.indexOf("http") !== 0) return;
-            if (window.__TAURI_INTERNALS__ || window.__TAURI__) {
-                fetch("/api/app/open-url", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ url: url })
-                })
-                    .then(function (r) { return r.json(); })
-                    .then(function (res) {
-                        if (!res || !res.ok) location.href = url;
-                    })
-                    .catch(function () { location.href = url; });
-            } else {
+        function startInAppUpdate(url) {
+            if (!url) return;
+            var inTauri = !!(window.__TAURI_INTERNALS__ || window.__TAURI__ || window.MoyuAndroidUpdater);
+            if (!inTauri) {
                 window.open(url, "_blank", "noopener");
+                return;
             }
+            dlBtn.disabled = true;
+            checkBtn.disabled = true;
+            progWrap.hidden = false;
+            progFill.style.width = "4%";
+            showUpdateMsg("正在下载更新包…", false);
+            fetch("/api/app/install-update", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ url: url })
+            })
+                .then(function (r) { return r.json(); })
+                .then(function () {
+                    if (pollTimer) clearInterval(pollTimer);
+                    pollTimer = setInterval(function () {
+                        fetch("/api/app/update-status")
+                            .then(function (r) { return r.json(); })
+                            .then(function (st) {
+                                if (st.total_bytes > 0) {
+                                    var pct = Math.min(100, Math.round((st.downloaded_bytes * 100) / st.total_bytes));
+                                    progFill.style.width = pct + "%";
+                                    showUpdateMsg((st.message || "正在下载更新…") + " " + pct + "%", false);
+                                } else if (st.downloaded_bytes > 0) {
+                                    var mb = (st.downloaded_bytes / (1024 * 1024)).toFixed(1);
+                                    showUpdateMsg((st.message || "正在下载更新…") + " " + mb + " MB", false);
+                                }
+                                if (st.status === "installing") {
+                                    clearInterval(pollTimer);
+                                    progFill.style.width = "100%";
+                                    showUpdateMsg(st.message || "下载完成，正在自动安装并重启…", false);
+                                } else if (st.status === "ready_android") {
+                                    clearInterval(pollTimer);
+                                    progFill.style.width = "100%";
+                                    dlBtn.disabled = false;
+                                    checkBtn.disabled = false;
+                                    if (window.MoyuAndroidUpdater && window.MoyuAndroidUpdater.installApk) {
+                                        showUpdateMsg("下载完成，正在拉起系统安装…", false);
+                                        window.MoyuAndroidUpdater.installApk(st.file_path);
+                                    } else {
+                                        showUpdateMsg("APK 已下载，请点击确认安装。", false);
+                                    }
+                                } else if (st.status === "error") {
+                                    clearInterval(pollTimer);
+                                    dlBtn.disabled = false;
+                                    checkBtn.disabled = false;
+                                    showUpdateMsg(st.error || "更新失败", true);
+                                }
+                            })
+                            .catch(function () {});
+                    }, 400);
+                })
+                .catch(function (e) {
+                    dlBtn.disabled = false;
+                    checkBtn.disabled = false;
+                    showUpdateMsg(e.message || "启动更新失败", true);
+                });
         }
 
         function renderUpdate(d, manual) {
@@ -1858,6 +1921,7 @@
             dot.classList.toggle("ok", !d.has_update);
             if (d.has_update) {
                 var targetUrl = pickPlatformUrl(d);
+                currentDownloadUrl = targetUrl;
                 statusEl.textContent = "发现新版本 " + latest + "（当前 " + cur + "）";
                 if (d.notes) {
                     notesEl.textContent = d.notes;
@@ -1867,12 +1931,11 @@
                 }
                 dlBtn.hidden = !targetUrl;
                 if (targetUrl) {
-                    dlBtn.href = targetUrl;
-                    dlBtn.textContent = "立即下载 " + latest;
+                    dlBtn.textContent = "立即更新 " + latest;
                 }
                 checkBtn.className = "back";
                 if (manual) {
-                    showUpdateMsg("发现新版本 " + latest + "，点击「立即下载 " + latest + "」即可下载。", false);
+                    showUpdateMsg("发现新版本 " + latest + "，点击「立即更新 " + latest + "」即可自动下载并安装。", false);
                 }
             } else if (!d.latest_version) {
                 statusEl.textContent = "当前版本：" + cur + "（暂未检测到已发布的 Release）";
@@ -1912,11 +1975,8 @@
                 });
         }
 
-        dlBtn.addEventListener("click", function (e) {
-            var href = dlBtn.getAttribute("href") || "";
-            if (href.indexOf("http") !== 0) return;
-            e.preventDefault();
-            openDownloadUrl(href);
+        dlBtn.addEventListener("click", function () {
+            startInAppUpdate(currentDownloadUrl);
         });
 
         checkBtn.addEventListener("click", function () { runCheck(true); });

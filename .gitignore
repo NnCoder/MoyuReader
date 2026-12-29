@@ -33,3 +33,7 @@ reader3_zlibrary.json
 
 # Rust 服务端构建产物
 rust/server/target/
+
+# Android 签名私钥（切勿入库）
+*.jks
+*.keystore

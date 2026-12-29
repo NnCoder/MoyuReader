@@ -1077,7 +1077,7 @@
             <div id="update-dialog-notes" style="font-size:.84rem;color:var(--text-secondary);line-height:1.6;white-space:pre-wrap;max-height:220px;overflow-y:auto;"></div>
             <div class="dialog-actions" style="justify-content:flex-end;">
                 <button type="button" class="ghost-btn" id="update-dismiss-btn">忽略此版本</button>
-                <a class="primary-btn" id="update-go-btn" href="/settings#update-card" target="_blank" rel="noopener" style="text-decoration:none;">前往下载</a>
+                <button type="button" class="primary-btn" id="update-go-btn">立即更新</button>
             </div>
         </div>
     </dialog>
@@ -2237,25 +2237,50 @@
                     d.notes || "包含功能优化与问题修复，建议更新体验。";
                 var goBtn = document.getElementById("update-go-btn");
                 var isAndroid = /Android/i.test(navigator.userAgent || "");
-                var targetUrl = (isAndroid && d.apk_url) ? d.apk_url : (d.windows_url || d.release_url || "/settings#update-card");
-                goBtn.href = targetUrl;
-                goBtn.onclick = function (e) {
-                    if (targetUrl.indexOf("http") !== 0) return;
-                    e.preventDefault();
-                    if (window.__TAURI_INTERNALS__ || window.__TAURI__) {
-                        fetch("/api/app/open-url", {
-                            method: "POST",
-                            headers: { "Content-Type": "application/json" },
-                            body: JSON.stringify({ url: targetUrl })
-                        })
-                            .then(function (r) { return r.json(); })
-                            .then(function (res) {
-                                if (!res || !res.ok) location.href = targetUrl;
-                            })
-                            .catch(function () { location.href = targetUrl; });
-                    } else {
+                var targetUrl = (isAndroid && d.apk_url) ? d.apk_url : (d.windows_url || d.release_url || "");
+                goBtn.onclick = function () {
+                    if (!targetUrl) { location.href = "/settings#update-card"; return; }
+                    var inTauri = !!(window.__TAURI_INTERNALS__ || window.__TAURI__ || window.MoyuAndroidUpdater);
+                    if (!inTauri) {
                         window.open(targetUrl, "_blank", "noopener");
+                        dlg.close();
+                        return;
                     }
+                    goBtn.disabled = true;
+                    goBtn.textContent = "正在下载…";
+                    fetch("/api/app/install-update", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ url: targetUrl })
+                    }).then(function () {
+                        var timer = setInterval(function () {
+                            fetch("/api/app/update-status").then(function (r) { return r.json(); }).then(function (st) {
+                                if (st.total_bytes > 0) {
+                                    var pct = Math.min(100, Math.round((st.downloaded_bytes * 100) / st.total_bytes));
+                                    goBtn.textContent = "下载中 " + pct + "%";
+                                }
+                                if (st.status === "installing") {
+                                    clearInterval(timer);
+                                    goBtn.textContent = "正在安装重启…";
+                                } else if (st.status === "ready_android") {
+                                    clearInterval(timer);
+                                    goBtn.disabled = false;
+                                    goBtn.textContent = "立即安装";
+                                    if (window.MoyuAndroidUpdater && window.MoyuAndroidUpdater.installApk) {
+                                        window.MoyuAndroidUpdater.installApk(st.file_path);
+                                    }
+                                } else if (st.status === "error") {
+                                    clearInterval(timer);
+                                    goBtn.disabled = false;
+                                    goBtn.textContent = "重试更新";
+                                    showToast(st.error || "更新失败");
+                                }
+                            }).catch(function () {});
+                        }, 400);
+                    }).catch(function () {
+                        goBtn.disabled = false;
+                        goBtn.textContent = "立即更新";
+                    });
                 };
                 document.getElementById("update-dialog-close").onclick = function () { dlg.close(); };
                 document.getElementById("update-dismiss-btn").onclick = function () {

@@ -43,7 +43,7 @@ use axum::{
     Router,
 };
 use minijinja::{context, AutoEscape, Environment};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use sha1::{Digest, Sha1};
 
@@ -112,6 +112,16 @@ struct AnalysisJob {
     cancel: Arc<AtomicBool>,
 }
 
+#[derive(Clone, Serialize, Default)]
+struct UpdateInstallJob {
+    status: String, // "idle" | "downloading" | "installing" | "ready_android" | "error"
+    downloaded_bytes: u64,
+    total_bytes: u64,
+    file_path: String,
+    message: String,
+    error: String,
+}
+
 #[derive(Clone)]
 pub(crate) struct AppState {
     pub(crate) root: Arc<PathBuf>,
@@ -127,6 +137,7 @@ pub(crate) struct AppState {
     analysis_targets: Arc<Mutex<HashMap<String, i64>>>,
     analysis_seq: Arc<AtomicU64>,
     lan_session: Arc<Mutex<Option<sync::LanSessionHandle>>>,
+    update_job: Arc<Mutex<UpdateInstallJob>>,
 }
 
 fn conflict(detail: &str) -> Response {
@@ -772,6 +783,265 @@ async fn api_check_update() -> Response {
         Ok(Err(err)) => bad_request(&err),
         Err(err) => server_error(&format!("检查更新任务失败：{err}")),
     }
+}
+
+#[derive(Deserialize, Default)]
+struct InstallUpdateReq {
+    url: Option<String>,
+}
+
+fn set_update_job<F: FnOnce(&mut UpdateInstallJob)>(slot: &Arc<Mutex<UpdateInstallJob>>, f: F) {
+    if let Ok(mut guard) = slot.lock() {
+        f(&mut guard);
+    }
+}
+
+fn download_update_blocking(
+    root: &Path,
+    slot: Arc<Mutex<UpdateInstallJob>>,
+    explicit_url: Option<String>,
+) {
+    let url = match explicit_url
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+    {
+        Some(u) => u,
+        None => match fetch_latest_release() {
+            Ok(info) => {
+                let key = if cfg!(target_os = "android") {
+                    "apk_url"
+                } else {
+                    "windows_url"
+                };
+                info.get(key)
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .trim()
+                    .to_string()
+            }
+            Err(err) => {
+                set_update_job(&slot, |j| {
+                    j.status = "error".to_string();
+                    j.error = err;
+                });
+                return;
+            }
+        },
+    };
+
+    if !url.starts_with("https://") && !url.starts_with("http://") {
+        set_update_job(&slot, |j| {
+            j.status = "error".to_string();
+            j.error = "未找到当前平台的安装包下载地址".to_string();
+        });
+        return;
+    }
+
+    let client = match reqwest::blocking::Client::builder()
+        .timeout(std::time::Duration::from_secs(600))
+        .user_agent("MoyuReader")
+        .build()
+    {
+        Ok(c) => c,
+        Err(e) => {
+            set_update_job(&slot, |j| {
+                j.status = "error".to_string();
+                j.error = format!("初始化下载客户端失败：{e}");
+            });
+            return;
+        }
+    };
+
+    let mut resp = match client.get(&url).send() {
+        Ok(r) if r.status().is_success() => r,
+        Ok(r) => {
+            let status = r.status();
+            set_update_job(&slot, |j| {
+                j.status = "error".to_string();
+                j.error = format!("下载安装包失败（HTTP {status}）");
+            });
+            return;
+        }
+        Err(e) => {
+            set_update_job(&slot, |j| {
+                j.status = "error".to_string();
+                j.error = format!("下载安装包失败：{e}");
+            });
+            return;
+        }
+    };
+
+    let total = resp.content_length().unwrap_or(0);
+    let dest_path = if cfg!(target_os = "android") {
+        root.join("update.apk")
+    } else {
+        std::env::temp_dir().join("MoyuReader-setup-update.exe")
+    };
+    if let Some(parent) = dest_path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let tmp_path = dest_path.with_extension("part");
+
+    let mut file = match std::fs::File::create(&tmp_path) {
+        Ok(f) => f,
+        Err(e) => {
+            set_update_job(&slot, |j| {
+                j.status = "error".to_string();
+                j.error = format!("创建临时安装包失败：{e}");
+            });
+            return;
+        }
+    };
+
+    set_update_job(&slot, |j| {
+        j.total_bytes = total;
+        j.downloaded_bytes = 0;
+        j.message = "正在下载更新包…".to_string();
+    });
+
+    use std::io::{Read, Write};
+    let mut buf = [0u8; 65536];
+    let mut downloaded = 0u64;
+    loop {
+        match resp.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => {
+                if let Err(e) = file.write_all(&buf[..n]) {
+                    set_update_job(&slot, |j| {
+                        j.status = "error".to_string();
+                        j.error = format!("写入安装包失败：{e}");
+                    });
+                    return;
+                }
+                downloaded += n as u64;
+                set_update_job(&slot, |j| {
+                    j.downloaded_bytes = downloaded;
+                });
+            }
+            Err(e) => {
+                set_update_job(&slot, |j| {
+                    j.status = "error".to_string();
+                    j.error = format!("下载中断：{e}");
+                });
+                return;
+            }
+        }
+    }
+    let _ = file.flush();
+    drop(file);
+
+    if let Err(e) = std::fs::rename(&tmp_path, &dest_path) {
+        let _ = std::fs::remove_file(&dest_path);
+        if let Err(e2) = std::fs::rename(&tmp_path, &dest_path) {
+            set_update_job(&slot, |j| {
+                j.status = "error".to_string();
+                j.error = format!("保存安装包失败：{e} / {e2}");
+            });
+            return;
+        }
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        let current_exe = std::env::current_exe()
+            .map(|p| p.to_string_lossy().to_string())
+            .unwrap_or_default();
+        let installer_str = dest_path.to_string_lossy().to_string();
+        let bat_path = std::env::temp_dir().join("moyureader_updater.bat");
+        let bat_body = format!(
+            "@echo off\r\ntimeout /t 2 /nobreak >nul\r\n\"{installer_str}\" /S\r\nif exist \"{current_exe}\" (\r\n  start \"\" \"{current_exe}\"\r\n)\r\ndel \"%~f0\"\r\n"
+        );
+        if let Err(e) = std::fs::write(&bat_path, bat_body) {
+            set_update_job(&slot, |j| {
+                j.status = "error".to_string();
+                j.error = format!("创建自动安装脚本失败：{e}");
+            });
+            return;
+        }
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        match std::process::Command::new("cmd")
+            .args(["/C", "start", "", "/MIN"])
+            .arg(&bat_path)
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()
+        {
+            Ok(_) => {
+                set_update_job(&slot, |j| {
+                    j.status = "installing".to_string();
+                    j.file_path = installer_str;
+                    j.message = "下载完成，正在自动静默安装并重启…".to_string();
+                });
+                std::thread::spawn(|| {
+                    std::thread::sleep(std::time::Duration::from_millis(600));
+                    std::process::exit(0);
+                });
+            }
+            Err(e) => {
+                set_update_job(&slot, |j| {
+                    j.status = "error".to_string();
+                    j.error = format!("启动安装程序失败：{e}");
+                });
+            }
+        }
+    }
+
+    #[cfg(target_os = "android")]
+    {
+        set_update_job(&slot, |j| {
+            j.status = "ready_android".to_string();
+            j.file_path = dest_path.to_string_lossy().to_string();
+            j.message = "APK 下载完成，正在打开系统安装器…".to_string();
+        });
+    }
+
+    #[cfg(all(not(target_os = "windows"), not(target_os = "android")))]
+    {
+        set_update_job(&slot, |j| {
+            j.status = "error".to_string();
+            j.error = "当前平台暂不支持自动安装，请前往 Release 手动下载".to_string();
+        });
+    }
+}
+
+async fn api_install_update(
+    State(state): State<AppState>,
+    payload: Option<Json<InstallUpdateReq>>,
+) -> Response {
+    {
+        let mut guard = match state.update_job.lock() {
+            Ok(g) => g,
+            Err(_) => return server_error("更新状态锁异常"),
+        };
+        if guard.status == "downloading" || guard.status == "installing" {
+            return Json(guard.clone()).into_response();
+        }
+        *guard = UpdateInstallJob {
+            status: "downloading".to_string(),
+            message: "正在准备下载…".to_string(),
+            ..Default::default()
+        };
+    }
+
+    let root = state.root.clone();
+    let slot = state.update_job.clone();
+    let url = payload.and_then(|p| p.0.url);
+    tokio::task::spawn_blocking(move || download_update_blocking(&root, slot, url));
+    let snapshot = state
+        .update_job
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_default();
+    Json(snapshot).into_response()
+}
+
+async fn api_update_status(State(state): State<AppState>) -> Json<UpdateInstallJob> {
+    let snapshot = state
+        .update_job
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_default();
+    Json(snapshot)
 }
 
 #[derive(Deserialize)]
@@ -1930,6 +2200,8 @@ fn router(state: AppState) -> Router {
             post(api_sync_decode_qr).layer(DefaultBodyLimit::max(16 * 1024 * 1024)),
         )
         .route("/api/app/check-update", get(api_check_update))
+        .route("/api/app/install-update", post(api_install_update))
+        .route("/api/app/update-status", get(api_update_status))
         .route("/api/app/open-url", post(api_open_url))
         .route("/api/companion/{book_id}", get(api_companion))
         .route(
@@ -2130,6 +2402,10 @@ fn build_state(root: PathBuf) -> AppState {
         analysis_targets: Arc::new(Mutex::new(HashMap::new())),
         analysis_seq: Arc::new(AtomicU64::new(0)),
         lan_session: Arc::new(Mutex::new(None)),
+        update_job: Arc::new(Mutex::new(UpdateInstallJob {
+            status: "idle".to_string(),
+            ..Default::default()
+        })),
     }
 }
 
