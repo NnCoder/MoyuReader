@@ -193,6 +193,11 @@ jobs:
     needs: [build-windows, build-android]
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
       - name: Download Windows artifacts
         uses: actions/download-artifact@v4
         with:
@@ -205,6 +210,46 @@ jobs:
           name: android-artifacts
           path: release-assets
 
+      - name: Generate Release Notes
+        shell: bash
+        run: |
+          TAG="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
+          PREV_TAG=$(git tag --sort=-v:refname | grep -v "^${TAG}$" | head -n 1 || true)
+          {
+            if [ -f CHANGELOG.md ] && grep -q "^## ${TAG}\b" CHANGELOG.md; then
+              awk -v tag="$TAG" '
+                $0 ~ "^## " tag "(\\s|$)" { found=1; next }
+                found && /^## / { exit }
+                found { print }
+              ' CHANGELOG.md
+            else
+              RANGE="${PREV_TAG:+${PREV_TAG}..}HEAD"
+              FEATS=$(git log "$RANGE" --pretty=format:"- %s (%h)" --grep="^feat" || true)
+              FIXES=$(git log "$RANGE" --pretty=format:"- %s (%h)" --grep="^fix" || true)
+              OTHERS=$(git log "$RANGE" --pretty=format:"- %s (%h)" --invert-grep --grep="^feat" --grep="^fix" || true)
+              if [ -n "$FEATS" ]; then
+                echo "### ✨ 新增功能"
+                echo "$FEATS"
+                echo ""
+              fi
+              if [ -n "$FIXES" ]; then
+                echo "### 🐛 问题修复"
+                echo "$FIXES"
+                echo ""
+              fi
+              if [ -n "$OTHERS" ]; then
+                echo "### 🔧 其他调整"
+                echo "$OTHERS"
+                echo ""
+              fi
+            fi
+            if [ -n "$PREV_TAG" ]; then
+              echo ""
+              echo "**Full Changelog**: https://github.com/${{ github.repository }}/compare/${PREV_TAG}...${TAG}"
+            fi
+          } > release-notes.md
+          cat release-notes.md
+
       - name: List release assets
         run: ls -lh release-assets
 
@@ -213,5 +258,5 @@ jobs:
         with:
           tag_name: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
           name: "MoyuReader ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
-          generate_release_notes: true
+          body_path: release-notes.md
           files: release-assets/*
