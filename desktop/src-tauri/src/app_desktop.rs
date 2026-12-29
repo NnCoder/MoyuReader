@@ -1026,12 +1026,41 @@ fn launch_server(app: tauri::AppHandle) {
     }
 
     let Some(root) = find_repo_root() else {
-        show_status(
-            &window,
-            "找不到墨鱼阅读项目目录（需要 rust/server/Cargo.toml 和 templates/reader.html）。\n可以设置环境变量 READER3_REPO 指向项目目录，或手动运行 cargo run --manifest-path rust/server/Cargo.toml 后点「手动打开」。",
-            true,
-        );
-        return;
+        // 独立安装包（无源码目录）模式下，直接在进程内启动内嵌服务端，数据写入应用数据目录。
+        let root = app
+            .path()
+            .app_data_dir()
+            .unwrap_or_else(|_| std::env::temp_dir().join("moyu-reader"));
+        if let Err(err) = std::fs::create_dir_all(&root) {
+            eprintln!("[reader3] 创建数据目录失败：{err}");
+        }
+        let port = server_port();
+        unsafe {
+            std::env::set_var("READER3_PORT", port.to_string());
+            std::env::set_var("READER3_REPO", &root);
+            std::env::set_var("READER3_SETTINGS_FILE", root.join("reader3_settings.json"));
+            std::env::set_var("READER3_SOURCES_DIR", root.join("reader3_sources"));
+            std::env::set_var("READER3_ZLIBRARY_FILE", root.join("reader3_zlibrary.json"));
+        }
+        reader3_server::spawn_embedded(root, port);
+
+        let deadline = Instant::now() + Duration::from_secs(15);
+        loop {
+            if server_is_up() {
+                show_status(&window, "服务已就绪，正在打开…", false);
+                navigate_to_server(&window);
+                return;
+            }
+            if Instant::now() > deadline {
+                show_status(
+                    &window,
+                    "内置服务启动超时，请检查端口 8123 是否被占用后重试。",
+                    true,
+                );
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        }
     };
 
     match spawn_server(&root) {

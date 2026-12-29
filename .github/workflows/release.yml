@@ -47,9 +47,6 @@ jobs:
       - name: Run server tests
         run: cargo test --manifest-path rust/server/Cargo.toml
 
-      - name: Build server binary
-        run: cargo build --release --manifest-path rust/server/Cargo.toml
-
       - name: Install desktop dependencies
         run: pnpm --dir desktop install --frozen-lockfile
 

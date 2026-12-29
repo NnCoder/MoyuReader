@@ -10,6 +10,10 @@ edition = "2024"
 name = "reader3_desktop_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+[dependencies]
+# 桌面端在独立安装包模式下也会内嵌启动服务端，实现开箱即用。
+reader3-server = { path = "../../rust/server" }
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
@@ -20,10 +24,6 @@ tauri-plugin-single-instance = "2"
 
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
 tauri = { version = "2", features = [] }
-
-[target.'cfg(target_os = "android")'.dependencies]
-# Android 不能拉起子进程：把服务端作为库编进 APK，进程内监听 127.0.0.1。
-reader3-server = { path = "../../rust/server" }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
