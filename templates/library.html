@@ -2237,7 +2237,26 @@
                     d.notes || "包含功能优化与问题修复，建议更新体验。";
                 var goBtn = document.getElementById("update-go-btn");
                 var isAndroid = /Android/i.test(navigator.userAgent || "");
-                goBtn.href = (isAndroid && d.apk_url) ? d.apk_url : (d.windows_url || d.release_url || "/settings#update-card");
+                var targetUrl = (isAndroid && d.apk_url) ? d.apk_url : (d.windows_url || d.release_url || "/settings#update-card");
+                goBtn.href = targetUrl;
+                goBtn.onclick = function (e) {
+                    if (targetUrl.indexOf("http") !== 0) return;
+                    e.preventDefault();
+                    if (window.__TAURI_INTERNALS__ || window.__TAURI__) {
+                        fetch("/api/app/open-url", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ url: targetUrl })
+                        })
+                            .then(function (r) { return r.json(); })
+                            .then(function (res) {
+                                if (!res || !res.ok) location.href = targetUrl;
+                            })
+                            .catch(function () { location.href = targetUrl; });
+                    } else {
+                        window.open(targetUrl, "_blank", "noopener");
+                    }
+                };
                 document.getElementById("update-dialog-close").onclick = function () { dlg.close(); };
                 document.getElementById("update-dismiss-btn").onclick = function () {
                     localStorage.setItem(DISMISS_KEY, d.latest_version);

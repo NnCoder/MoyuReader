@@ -614,6 +614,17 @@ async fn api_sync_lan_discover() -> Response {
     }
 }
 
+async fn api_sync_decode_qr(body: axum::body::Bytes) -> Response {
+    if body.is_empty() {
+        return bad_request("缺少二维码图片数据");
+    }
+    match tokio::task::spawn_blocking(move || sync::decode_qr_image(&body)).await {
+        Ok(Ok(text)) => Json(json!({ "ok": true, "text": text })).into_response(),
+        Ok(Err(err)) => bad_request(&err),
+        Err(err) => server_error(&format!("解码二维码失败：{err}")),
+    }
+}
+
 #[derive(Deserialize)]
 struct LanPullReq {
     url: String,
@@ -760,6 +771,48 @@ async fn api_check_update() -> Response {
         Ok(Ok(val)) => Json(val).into_response(),
         Ok(Err(err)) => bad_request(&err),
         Err(err) => server_error(&format!("检查更新任务失败：{err}")),
+    }
+}
+
+#[derive(Deserialize)]
+struct OpenUrlReq {
+    url: String,
+}
+
+async fn api_open_url(Json(req): Json<OpenUrlReq>) -> Response {
+    let url = req.url.trim().to_string();
+    if !url.starts_with("https://") && !url.starts_with("http://") {
+        return bad_request("仅支持 http/https 链接");
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let res = std::process::Command::new("cmd")
+            .args(["/C", "start", "", &url])
+            .spawn();
+        return match res {
+            Ok(_) => Json(json!({ "ok": true })).into_response(),
+            Err(err) => server_error(&format!("打开浏览器失败：{err}")),
+        };
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let res = std::process::Command::new("open").arg(&url).spawn();
+        return match res {
+            Ok(_) => Json(json!({ "ok": true })).into_response(),
+            Err(err) => server_error(&format!("打开浏览器失败：{err}")),
+        };
+    }
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+    {
+        let res = std::process::Command::new("xdg-open").arg(&url).spawn();
+        return match res {
+            Ok(_) => Json(json!({ "ok": true })).into_response(),
+            Err(err) => server_error(&format!("打开浏览器失败：{err}")),
+        };
+    }
+    #[cfg(target_os = "android")]
+    {
+        Json(json!({ "ok": false, "fallback": "navigate" })).into_response()
     }
 }
 
@@ -1872,7 +1925,12 @@ fn router(state: AppState) -> Router {
         .route("/api/sync/lan-session", post(api_sync_lan_session))
         .route("/api/sync/lan-discover", get(api_sync_lan_discover))
         .route("/api/sync/lan-pull", post(api_sync_lan_pull))
+        .route(
+            "/api/sync/decode-qr",
+            post(api_sync_decode_qr).layer(DefaultBodyLimit::max(16 * 1024 * 1024)),
+        )
         .route("/api/app/check-update", get(api_check_update))
+        .route("/api/app/open-url", post(api_open_url))
         .route("/api/companion/{book_id}", get(api_companion))
         .route(
             "/api/companion/{book_id}/analyze",

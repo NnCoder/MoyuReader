@@ -413,6 +413,60 @@ pub fn render_qr_svg(content: &str) -> Result<String, String> {
     Ok(image)
 }
 
+fn to_white_bg_luma(img: &image::DynamicImage) -> image::GrayImage {
+    let rgba = img.to_rgba8();
+    let (w, h) = rgba.dimensions();
+    let mut gray = image::GrayImage::new(w, h);
+    for (x, y, px) in rgba.enumerate_pixels() {
+        let [r, g, b, a] = px.0;
+        let lum = ((r as u32 * 299 + g as u32 * 587 + b as u32 * 114) / 1000) as u32;
+        // 透明像素按白底合成，避免透明背景二维码转灰度后变全黑
+        let alpha = a as u32;
+        let blended = (lum * alpha + 255 * (255 - alpha)) / 255;
+        gray.put_pixel(x, y, image::Luma([blended as u8]));
+    }
+    gray
+}
+
+fn try_rqrr_decode(gray: image::GrayImage) -> Option<String> {
+    let mut prepared = rqrr::PreparedImage::prepare(gray);
+    for grid in prepared.detect_grids() {
+        if let Ok((_meta, content)) = grid.decode() {
+            if !content.trim().is_empty() {
+                return Some(content);
+            }
+        }
+    }
+    None
+}
+
+pub fn decode_qr_image(bytes: &[u8]) -> Result<String, String> {
+    let img =
+        image::load_from_memory(bytes).map_err(|e| format!("读取二维码图片失败：{e}"))?;
+    let gray = to_white_bg_luma(&img);
+    if let Some(text) = try_rqrr_decode(gray.clone()) {
+        return Ok(text);
+    }
+
+    let (w, h) = gray.dimensions();
+    let max_dim = w.max(h);
+    if max_dim > 1000 {
+        let nw = (w as u64 * 800 / max_dim as u64).max(1) as u32;
+        let nh = (h as u64 * 800 / max_dim as u64).max(1) as u32;
+        let scaled = image::imageops::resize(&gray, nw, nh, image::imageops::FilterType::Triangle);
+        if let Some(text) = try_rqrr_decode(scaled) {
+            return Ok(text);
+        }
+    } else if max_dim < 260 && max_dim > 0 {
+        let scaled = image::imageops::resize(&gray, w * 2, h * 2, image::imageops::FilterType::Nearest);
+        if let Some(text) = try_rqrr_decode(scaled) {
+            return Ok(text);
+        }
+    }
+
+    Err("未在图片中识别到有效二维码，请确保二维码清晰完整".to_string())
+}
+
 fn is_valid_book_id(id: &str) -> bool {
     !id.is_empty()
         && !id.contains('/')
@@ -1034,5 +1088,33 @@ mod tests {
 
         let without_ai = settings::export_config_bundle(tmp.path(), false);
         assert!(without_ai.get("ai").is_none());
+
+        // 生成一张 PNG 二维码并用 decode_qr_image 离线解码
+        let qr = QrCode::new(b"moyureader-qr-test").unwrap();
+        let w = qr.width() as u32;
+        let scale = 6u32;
+        let quiet = 4u32;
+        let size = (w + quiet * 2) * scale;
+        let mut luma = image::GrayImage::from_pixel(size, size, image::Luma([255u8]));
+        for y in 0..w {
+            for x in 0..w {
+                if qr[(x as usize, y as usize)] == qrcode::Color::Dark {
+                    for dy in 0..scale {
+                        for dx in 0..scale {
+                            luma.put_pixel(
+                                (x + quiet) * scale + dx,
+                                (y + quiet) * scale + dy,
+                                image::Luma([0u8]),
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        let mut png_bytes = Vec::new();
+        image::DynamicImage::ImageLuma8(luma)
+            .write_to(&mut Cursor::new(&mut png_bytes), image::ImageFormat::Png)
+            .unwrap();
+        assert_eq!(decode_qr_image(&png_bytes).unwrap(), "moyureader-qr-test");
     }
 }

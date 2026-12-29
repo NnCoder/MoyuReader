@@ -197,6 +197,7 @@
             body { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
             .container { animation: tabPageIn .18s cubic-bezier(.22, 1, .36, 1); }
             .topbar .back { display: none; }
+            .tab-btn[data-tab="mini"], #tab-mini { display: none !important; }
             .mobile-tabbar {
                 display: grid; grid-template-columns: repeat(3, 1fr);
                 position: fixed; left: 0; right: 0; bottom: 0; z-index: 45;
@@ -590,7 +591,7 @@
 
         <div class="card" id="update-card" style="margin-top: 14px;">
             <h2 class="section-title">版本与更新</h2>
-            <p class="section-sub">检查 GitHub Releases 最新版本，获取 Android APK 或 Windows 安装包。</p>
+            <p class="section-sub">检查 GitHub Releases 最新版本，自动匹配当前平台安装包。</p>
             <div class="status" style="margin-bottom: 14px;">
                 <span class="dot ok" id="update-dot"></span>
                 <div id="update-status-text">当前版本：读取中…</div>
@@ -598,9 +599,7 @@
             <div id="update-notes" class="note" hidden style="margin-top: 0; margin-bottom: 14px; padding-top: 0; border-top: none; white-space: pre-wrap;"></div>
             <div class="actions" style="margin-top: 0;">
                 <button type="button" class="primary" id="check-update-btn">检查更新</button>
-                <a class="back" id="update-apk-link" href="#" target="_blank" rel="noopener" hidden>下载 Android APK</a>
-                <a class="back" id="update-win-link" href="#" target="_blank" rel="noopener" hidden>下载 Windows 版</a>
-                <a class="back" id="update-release-link" href="#" target="_blank" rel="noopener" hidden>查看 Release</a>
+                <a class="primary" id="update-download-btn" href="#" target="_blank" rel="noopener" hidden style="display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:9px 18px;border-radius:var(--radius-ctl);text-decoration:none;font-size:.9rem;">立即下载更新</a>
             </div>
             <div class="message" id="update-message"></div>
         </div>
@@ -770,6 +769,9 @@
         };
 
         function selectTab(name, updateHash) {
+            if ((window.innerWidth <= 720 || /Android/i.test(navigator.userAgent || "")) && name === "mini") {
+                name = "ai";
+            }
             if (!panels[name]) name = "ai";
             tabs.forEach(function (btn) {
                 var active = btn.dataset.tab === name;
@@ -1368,16 +1370,45 @@
             }
         }
 
+        function decodeViaServer(blobOrFile) {
+            return fetch("/api/sync/decode-qr", {
+                method: "POST",
+                body: blobOrFile
+            }).then(function (r) {
+                return r.json().then(function (d) {
+                    if (!r.ok || !d.ok || !d.text) throw new Error(d.detail || "未识别到二维码");
+                    return d.text;
+                });
+            });
+        }
+
+        function decodeVideoFrameViaServer() {
+            var vw = videoEl.videoWidth || 0;
+            var vh = videoEl.videoHeight || 0;
+            if (!vw || !vh) return Promise.reject(new Error("video not ready"));
+            var maxSide = 640;
+            var scale = Math.min(1, maxSide / Math.max(vw, vh));
+            var cw = Math.max(1, Math.round(vw * scale));
+            var ch = Math.max(1, Math.round(vh * scale));
+            var canvas = document.createElement("canvas");
+            canvas.width = cw;
+            canvas.height = ch;
+            var ctx = canvas.getContext("2d");
+            ctx.drawImage(videoEl, 0, 0, cw, ch);
+            return new Promise(function (resolve, reject) {
+                canvas.toBlob(function (blob) {
+                    if (!blob) { reject(new Error("snapshot failed")); return; }
+                    decodeViaServer(blob).then(resolve, reject);
+                }, "image/jpeg", 0.85);
+            });
+        }
+
         camBtn.addEventListener("click", function () {
-            var detector = createQrDetector();
-            if (!detector) {
-                showScanMsg("当前环境不支持原生摄像头二维码识别，请使用「拍照 / 选图」或直接粘贴配置。", true);
-                return;
-            }
             if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-                showScanMsg("当前浏览器未开放摄像头权限，请尝试「拍照 / 选图」或粘贴配置。", true);
+                showScanMsg("当前浏览器未开放摄像头权限，请尝试「拍照 / 选图识别」或粘贴配置。", true);
                 return;
             }
+            var detector = createQrDetector();
             stopCamera();
             showScanMsg("正在开启摄像头…", false);
             navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } })
@@ -1390,54 +1421,102 @@
                 .then(function () {
                     showScanMsg("请将二维码放入取景框内…", false);
                     var busyDetect = false;
+                    var lastServerTry = 0;
                     function tick() {
                         if (!camStream) return;
                         if (!busyDetect && videoEl.readyState >= 2) {
-                            busyDetect = true;
-                            detector.detect(videoEl)
-                                .then(function (codes) {
-                                    if (codes && codes.length > 0 && codes[0].rawValue) {
-                                        pasteInput.value = codes[0].rawValue;
-                                        handleDecodedPayload(codes[0].rawValue);
-                                        return;
-                                    }
-                                    busyDetect = false;
-                                    scanTimer = requestAnimationFrame(tick);
-                                })
-                                .catch(function () {
-                                    busyDetect = false;
-                                    scanTimer = requestAnimationFrame(tick);
-                                });
-                        } else {
-                            scanTimer = requestAnimationFrame(tick);
+                            var now = Date.now();
+                            if (detector) {
+                                busyDetect = true;
+                                detector.detect(videoEl)
+                                    .then(function (codes) {
+                                        if (codes && codes.length > 0 && codes[0].rawValue) {
+                                            pasteInput.value = codes[0].rawValue;
+                                            handleDecodedPayload(codes[0].rawValue);
+                                            return;
+                                        }
+                                        if (now - lastServerTry > 600) {
+                                            lastServerTry = now;
+                                            return decodeVideoFrameViaServer().then(function (text) {
+                                                pasteInput.value = text;
+                                                handleDecodedPayload(text);
+                                            }).catch(function () {});
+                                        }
+                                    })
+                                    .catch(function () {})
+                                    .finally(function () {
+                                        busyDetect = false;
+                                        if (camStream) scanTimer = requestAnimationFrame(tick);
+                                    });
+                                return;
+                            } else if (now - lastServerTry > 450) {
+                                lastServerTry = now;
+                                busyDetect = true;
+                                decodeVideoFrameViaServer()
+                                    .then(function (text) {
+                                        pasteInput.value = text;
+                                        handleDecodedPayload(text);
+                                    })
+                                    .catch(function () {})
+                                    .finally(function () {
+                                        busyDetect = false;
+                                        if (camStream) scanTimer = requestAnimationFrame(tick);
+                                    });
+                                return;
+                            }
                         }
+                        scanTimer = requestAnimationFrame(tick);
                     }
                     scanTimer = requestAnimationFrame(tick);
                 })
                 .catch(function (e) {
                     stopCamera();
-                    showScanMsg("无法打开摄像头：" + (e.message || e) + "，可改用「拍照 / 选图」或粘贴配置。", true);
+                    showScanMsg("无法打开摄像头：" + (e.message || e) + "，可改用「拍照 / 选图识别」或粘贴配置。", true);
                 });
         });
+
+        function normalizeImageForServer(file) {
+            return createImageBitmap(file).then(function (bmp) {
+                var maxSide = 1000;
+                var scale = Math.min(1, maxSide / Math.max(bmp.width || 1, bmp.height || 1));
+                var cw = Math.max(1, Math.round((bmp.width || 1) * scale));
+                var ch = Math.max(1, Math.round((bmp.height || 1) * scale));
+                var canvas = document.createElement("canvas");
+                canvas.width = cw;
+                canvas.height = ch;
+                var ctx = canvas.getContext("2d");
+                ctx.fillStyle = "#ffffff";
+                ctx.fillRect(0, 0, cw, ch);
+                ctx.drawImage(bmp, 0, 0, cw, ch);
+                if (bmp.close) bmp.close();
+                return new Promise(function (resolve) {
+                    canvas.toBlob(function (blob) { resolve(blob || file); }, "image/png");
+                });
+            }).catch(function () {
+                return file;
+            });
+        }
 
         fileInput.addEventListener("change", function () {
             var file = fileInput.files && fileInput.files[0];
             fileInput.value = "";
             if (!file) return;
             var detector = createQrDetector();
-            if (!detector) {
-                showScanMsg("当前内核不支持图片二维码识别，请使用「粘贴配置」。", true);
-                return;
-            }
             showScanMsg("正在识别二维码图片…", false);
-            createImageBitmap(file)
-                .then(function (bmp) { return detector.detect(bmp); })
-                .then(function (codes) {
-                    if (!codes || !codes.length || !codes[0].rawValue) {
-                        throw new Error("未在图片中检测到二维码");
-                    }
-                    pasteInput.value = codes[0].rawValue;
-                    handleDecodedPayload(codes[0].rawValue);
+            var tryNative = detector
+                ? createImageBitmap(file)
+                    .then(function (bmp) { return detector.detect(bmp); })
+                    .then(function (codes) {
+                        if (codes && codes.length && codes[0].rawValue) return codes[0].rawValue;
+                        throw new Error("fallback");
+                    })
+                : Promise.reject(new Error("fallback"));
+
+            tryNative
+                .catch(function () { return normalizeImageForServer(file).then(decodeViaServer); })
+                .then(function (text) {
+                    pasteInput.value = text;
+                    handleDecodedPayload(text);
                 })
                 .catch(function (e) { showScanMsg(e.message || "识别失败", true); });
         });
@@ -1738,9 +1817,7 @@
         var statusEl = document.getElementById("update-status-text");
         var notesEl = document.getElementById("update-notes");
         var checkBtn = document.getElementById("check-update-btn");
-        var apkLink = document.getElementById("update-apk-link");
-        var winLink = document.getElementById("update-win-link");
-        var relLink = document.getElementById("update-release-link");
+        var dlBtn = document.getElementById("update-download-btn");
         var msgEl = document.getElementById("update-message");
         var busy = false;
 
@@ -1749,12 +1826,38 @@
             msgEl.className = "message" + (text ? (isErr ? " err" : " ok") : "");
         }
 
+        function pickPlatformUrl(d) {
+            var isAndroid = /Android/i.test(navigator.userAgent || "");
+            if (isAndroid && d.apk_url) return d.apk_url;
+            if (!isAndroid && d.windows_url) return d.windows_url;
+            return d.apk_url || d.windows_url || d.release_url || "";
+        }
+
+        function openDownloadUrl(url) {
+            if (!url || url.indexOf("http") !== 0) return;
+            if (window.__TAURI_INTERNALS__ || window.__TAURI__) {
+                fetch("/api/app/open-url", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ url: url })
+                })
+                    .then(function (r) { return r.json(); })
+                    .then(function (res) {
+                        if (!res || !res.ok) location.href = url;
+                    })
+                    .catch(function () { location.href = url; });
+            } else {
+                window.open(url, "_blank", "noopener");
+            }
+        }
+
         function renderUpdate(d, manual) {
             if (!d || !d.ok) return;
             var cur = d.current_version ? ("v" + d.current_version) : "未知";
             var latest = d.latest_version ? ("v" + d.latest_version) : "";
             dot.classList.toggle("ok", !d.has_update);
             if (d.has_update) {
+                var targetUrl = pickPlatformUrl(d);
                 statusEl.textContent = "发现新版本 " + latest + "（当前 " + cur + "）";
                 if (d.notes) {
                     notesEl.textContent = d.notes;
@@ -1762,28 +1865,26 @@
                 } else {
                     notesEl.hidden = true;
                 }
-                apkLink.hidden = !d.apk_url;
-                if (d.apk_url) apkLink.href = d.apk_url;
-                winLink.hidden = !d.windows_url;
-                if (d.windows_url) winLink.href = d.windows_url;
-                relLink.hidden = !d.release_url;
-                if (d.release_url) relLink.href = d.release_url;
-                if (manual) showUpdateMsg("已有新版本可用，可点击上方按钮下载更新。", false);
+                dlBtn.hidden = !targetUrl;
+                if (targetUrl) {
+                    dlBtn.href = targetUrl;
+                    dlBtn.textContent = "立即下载 " + latest;
+                }
+                checkBtn.className = "back";
+                if (manual) {
+                    showUpdateMsg("发现新版本 " + latest + "，点击「立即下载 " + latest + "」即可下载。", false);
+                }
             } else if (!d.latest_version) {
                 statusEl.textContent = "当前版本：" + cur + "（暂未检测到已发布的 Release）";
                 notesEl.hidden = true;
-                apkLink.hidden = true;
-                winLink.hidden = true;
-                relLink.hidden = !d.release_url;
-                if (d.release_url) relLink.href = d.release_url;
+                dlBtn.hidden = true;
+                checkBtn.className = "primary";
                 if (manual) showUpdateMsg("当前仓库暂无已发布的 Release 版本。", false);
             } else {
                 statusEl.textContent = "已是最新版本（" + cur + "）";
                 notesEl.hidden = true;
-                apkLink.hidden = true;
-                winLink.hidden = true;
-                relLink.hidden = !d.release_url;
-                if (d.release_url) relLink.href = d.release_url;
+                dlBtn.hidden = true;
+                checkBtn.className = "primary";
                 if (manual) showUpdateMsg("当前已是最新版本。", false);
             }
         }
@@ -1810,6 +1911,13 @@
                     checkBtn.disabled = false;
                 });
         }
+
+        dlBtn.addEventListener("click", function (e) {
+            var href = dlBtn.getAttribute("href") || "";
+            if (href.indexOf("http") !== 0) return;
+            e.preventDefault();
+            openDownloadUrl(href);
+        });
 
         checkBtn.addEventListener("click", function () { runCheck(true); });
         runCheck(false);
