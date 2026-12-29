@@ -23,16 +23,16 @@ abstract class BuildTask : DefaultTask() {
 
     @TaskAction
     fun assemble() {
-        val executable = """C:\Program Files\nodejs\node""";
+        val executable = "node"
         try {
             runTauriCli(executable)
         } catch (e: Exception) {
             if (Os.isFamily(Os.FAMILY_WINDOWS)) {
-                // Try different Windows-specific extensions
                 val fallbacks = listOf(
-                    "$executable.exe",
-                    "$executable.cmd",
-                    "$executable.bat",
+                    "node.exe",
+                    "node.cmd",
+                    """C:\Program Files\nodejs\node.exe""",
+                    """C:\Program Files\nodejs\node""",
                 )
 
                 var lastException: Exception = e
@@ -46,7 +46,7 @@ abstract class BuildTask : DefaultTask() {
                 }
                 throw lastException
             } else {
-                throw e;
+                throw e
             }
         }
     }
@@ -55,7 +55,7 @@ abstract class BuildTask : DefaultTask() {
         val rootDirRel = rootDirRel ?: throw GradleException("rootDirRel cannot be null")
         val target = target ?: throw GradleException("target cannot be null")
         val release = release ?: throw GradleException("release cannot be null")
-        val args = listOf("..\\node_modules\\.bin/../@tauri-apps/cli/tauri.js", "android", "android-studio-script");
+        val args = listOf("../node_modules/@tauri-apps/cli/tauri.js", "android", "android-studio-script")
 
         execOperations.exec {
             workingDir(File(projectDir, rootDirRel))
