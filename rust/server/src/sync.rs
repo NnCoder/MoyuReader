@@ -26,6 +26,7 @@ use zip::write::SimpleFileOptions;
 use zip::{ZipArchive, ZipWriter};
 
 use crate::book::books_dir;
+use crate::companion;
 use crate::s3_client::{S3Backend, SyncBackend};
 use crate::settings;
 
@@ -70,12 +71,15 @@ pub struct LocalSyncState {
     pub last_sync_at: i64,
 }
 
+pub type BookCompanionMap = BTreeMap<String, BTreeMap<String, companion::CompanionState>>;
+
 #[derive(Debug, Serialize)]
 pub struct SyncReport {
     pub uploaded_books: usize,
     pub downloaded_books: usize,
     pub deleted_books: usize,
     pub progress_updated: bool,
+    pub companion_updated: bool,
     pub settings_updated: bool,
     pub last_sync_at: i64,
     pub state: LocalSyncState,
@@ -261,6 +265,97 @@ fn local_book_ids(root: &Path) -> HashSet<String> {
         .collect()
 }
 
+fn parse_companion_volume(filename: &str) -> Option<i64> {
+    let rest = filename.strip_prefix("companion.")?.strip_suffix(".json")?;
+    rest.parse::<i64>().ok()
+}
+
+pub fn collect_companion_map(root: &Path) -> BookCompanionMap {
+    let mut map = BookCompanionMap::new();
+    let dir = books_dir(root);
+    let Ok(entries) = fs::read_dir(dir) else {
+        return map;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_dir() {
+            continue;
+        }
+        let Some(book_id) = entry.file_name().into_string().ok() else {
+            continue;
+        };
+        if !is_valid_book_id(&book_id) {
+            continue;
+        }
+        let Ok(files) = fs::read_dir(&path) else {
+            continue;
+        };
+        let mut vols = BTreeMap::new();
+        for f in files.flatten() {
+            let Some(name) = f.file_name().into_string().ok() else {
+                continue;
+            };
+            if let Some(vol_idx) = parse_companion_volume(&name) {
+                if let Some(st) = companion::load_state(&path, vol_idx) {
+                    vols.insert(name, st);
+                }
+            }
+        }
+        if !vols.is_empty() {
+            map.insert(book_id, vols);
+        }
+    }
+    map
+}
+
+fn merge_companion_state_pair(
+    local: &companion::CompanionState,
+    remote: &companion::CompanionState,
+) -> companion::CompanionState {
+    let remote_val = serde_json::to_value(remote).unwrap_or(Value::Null);
+    let mut merged = companion::merge_states(local, &remote_val);
+    merged.analyzed_through = local.analyzed_through.max(remote.analyzed_through);
+    if merged.volume.is_empty() && !remote.volume.is_empty() {
+        merged.volume = remote.volume.clone();
+    }
+    merged
+}
+
+pub fn merge_companion_map(root: &Path, incoming: &BookCompanionMap) -> bool {
+    let mut changed = false;
+    for (book_id, vols) in incoming {
+        if !is_valid_book_id(book_id) {
+            continue;
+        }
+        let folder = books_dir(root).join(book_id);
+        if !folder.is_dir() {
+            continue;
+        }
+        for (filename, remote_st) in vols {
+            let Some(vol_idx) = parse_companion_volume(filename) else {
+                continue;
+            };
+            match companion::load_state(&folder, vol_idx) {
+                Some(local_st) => {
+                    let merged = merge_companion_state_pair(&local_st, remote_st);
+                    let before = serde_json::to_vec(&local_st).ok();
+                    let after = serde_json::to_vec(&merged).ok();
+                    if before != after && companion::save_state(&folder, vol_idx, &merged).is_ok()
+                    {
+                        changed = true;
+                    }
+                }
+                None => {
+                    if companion::save_state(&folder, vol_idx, remote_st).is_ok() {
+                        changed = true;
+                    }
+                }
+            }
+        }
+    }
+    changed
+}
+
 pub fn run_sync(root: &Path) -> Result<SyncReport, String> {
     let (backend, prefix) = build_backend(root)?;
     let mut state = load_local_state(root);
@@ -385,6 +480,27 @@ pub fn run_sync(root: &Path) -> Result<SyncReport, String> {
         }
     }
 
+    // 5. 合并并同步 AI 伴读分析进度（companion.<vol>.json）
+    let key_companion = format!("{prefix}state/companion.json");
+    let mut companion_updated = false;
+    let remote_comp: Option<BookCompanionMap> = backend
+        .get_object(&key_companion)?
+        .and_then(|raw| serde_json::from_slice(&raw).ok());
+    if let Some(ref rc) = remote_comp {
+        if merge_companion_map(root, rc) {
+            companion_updated = true;
+        }
+    }
+    let local_comp = collect_companion_map(root);
+    let comp_dirty = match &remote_comp {
+        Some(rc) => serde_json::to_vec(&local_comp).ok() != serde_json::to_vec(rc).ok(),
+        None => !local_comp.is_empty(),
+    };
+    if comp_dirty {
+        let bytes = serde_json::to_vec(&local_comp).map_err(|e| e.to_string())?;
+        backend.put_object(&key_companion, &bytes, "application/json")?;
+    }
+
     state.last_sync_at = now_ms();
     save_local_state(root, &state)?;
 
@@ -393,6 +509,7 @@ pub fn run_sync(root: &Path) -> Result<SyncReport, String> {
         downloaded_books,
         deleted_books: deleted_count,
         progress_updated,
+        companion_updated,
         settings_updated,
         last_sync_at: state.last_sync_at,
         state,
@@ -539,6 +656,7 @@ fn generate_lan_token() -> String {
 }
 
 pub struct LanSessionHandle {
+    pub url: String,
     pub shutdown: Option<tokio::sync::oneshot::Sender<()>>,
 }
 
@@ -586,12 +704,14 @@ async fn lan_bundle_handler(
     match tokio::task::spawn_blocking(move || {
         let config = settings::export_config_bundle(&root, include_ai);
         let state = load_local_state(&root);
+        let companion = collect_companion_map(&root);
         let mut books: Vec<String> = local_book_ids(&root).into_iter().collect();
         books.sort();
         json!({
             "ok": true,
             "config": config,
             "state": state,
+            "companion": companion,
             "books": books,
         })
     })
@@ -665,16 +785,25 @@ async fn lan_book_upload_handler(
     }
 }
 
+#[derive(Deserialize)]
+struct LanStateUploadPayload {
+    #[serde(flatten)]
+    state: LocalSyncState,
+    #[serde(default)]
+    companion: BookCompanionMap,
+}
+
 async fn lan_state_upload_handler(
     State(st): State<LanServeState>,
     Query(q): Query<LanTokenQuery>,
-    Json(incoming): Json<LocalSyncState>,
+    Json(payload): Json<LanStateUploadPayload>,
 ) -> Response {
     if let Err(resp) = check_lan_auth(&st, q.token.as_deref()) {
         return resp;
     }
     let root = st.root.clone();
     match tokio::task::spawn_blocking(move || -> Result<LocalSyncState, String> {
+        let incoming = payload.state;
         let mut local = load_local_state(&root);
         if incoming.settings.updated_at > local.settings.updated_at {
             local.settings = incoming.settings;
@@ -692,6 +821,9 @@ async fn lan_state_upload_handler(
                     let _ = fs::remove_dir_all(&folder);
                 }
             }
+        }
+        if !payload.companion.is_empty() {
+            merge_companion_map(&root, &payload.companion);
         }
         local.last_sync_at = now_ms();
         save_local_state(&root, &local)?;
@@ -751,6 +883,7 @@ pub async fn start_lan_session(
         // 用一个包装 sender，drop LanSessionHandle 时同时通知 HTTP 和 UDP 停止
         let (combo_tx, combo_rx) = tokio::sync::oneshot::channel::<()>();
         *guard = Some(LanSessionHandle {
+            url: url.clone(),
             shutdown: Some(combo_tx),
         });
         tokio::spawn(async move {
@@ -825,6 +958,8 @@ struct LanRemoteBundle {
     config: Value,
     state: LocalSyncState,
     #[serde(default)]
+    companion: BookCompanionMap,
+    #[serde(default)]
     books: Vec<String>,
 }
 
@@ -835,6 +970,7 @@ pub struct LanPullReport {
     pub downloaded_books: usize,
     pub deleted_books: usize,
     pub progress_updated: bool,
+    pub companion_updated: bool,
     pub settings_updated: bool,
     pub last_sync_at: i64,
     pub state: LocalSyncState,
@@ -944,10 +1080,20 @@ pub fn pull_from_lan(root: &Path, url: &str, token: &str) -> Result<LanPullRepor
         }
     }
 
-    // 5. 将合并后的进度/设置/删除状态回写给对方
+    // 5. 合并 AI 伴读分析进度，并将合并后的全部状态回写给对方
+    let companion_updated = merge_companion_map(root, &remote.companion);
+    let merged_companion = collect_companion_map(root);
+
     local.last_sync_at = now_ms();
     let state_url = format!("{base}/api/sync/lan/state?token={tok}");
-    let state_bytes = serde_json::to_vec(&local).map_err(|e| e.to_string())?;
+    let mut state_val = serde_json::to_value(&local).map_err(|e| e.to_string())?;
+    if let Some(obj) = state_val.as_object_mut() {
+        obj.insert(
+            "companion".to_string(),
+            serde_json::to_value(&merged_companion).map_err(|e| e.to_string())?,
+        );
+    }
+    let state_bytes = serde_json::to_vec(&state_val).map_err(|e| e.to_string())?;
     let _ = client
         .post(&state_url)
         .header("Content-Type", "application/json")
@@ -962,13 +1108,17 @@ pub fn pull_from_lan(root: &Path, url: &str, token: &str) -> Result<LanPullRepor
         downloaded_books,
         deleted_books,
         progress_updated,
+        companion_updated,
         settings_updated,
         last_sync_at: local.last_sync_at,
         state: local,
     })
 }
 
-pub fn discover_lan_peers(timeout_ms: u64) -> Result<Vec<LanPeerInfo>, String> {
+pub fn discover_lan_peers(
+    timeout_ms: u64,
+    exclude_url: Option<&str>,
+) -> Result<Vec<LanPeerInfo>, String> {
     let sock = UdpSocket::bind("0.0.0.0:0")
         .map_err(|e| format!("初始化局域网发现套接字失败：{e}"))?;
     let _ = sock.set_broadcast(true);
@@ -1001,7 +1151,11 @@ pub fn discover_lan_peers(timeout_ms: u64) -> Result<Vec<LanPeerInfo>, String> {
         match sock.recv_from(&mut buf) {
             Ok((n, _)) => {
                 if let Ok(info) = serde_json::from_slice::<LanPeerInfo>(&buf[..n]) {
-                    if info.expires_at > now && !info.url.is_empty() && seen.insert(info.url.clone())
+                    let is_self = exclude_url.is_some_and(|u| u == info.url);
+                    if !is_self
+                        && info.expires_at > now
+                        && !info.url.is_empty()
+                        && seen.insert(info.url.clone())
                     {
                         peers.push(info);
                     }
@@ -1116,5 +1270,46 @@ mod tests {
             .write_to(&mut Cursor::new(&mut png_bytes), image::ImageFormat::Png)
             .unwrap();
         assert_eq!(decode_qr_image(&png_bytes).unwrap(), "moyureader-qr-test");
+    }
+
+    #[test]
+    fn merges_companion_progress_and_characters() {
+        let tmp = tempfile::tempdir().unwrap();
+        let book_dir = books_dir(tmp.path()).join("book1");
+        fs::create_dir_all(&book_dir).unwrap();
+
+        let vol = companion::Volume {
+            index: 0,
+            title: "第一卷".to_string(),
+            start: 0,
+            end: 10,
+        };
+        let mut local = companion::CompanionState::new_for_volume(&vol);
+        local.analyzed_through = 3;
+        local.characters.push(companion::Character {
+            name: "林冲".to_string(),
+            role: "major".to_string(),
+            aliases: vec!["豹子头".to_string()],
+            description: "八十万禁军教头".to_string(),
+        });
+        companion::save_state(&book_dir, 0, &local).unwrap();
+
+        let mut remote = companion::CompanionState::new_for_volume(&vol);
+        remote.analyzed_through = 7;
+        remote.characters.push(companion::Character {
+            name: "鲁智深".to_string(),
+            role: "major".to_string(),
+            aliases: vec![],
+            description: "花和尚".to_string(),
+        });
+        let mut incoming = BookCompanionMap::new();
+        let mut vols = BTreeMap::new();
+        vols.insert("companion.0.json".to_string(), remote);
+        incoming.insert("book1".to_string(), vols);
+
+        assert!(merge_companion_map(tmp.path(), &incoming));
+        let merged = companion::load_state(&book_dir, 0).unwrap();
+        assert_eq!(merged.analyzed_through, 7);
+        assert_eq!(merged.characters.len(), 2);
     }
 }

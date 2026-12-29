@@ -617,8 +617,15 @@ async fn api_sync_lan_session(
     }
 }
 
-async fn api_sync_lan_discover() -> Response {
-    match tokio::task::spawn_blocking(|| sync::discover_lan_peers(1000)).await {
+async fn api_sync_lan_discover(State(state): State<AppState>) -> Response {
+    let self_url = state
+        .lan_session
+        .lock()
+        .ok()
+        .and_then(|g| g.as_ref().map(|h| h.url.clone()));
+    match tokio::task::spawn_blocking(move || sync::discover_lan_peers(1000, self_url.as_deref()))
+        .await
+    {
         Ok(Ok(peers)) => Json(json!({ "ok": true, "peers": peers })).into_response(),
         Ok(Err(err)) => server_error(&err),
         Err(err) => server_error(&format!("扫描局域网设备失败：{err}")),

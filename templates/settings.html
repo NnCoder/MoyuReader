@@ -275,6 +275,70 @@
             background: #111827; border-radius: 12px; overflow: hidden; margin: 10px 0;
         }
         .qr-video-wrap video { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .qr-scanner-screen {
+            position: fixed; inset: 0; z-index: 1100; background: #000;
+            display: flex; flex-direction: column; justify-content: space-between;
+            color: #fff; overflow: hidden;
+        }
+        .qr-scanner-video {
+            position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+        }
+        .qr-scanner-top {
+            position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between;
+            padding: calc(14px + env(safe-area-inset-top)) 16px 14px;
+            background: linear-gradient(180deg, rgba(0,0,0,.65) 0%, rgba(0,0,0,0) 100%);
+        }
+        .qr-scanner-back {
+            display: inline-flex; align-items: center; justify-content: center;
+            min-height: 36px; padding: 6px 12px; border-radius: 999px;
+            border: 1px solid rgba(255,255,255,.28); background: rgba(0,0,0,.4);
+            color: #fff; font-size: .86rem; cursor: pointer;
+        }
+        .qr-scanner-center {
+            position: relative; z-index: 2; display: flex; flex-direction: column;
+            align-items: center; justify-content: center; flex: 1; padding: 20px;
+        }
+        .qr-scanner-frame {
+            position: relative; width: min(76vw, 310px); height: min(76vw, 310px); border-radius: 18px;
+            box-shadow: 0 0 0 200vmax rgba(0, 0, 0, .52); overflow: hidden;
+        }
+        .qr-scanner-corner {
+            position: absolute; width: 28px; height: 28px; border-color: var(--accent); border-style: solid;
+        }
+        .qr-scanner-corner.tl { top: 0; left: 0; border-width: 3.5px 0 0 3.5px; border-top-left-radius: 14px; }
+        .qr-scanner-corner.tr { top: 0; right: 0; border-width: 3.5px 3.5px 0 0; border-top-right-radius: 14px; }
+        .qr-scanner-corner.bl { bottom: 0; left: 0; border-width: 0 0 3.5px 3.5px; border-bottom-left-radius: 14px; }
+        .qr-scanner-corner.br { bottom: 0; right: 0; border-width: 0 3.5px 3.5px 0; border-bottom-right-radius: 14px; }
+        .qr-scanner-line {
+            position: absolute; left: 12px; right: 12px; height: 2px;
+            background: linear-gradient(90deg, transparent, var(--accent), transparent);
+            box-shadow: 0 0 10px var(--accent);
+            animation: qrScanLine 2.2s ease-in-out infinite;
+        }
+        @keyframes qrScanLine {
+            0%, 100% { top: 5%; }
+            50% { top: 93%; }
+        }
+        .qr-scanner-tip {
+            position: relative; z-index: 2; margin-top: 20px; font-size: .86rem;
+            color: rgba(255,255,255,.88); text-shadow: 0 1px 4px rgba(0,0,0,.6); text-align: center;
+        }
+        .qr-scanner-bottom {
+            position: relative; z-index: 2; display: flex; justify-content: center; gap: 14px;
+            padding: 18px 16px calc(26px + env(safe-area-inset-bottom));
+            background: linear-gradient(0deg, rgba(0,0,0,.7) 0%, rgba(0,0,0,0) 100%);
+        }
+        .qr-scanner-loading {
+            position: absolute; inset: 0; z-index: 5; background: rgba(0,0,0,.68);
+            display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+            font-size: .95rem; font-weight: 500; color: #fff;
+        }
+        .qr-spinner {
+            width: 36px; height: 36px; border-radius: 50%;
+            border: 3px solid rgba(255,255,255,.25); border-top-color: #fff;
+            animation: qrSpin .8s linear infinite;
+        }
+        @keyframes qrSpin { to { transform: rotate(360deg); } }
         .sync-textarea {
             width: 100%; min-height: 92px; padding: 10px 12px; border-radius: 10px;
             border: 1px solid var(--border-light); background: var(--bg-page); color: var(--text-primary);
@@ -625,29 +689,36 @@
         </div>
     </div>
 
+    <div class="sync-modal-backdrop" id="sync-import-modal" hidden>
+        <div class="sync-modal" role="dialog" aria-modal="true" aria-labelledby="sync-import-title">
+            <div class="sync-modal-head">
+                <h3 id="sync-import-title">粘贴导入配置</h3>
+                <button type="button" class="sync-modal-close" id="sync-import-close" aria-label="关闭">✕</button>
+            </div>
+            <div class="hint" style="margin-top:0;">粘贴从另一台设备「一键复制配置」得到的 JSON 配置内容。</div>
+            <textarea id="import-config-input" class="sync-textarea" style="margin-top:10px;min-height:130px;" placeholder='{"type":"moyureader-config",...}'></textarea>
+            <div class="actions" style="margin-top:12px;">
+                <button type="button" class="primary" id="import-config-apply-btn">导入并保存配置</button>
+            </div>
+            <div class="message" id="import-config-msg"></div>
+        </div>
+    </div>
+
     <div class="sync-modal-backdrop" id="sync-scan-modal" hidden>
         <div class="sync-modal" role="dialog" aria-modal="true" aria-labelledby="sync-scan-title">
             <div class="sync-modal-head">
-                <h3 id="sync-scan-title">扫码 / 导入同步</h3>
+                <h3 id="sync-scan-title">扫码 / 配对同步</h3>
                 <button type="button" class="sync-modal-close" id="sync-scan-close" aria-label="关闭">✕</button>
             </div>
             <div class="hint" id="sync-scan-hint">将摄像头对准另一台设备的同步二维码，或拍照/选择二维码图片。</div>
-            <div class="qr-video-wrap" id="qr-video-wrap" hidden>
-                <video id="qr-video" playsinline muted></video>
-            </div>
-            <div class="actions" style="margin: 10px 0;">
+            <div class="actions" id="qr-scan-actions" style="margin: 10px 0;">
                 <button type="button" class="primary" id="qr-cam-btn">打开摄像头扫码</button>
                 <label class="back" style="display:inline-flex;align-items:center;cursor:pointer;margin:0;">
                     <span>拍照 / 选图识别</span>
                     <input type="file" id="qr-file-input" accept="image/*" capture="environment" hidden>
                 </label>
             </div>
-            <label for="qr-paste-input" style="margin-top:8px;">或粘贴配置 JSON / 局域网配对数据</label>
-            <textarea id="qr-paste-input" class="sync-textarea" placeholder='{"type":"moyureader-config",...}'></textarea>
-            <div class="actions" style="margin-top:10px;">
-                <button type="button" class="primary" id="qr-paste-apply-btn">识别并同步</button>
-            </div>
-            <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border-light);">
+            <div id="lan-pair-section" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border-light);">
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">
                     <label style="margin:0;">附近局域网设备（自动发现）</label>
                     <button type="button" class="back" id="lan-discover-btn" style="min-height:30px;padding:4px 10px;font-size:.8rem;">重新扫描</button>
@@ -661,6 +732,32 @@
                 </div>
             </div>
             <div class="message" id="sync-scan-msg"></div>
+        </div>
+    </div>
+
+    <div class="qr-scanner-screen" id="qr-scanner-screen" hidden>
+        <video class="qr-scanner-video" id="qr-video" playsinline muted></video>
+        <div class="qr-scanner-top">
+            <button type="button" class="qr-scanner-back" id="qr-scanner-back">← 返回</button>
+            <strong style="font-size:1rem;">扫一扫</strong>
+            <span style="width:64px;"></span>
+        </div>
+        <div class="qr-scanner-center">
+            <div class="qr-scanner-frame">
+                <span class="qr-scanner-corner tl"></span>
+                <span class="qr-scanner-corner tr"></span>
+                <span class="qr-scanner-corner bl"></span>
+                <span class="qr-scanner-corner br"></span>
+                <div class="qr-scanner-line"></div>
+            </div>
+            <div class="qr-scanner-tip" id="qr-scanner-tip">将同步二维码放入框内，即可自动扫描</div>
+        </div>
+        <div class="qr-scanner-bottom">
+            <button type="button" class="qr-scanner-back" id="qr-scanner-album">从相册选取二维码</button>
+        </div>
+        <div class="qr-scanner-loading" id="qr-scanner-loading" hidden>
+            <div class="qr-spinner"></div>
+            <div>扫码成功，正在解析同步…</div>
         </div>
     </div>
 
@@ -1038,6 +1135,7 @@
                         "同步完成：上传书籍 " + report.uploaded_books + " 本，下载 " + report.downloaded_books + " 本"
                         + (report.deleted_books ? "，清理已删 " + report.deleted_books + " 本" : "")
                         + (report.progress_updated ? "，已更新阅读进度" : "")
+                        + (report.companion_updated ? "，已更新 AI 分析进度" : "")
                         + (report.settings_updated ? "，已更新阅读设置" : "") + "。",
                         false
                     );
@@ -1165,13 +1263,44 @@
 
         // 扫码与导入弹窗
         var scanModal = document.getElementById("sync-scan-modal");
+        var scanTitleEl = document.getElementById("sync-scan-title");
+        var scanHintEl = document.getElementById("sync-scan-hint");
+        var qrScanActionsEl = document.getElementById("qr-scan-actions");
+        var lanPairSectionEl = document.getElementById("lan-pair-section");
         var scanMsgEl = document.getElementById("sync-scan-msg");
-        var videoWrap = document.getElementById("qr-video-wrap");
+
+        function isMobileEnv() {
+            return /Android|iPhone|iPad|iPod|HarmonyOS/i.test(navigator.userAgent || "") || window.innerWidth <= 720;
+        }
+
+        function syncDeviceModeUI() {
+            var mobile = isMobileEnv();
+            scanBtn.textContent = mobile ? "扫码 / 配对同步" : "局域网配对同步";
+            scanTitleEl.textContent = mobile ? "扫码 / 配对同步" : "局域网配对同步";
+            scanHintEl.hidden = !mobile;
+            qrScanActionsEl.hidden = !mobile;
+            if (!mobile) {
+                stopCamera();
+                lanPairSectionEl.style.marginTop = "4px";
+                lanPairSectionEl.style.paddingTop = "0";
+                lanPairSectionEl.style.borderTop = "none";
+            } else {
+                lanPairSectionEl.style.marginTop = "14px";
+                lanPairSectionEl.style.paddingTop = "12px";
+                lanPairSectionEl.style.borderTop = "1px solid var(--border-light)";
+            }
+        }
+        var scannerScreen = document.getElementById("qr-scanner-screen");
+        var scannerLoadingEl = document.getElementById("qr-scanner-loading");
+        var scannerTipEl = document.getElementById("qr-scanner-tip");
+        var scannerFrameEl = document.querySelector(".qr-scanner-frame");
         var videoEl = document.getElementById("qr-video");
         var camBtn = document.getElementById("qr-cam-btn");
         var fileInput = document.getElementById("qr-file-input");
-        var pasteInput = document.getElementById("qr-paste-input");
-        var pasteApplyBtn = document.getElementById("qr-paste-apply-btn");
+        var importModal = document.getElementById("sync-import-modal");
+        var importInput = document.getElementById("import-config-input");
+        var importApplyBtn = document.getElementById("import-config-apply-btn");
+        var importMsgEl = document.getElementById("import-config-msg");
         var lanPeersListEl = document.getElementById("lan-peers-list");
         var lanDiscoverBtn = document.getElementById("lan-discover-btn");
         var lanManualCodeEl = document.getElementById("lan-manual-code");
@@ -1243,18 +1372,52 @@
                 camStream = null;
             }
             videoEl.srcObject = null;
-            videoWrap.hidden = true;
+            if (scannerScreen) scannerScreen.hidden = true;
+            if (scannerLoadingEl) scannerLoadingEl.hidden = true;
         }
 
-        function openScanModal(focusPaste) {
+        function finishScanWithDelay(rawText) {
+            stopCamera();
+            scannerScreen.hidden = false;
+            scannerLoadingEl.hidden = false;
+            setTimeout(function () {
+                scannerLoadingEl.hidden = true;
+                scannerScreen.hidden = true;
+                scanModal.hidden = false;
+                handleDecodedPayload(rawText);
+            }, 1000);
+        }
+
+        document.getElementById("qr-scanner-back").addEventListener("click", function () {
+            stopCamera();
+            scanModal.hidden = false;
+        });
+        document.getElementById("qr-scanner-album").addEventListener("click", function () {
+            stopCamera();
+            scanModal.hidden = false;
+            fileInput.click();
+        });
+
+        function openScanModal() {
+            syncDeviceModeUI();
             showScanMsg("", false);
             scanModal.hidden = false;
-            if (focusPaste) {
-                pasteInput.focus();
-            } else {
-                discoverLanPeers();
-            }
+            discoverLanPeers();
         }
+        syncDeviceModeUI();
+        window.addEventListener("resize", syncDeviceModeUI);
+
+        function showImportMsg(text, isErr) {
+            importMsgEl.textContent = text || "";
+            importMsgEl.className = "message" + (text ? (isErr ? " err" : " ok") : "");
+        }
+
+        document.getElementById("sync-import-close").addEventListener("click", function () {
+            importModal.hidden = true;
+        });
+        importModal.addEventListener("click", function (e) {
+            if (e.target === importModal) importModal.hidden = true;
+        });
 
         document.getElementById("sync-scan-close").addEventListener("click", function () {
             stopCamera();
@@ -1267,8 +1430,50 @@
             }
         });
 
-        importBtn.addEventListener("click", function () { openScanModal(true); });
-        scanBtn.addEventListener("click", function () { openScanModal(false); });
+        importBtn.addEventListener("click", function () {
+            showImportMsg("", false);
+            importModal.hidden = false;
+            importInput.focus();
+        });
+        scanBtn.addEventListener("click", openScanModal);
+
+        importApplyBtn.addEventListener("click", function () {
+            var trimmed = String(importInput.value || "").trim();
+            if (!trimmed) {
+                showImportMsg("请先粘贴配置 JSON 内容。", true);
+                return;
+            }
+            var data;
+            try {
+                data = JSON.parse(trimmed);
+            } catch (e) {
+                showImportMsg("内容不是有效的 JSON 配置格式。", true);
+                return;
+            }
+            if (!data || (!data.sync && !data.ai && data.type !== "moyureader-config")) {
+                showImportMsg("未识别的配置格式，请使用「一键复制配置」导出的数据。", true);
+                return;
+            }
+            showImportMsg("正在导入配置…", false);
+            fetch("/api/sync/config-bundle", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(data)
+            })
+                .then(function (r) {
+                    return r.json().then(function (d) {
+                        if (!r.ok || !d.ok) throw new Error(d.detail || "导入失败");
+                        return d;
+                    });
+                })
+                .then(function (res) {
+                    if (res.sync) renderSyncStatus(res.sync);
+                    importModal.hidden = true;
+                    importInput.value = "";
+                    showSyncMsg("配置已导入并保存。", false);
+                })
+                .catch(function (e) { showImportMsg(e.message || "导入失败", true); });
+        });
 
         function runLanSync(url, token) {
             stopCamera();
@@ -1299,6 +1504,7 @@
                         + " 本，下载 " + (rep.downloaded_books || 0) + " 本"
                         + (rep.deleted_books ? "，清理已删 " + rep.deleted_books + " 本" : "")
                         + (rep.progress_updated ? "，已更新阅读进度" : "")
+                        + (rep.companion_updated ? "，已更新 AI 分析进度" : "")
                         + (rep.settings_updated ? "，已更新阅读设置" : "") + "。";
                     scanModal.hidden = true;
                     showSyncMsg(msg, false);
@@ -1370,10 +1576,6 @@
             showScanMsg("未识别的同步二维码或配置数据。", true);
         }
 
-        pasteApplyBtn.addEventListener("click", function () {
-            handleDecodedPayload(pasteInput.value);
-        });
-
         function createQrDetector() {
             if (typeof window.BarcodeDetector !== "function") return null;
             try {
@@ -1395,19 +1597,37 @@
             });
         }
 
-        function decodeVideoFrameViaServer() {
+        function captureScannerFrameCanvas() {
             var vw = videoEl.videoWidth || 0;
             var vh = videoEl.videoHeight || 0;
-            if (!vw || !vh) return Promise.reject(new Error("video not ready"));
+            if (!vw || !vh) return null;
+            var vr = videoEl.getBoundingClientRect();
+            var fr = scannerFrameEl ? scannerFrameEl.getBoundingClientRect() : vr;
+            if (!vr.width || !vr.height || !fr.width || !fr.height) return null;
+
+            // object-fit: cover 坐标映射到原始视频像素，仅裁剪对准框内区域
+            var coverScale = Math.max(vr.width / vw, vr.height / vh);
+            var offsetX = (vr.width - vw * coverScale) / 2;
+            var offsetY = (vr.height - vh * coverScale) / 2;
+            var sx = Math.max(0, Math.round((fr.left - vr.left - offsetX) / coverScale));
+            var sy = Math.max(0, Math.round((fr.top - vr.top - offsetY) / coverScale));
+            var sw = Math.max(1, Math.min(vw - sx, Math.round(fr.width / coverScale)));
+            var sh = Math.max(1, Math.min(vh - sy, Math.round(fr.height / coverScale)));
+
             var maxSide = 640;
-            var scale = Math.min(1, maxSide / Math.max(vw, vh));
-            var cw = Math.max(1, Math.round(vw * scale));
-            var ch = Math.max(1, Math.round(vh * scale));
+            var outScale = Math.min(1, maxSide / Math.max(sw, sh));
+            var cw = Math.max(1, Math.round(sw * outScale));
+            var ch = Math.max(1, Math.round(sh * outScale));
             var canvas = document.createElement("canvas");
             canvas.width = cw;
             canvas.height = ch;
             var ctx = canvas.getContext("2d");
-            ctx.drawImage(videoEl, 0, 0, cw, ch);
+            ctx.drawImage(videoEl, sx, sy, sw, sh, 0, 0, cw, ch);
+            return canvas;
+        }
+
+        function decodeVideoFrameViaServer(canvas) {
+            if (!canvas) return Promise.reject(new Error("video not ready"));
             return new Promise(function (resolve, reject) {
                 canvas.toBlob(function (blob) {
                     if (!blob) { reject(new Error("snapshot failed")); return; }
@@ -1418,64 +1638,66 @@
 
         camBtn.addEventListener("click", function () {
             if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-                showScanMsg("当前浏览器未开放摄像头权限，请尝试「拍照 / 选图识别」或粘贴配置。", true);
+                showScanMsg("当前浏览器未开放摄像头权限，请尝试「拍照 / 选图识别」。", true);
                 return;
             }
             var detector = createQrDetector();
             stopCamera();
-            showScanMsg("正在开启摄像头…", false);
+            scanModal.hidden = true;
+            scannerScreen.hidden = false;
+            scannerLoadingEl.hidden = true;
+            scannerTipEl.textContent = "正在开启摄像头…";
             navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } })
                 .then(function (stream) {
                     camStream = stream;
                     videoEl.srcObject = stream;
-                    videoWrap.hidden = false;
                     return videoEl.play();
                 })
                 .then(function () {
-                    showScanMsg("请将二维码放入取景框内…", false);
+                    scannerTipEl.textContent = "将同步二维码放入框内，即可自动扫描";
                     var busyDetect = false;
                     var lastServerTry = 0;
                     function tick() {
                         if (!camStream) return;
                         if (!busyDetect && videoEl.readyState >= 2) {
                             var now = Date.now();
-                            if (detector) {
-                                busyDetect = true;
-                                detector.detect(videoEl)
-                                    .then(function (codes) {
-                                        if (codes && codes.length > 0 && codes[0].rawValue) {
-                                            pasteInput.value = codes[0].rawValue;
-                                            handleDecodedPayload(codes[0].rawValue);
-                                            return;
-                                        }
-                                        if (now - lastServerTry > 600) {
-                                            lastServerTry = now;
-                                            return decodeVideoFrameViaServer().then(function (text) {
-                                                pasteInput.value = text;
-                                                handleDecodedPayload(text);
-                                            }).catch(function () {});
-                                        }
-                                    })
-                                    .catch(function () {})
-                                    .finally(function () {
-                                        busyDetect = false;
-                                        if (camStream) scanTimer = requestAnimationFrame(tick);
-                                    });
-                                return;
-                            } else if (now - lastServerTry > 450) {
-                                lastServerTry = now;
-                                busyDetect = true;
-                                decodeVideoFrameViaServer()
-                                    .then(function (text) {
-                                        pasteInput.value = text;
-                                        handleDecodedPayload(text);
-                                    })
-                                    .catch(function () {})
-                                    .finally(function () {
-                                        busyDetect = false;
-                                        if (camStream) scanTimer = requestAnimationFrame(tick);
-                                    });
-                                return;
+                            var cropped = captureScannerFrameCanvas();
+                            if (cropped) {
+                                if (detector) {
+                                    busyDetect = true;
+                                    detector.detect(cropped)
+                                        .then(function (codes) {
+                                            if (codes && codes.length > 0 && codes[0].rawValue) {
+                                                finishScanWithDelay(codes[0].rawValue);
+                                                return;
+                                            }
+                                            if (now - lastServerTry > 600) {
+                                                lastServerTry = now;
+                                                return decodeVideoFrameViaServer(cropped).then(function (text) {
+                                                    finishScanWithDelay(text);
+                                                }).catch(function () {});
+                                            }
+                                        })
+                                        .catch(function () {})
+                                        .finally(function () {
+                                            busyDetect = false;
+                                            if (camStream) scanTimer = requestAnimationFrame(tick);
+                                        });
+                                    return;
+                                } else if (now - lastServerTry > 450) {
+                                    lastServerTry = now;
+                                    busyDetect = true;
+                                    decodeVideoFrameViaServer(cropped)
+                                        .then(function (text) {
+                                            finishScanWithDelay(text);
+                                        })
+                                        .catch(function () {})
+                                        .finally(function () {
+                                            busyDetect = false;
+                                            if (camStream) scanTimer = requestAnimationFrame(tick);
+                                        });
+                                    return;
+                                }
                             }
                         }
                         scanTimer = requestAnimationFrame(tick);
@@ -1484,7 +1706,8 @@
                 })
                 .catch(function (e) {
                     stopCamera();
-                    showScanMsg("无法打开摄像头：" + (e.message || e) + "，可改用「拍照 / 选图识别」或粘贴配置。", true);
+                    scanModal.hidden = false;
+                    showScanMsg("无法打开摄像头：" + (e.message || e) + "，可改用「拍照 / 选图识别」。", true);
                 });
         });
 
@@ -1528,8 +1751,7 @@
             tryNative
                 .catch(function () { return normalizeImageForServer(file).then(decodeViaServer); })
                 .then(function (text) {
-                    pasteInput.value = text;
-                    handleDecodedPayload(text);
+                    finishScanWithDelay(text);
                 })
                 .catch(function (e) { showScanMsg(e.message || "识别失败", true); });
         });
