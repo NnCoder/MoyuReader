@@ -141,5 +141,6 @@ MoyuReader/
    - 检查桌面端编译：`cargo check --manifest-path desktop/src-tauri/Cargo.toml`
    - 启动桌面端开发：`pnpm --dir desktop run tauri dev`
 2. **模板热加载注意**：`rust/server` 在启动时加载 `templates/`，修改任意 `.html` 后**必须重启服务**才能生效。
-3. **Windows 沙箱注意**：如在受限沙箱环境运行 `cargo test` / `cargo run` 遇到 `link.exe not found` 或 `.git/config` 权限问题，需在具备 MSVC 工具链的环境中执行。
-4. **Git 提交身份**：本仓库 `.git/config` 已独立配置提交身份，切勿覆盖用户的全局 `~/.gitconfig`。
+3. **前端样式自检门禁（必做）**：凡涉及 `templates/` 中的 HTML/CSS/交互改动，在提交代码或向用户交付前，必须重启本地服务并在真实浏览器中打开对应页面及弹窗/下拉菜单等动态状态，核验元素尺寸、对齐居中、遮挡与报错情况，确认视觉与交互均正常后再交付。
+4. **Windows 沙箱注意**：如在受限沙箱环境运行 `cargo test` / `cargo run` 遇到 `link.exe not found` 或 `.git/config` 权限问题，需在具备 MSVC 工具链的环境中执行。
+5. **Git 提交身份**：本仓库 `.git/config` 已独立配置提交身份，切勿覆盖用户的全局 `~/.gitconfig`。
