@@ -556,6 +556,271 @@
         }
         #reader-toast.show { opacity: 1; transform: translate(-50%, 0); }
 
+        /* ===== 手机端边缘滑动切章提示 ===== */
+        #chapter-edge-hint {
+            position: fixed; left: 50%; z-index: 440;
+            max-width: calc(100vw - 40px);
+            padding: 8px 16px; border-radius: 999px;
+            background: var(--bg-elevated);
+            border: 1px solid var(--border-strong);
+            box-shadow: var(--shadow-popover);
+            color: var(--text-secondary);
+            font-family: var(--ui-font); font-size: 12.5px; font-weight: 500;
+            line-height: 1.3; white-space: nowrap;
+            opacity: 0; pointer-events: none; user-select: none;
+            transform: translate(-50%, 0) scale(.96);
+            transition: opacity .14s ease, transform .14s ease, border-color .14s ease, background-color .14s ease, color .14s ease;
+        }
+        #chapter-edge-hint.pos-bottom { bottom: calc(28px + env(safe-area-inset-bottom)); }
+        #chapter-edge-hint.pos-top { top: calc(var(--topbar-h) + 14px + env(safe-area-inset-top)); }
+        #chapter-edge-hint.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+        #chapter-edge-hint.ready {
+            border-color: var(--primary);
+            background: var(--primary-soft);
+            color: var(--primary);
+        }
+
+        /* ===== 阅读偏好扩展（字体 / 首行缩进 / 亮度遮罩） ===== */
+        html[data-font-family="sans"] {
+            --reader-font: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+        }
+        html[data-indent="off"] .book-content p { text-indent: 0; }
+        #reader-dim-overlay {
+            position: fixed; inset: 0; z-index: 900;
+            background: #000; opacity: var(--reader-dim-opacity, 0);
+            pointer-events: none;
+            transition: opacity .08s linear;
+        }
+
+        /* ===== 手机端底部阅读工具栏（参考微信读书） ===== */
+        #mobile-reader-dock {
+            display: none;
+            position: fixed; left: 0; right: 0; bottom: 0; z-index: 280;
+            background: var(--bg-elevated);
+            border-top: 1px solid var(--border-subtle);
+            box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.14);
+            font-family: var(--ui-font);
+            transform: translateY(105%);
+            opacity: 0; visibility: hidden; pointer-events: none;
+            transition: transform .22s cubic-bezier(.22, 1, .36, 1), opacity .18s ease, visibility .18s;
+        }
+        #mobile-reader-dock.open {
+            transform: translateY(0);
+            opacity: 1; visibility: visible; pointer-events: auto;
+        }
+        .mrd-sheet {
+            display: none;
+            padding: 16px 16px 12px;
+            border-bottom: 1px solid var(--border-subtle);
+            animation: mrdSheetIn .18s cubic-bezier(.22, 1, .36, 1);
+        }
+        .mrd-sheet.active { display: block; }
+        @keyframes mrdSheetIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .mrd-section-label {
+            margin: 12px 2px 8px;
+            font-size: 12px; font-weight: 500;
+            color: var(--text-muted);
+        }
+        .mrd-section-label:first-child { margin-top: 0; }
+
+        /* 胶囊滑杆（A [19] A / 小 [边距] 大 / 紧 [行距] 松 / 亮度） */
+        .mrd-capsule {
+            position: relative;
+            display: flex; align-items: center; gap: 10px;
+            height: 44px; padding: 0 14px;
+            border-radius: 999px;
+            background: var(--bg-subtle);
+            overflow: hidden;
+            user-select: none;
+            touch-action: pan-x;
+        }
+        .mrd-capsule-fill {
+            position: absolute; left: 0; top: 0; bottom: 0;
+            width: 50%;
+            border-radius: inherit;
+            background: var(--bg-hover);
+            pointer-events: none;
+            transition: width .06s linear;
+        }
+        html[data-theme="night"] .mrd-capsule-fill {
+            background: rgba(255, 255, 255, 0.10);
+        }
+        html[data-theme="day"] .mrd-capsule-fill {
+            background: rgba(26, 29, 36, 0.06);
+        }
+        .mrd-cap-end {
+            position: relative; z-index: 1; flex-shrink: 0;
+            color: var(--text-secondary);
+            font-weight: 600; line-height: 1;
+            pointer-events: none;
+        }
+        .mrd-cap-end.sm { font-size: 13px; }
+        .mrd-cap-end.lg { font-size: 19px; }
+        .mrd-cap-end.txt { font-size: 12.5px; font-weight: 500; }
+        .mrd-cap-track {
+            position: relative; flex: 1; min-width: 0; height: 100%;
+            z-index: 1; pointer-events: none;
+        }
+        .mrd-cap-thumb {
+            position: absolute; top: 4px; bottom: 4px;
+            left: 50%; z-index: 1;
+            display: inline-flex; align-items: center; justify-content: center;
+            min-width: 44px; padding: 0 10px;
+            border-radius: 999px;
+            background: var(--bg-elevated);
+            border: 1px solid var(--border-strong);
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
+            color: var(--text-main);
+            font-size: 12.5px; font-weight: 600;
+            font-variant-numeric: tabular-nums;
+            white-space: nowrap;
+            pointer-events: none;
+            transform: translateX(-50%);
+            transition: left .06s linear, transform .06s linear;
+        }
+        html[data-theme="night"] .mrd-cap-thumb {
+            background: #4A4F5A;
+            border-color: rgba(255, 255, 255, 0.18);
+            color: #F3F4F6;
+        }
+        .mrd-cap-thumb.circle {
+            min-width: 36px; width: 36px; padding: 0;
+        }
+        html[data-theme="night"] .mrd-cap-thumb.circle {
+            background: #9AA0AA;
+            border-color: transparent;
+            color: #16181D;
+        }
+        .mrd-bright-head {
+            display: flex; align-items: center; justify-content: space-between;
+            margin: 0 2px 8px;
+            font-size: 12px; color: var(--text-muted);
+            font-variant-numeric: tabular-nums;
+        }
+        .mrd-capsule input[type="range"] {
+            position: absolute; inset: 0; z-index: 3;
+            width: 100%; height: 100%; margin: 0;
+            opacity: 0; cursor: pointer;
+            -webkit-appearance: none; appearance: none;
+        }
+        .mrd-slider-grid {
+            display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+            margin-top: 12px;
+        }
+        .mrd-pill-row {
+            display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+            margin-top: 12px;
+        }
+        .mrd-pill-btn {
+            display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+            height: 40px; padding: 0 8px;
+            border-radius: 999px;
+            border: 1px solid var(--border-subtle);
+            background: var(--bg-subtle);
+            color: var(--text-main);
+            font: inherit; font-size: 12.5px; font-weight: 500;
+            white-space: nowrap; cursor: pointer;
+            transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+        }
+        .mrd-pill-btn.active {
+            border-color: var(--primary);
+            background: var(--primary-soft);
+            color: var(--primary);
+            font-weight: 600;
+        }
+        .mrd-pill-btn .chev { opacity: .55; font-size: 13px; }
+
+        /* 主题色块（参考微信读书 4 个圆角卡片） */
+        .mrd-theme-grid {
+            display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px;
+        }
+        .mrd-theme-swatch {
+            display: flex; align-items: center; justify-content: center;
+            height: 42px;
+            border-radius: 10px;
+            border: 1.5px solid rgba(127, 127, 127, 0.24);
+            cursor: pointer; padding: 0;
+            transition: border-color .15s ease, transform .12s ease, box-shadow .15s ease;
+        }
+        .mrd-theme-swatch:active { transform: scale(.96); }
+        .mrd-theme-swatch.active {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 1.5px var(--primary);
+        }
+        .mrd-theme-swatch[data-theme="day"] { background: #FFFFFF; color: #333; }
+        .mrd-theme-swatch[data-theme="sepia"] { background: #F5EFE2; color: #5C4B37; }
+        .mrd-theme-swatch[data-theme="green"] { background: #E7F1E8; color: #2E4A36; }
+        .mrd-theme-swatch[data-theme="night"] { background: #16181D; color: #6CA8FF; }
+
+        /* 进度子面板 & 伴读子面板 */
+        .mrd-prog-head {
+            display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
+            margin-bottom: 10px;
+        }
+        .mrd-prog-title {
+            flex: 1; min-width: 0;
+            overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+            font-size: 13.5px; font-weight: 600; color: var(--text-main);
+        }
+        .mrd-prog-pct {
+            flex-shrink: 0; font-size: 12px; color: var(--text-muted);
+            font-variant-numeric: tabular-nums;
+        }
+        .mrd-prog-pct b { color: var(--text-main); font-weight: 600; }
+        .mrd-prog-row {
+            display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+            margin-top: 12px;
+        }
+        .mrd-action-btn {
+            display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+            height: 42px; padding: 0 12px;
+            border-radius: 12px;
+            border: 1px solid var(--border-subtle);
+            background: var(--bg-subtle);
+            color: var(--text-main);
+            font: inherit; font-size: 13.5px; font-weight: 600;
+            text-decoration: none; cursor: pointer;
+            transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+        }
+        .mrd-action-btn.primary {
+            background: var(--primary); border-color: transparent; color: #fff;
+        }
+        .mrd-action-btn.active {
+            background: var(--primary-soft); border-color: var(--primary); color: var(--primary);
+        }
+        .mrd-action-btn.disabled { opacity: .45; pointer-events: none; }
+
+        /* 底部 5-Tab 图标栏 */
+        .mrd-bar {
+            display: grid; grid-template-columns: repeat(5, 1fr);
+            height: 54px;
+            padding-bottom: env(safe-area-inset-bottom);
+            box-sizing: content-box;
+        }
+        .mrd-tab {
+            display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+            height: 54px; padding: 0;
+            border: 0; background: transparent;
+            color: var(--text-secondary);
+            font: inherit; font-size: 10px; font-weight: 500;
+            cursor: pointer;
+            -webkit-tap-highlight-color: transparent;
+            transition: color .14s ease;
+        }
+        .mrd-tab .mrd-aa {
+            font-size: 20px; font-weight: 500; line-height: 22px; letter-spacing: -.02em;
+        }
+        .mrd-tab.active { color: var(--primary); }
+        .mrd-tab.dot-on::after {
+            content: "";
+            width: 4px; height: 4px; border-radius: 50%;
+            background: var(--primary);
+            margin-top: -1px;
+        }
+
         /* ===== 小说模式（AI 伴读） ===== */
         .char-mention { cursor: pointer; }
         body.novel-mode .char-mention {
@@ -894,14 +1159,14 @@
             .rs-theme { padding: 10px 2px; min-height: 54px; }
             #reading-settings { max-height: calc(100dvh - 200px - env(safe-area-inset-bottom)); }
             html[data-page-mode="page"] #main {
-                padding: calc(var(--topbar-h) + 12px) max(16px, env(safe-area-inset-left)) calc(36px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-right));
+                padding: calc(var(--topbar-h) + 12px) max(var(--reader-pad-x, 16px), env(safe-area-inset-left)) calc(36px + env(safe-area-inset-bottom)) max(var(--reader-pad-x, 16px), env(safe-area-inset-right));
             }
             html[data-page-mode="page"] #page-indicator {
-                right: max(16px, env(safe-area-inset-right));
+                right: max(var(--reader-pad-x, 16px), env(safe-area-inset-right));
                 bottom: calc(10px + env(safe-area-inset-bottom));
             }
             .content-container {
-                padding: 30px max(18px, env(safe-area-inset-left)) calc(112px + env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-right));
+                padding: calc(var(--topbar-h) + 22px) max(var(--reader-pad-x, 18px), env(safe-area-inset-left)) calc(112px + env(safe-area-inset-bottom)) max(var(--reader-pad-x, 18px), env(safe-area-inset-right));
             }
             .chapter-title { font-size: 22px; line-height: 1.35; }
             .chapter-header { margin-bottom: 24px; padding-bottom: 16px; }
@@ -929,6 +1194,10 @@
             .mini-dialog-foot { flex-wrap: wrap; }
             #char-popup { max-width: calc(100vw - 24px); }
             #char-popup .alias-pick { min-height: 40px; }
+        }
+        @media (max-width: 720px) {
+            #quick-nav { display: none !important; }
+            #mobile-reader-dock { display: block; }
         }
         @media (max-width: 700px) {
             body.panel-open #main { margin-right: 0; }
@@ -978,11 +1247,19 @@
                 var font = Math.min(26, Math.max(14, parseInt(s.font, 10) || 18));
                 var line = [1.6, 1.8, 2.1].indexOf(Number(s.line)) >= 0 ? Number(s.line) : 1.8;
                 var pageMode = s.pageMode === "page" ? "page" : "scroll";
+                var margin = [12, 18, 28, 36].indexOf(Number(s.margin)) >= 0 ? Number(s.margin) : 18;
+                var fontFamily = s.fontFamily === "sans" ? "sans" : "serif";
+                var indent = s.indent === false ? "off" : "on";
+                var brightness = Math.min(100, Math.max(40, parseInt(s.brightness, 10) || 100));
                 var root = document.documentElement;
                 root.setAttribute("data-theme", themes.indexOf(s.theme) >= 0 ? s.theme : "day");
                 root.setAttribute("data-page-mode", pageMode);
+                root.setAttribute("data-font-family", fontFamily);
+                root.setAttribute("data-indent", indent);
                 root.style.setProperty("--reader-font-size", font + "px");
                 root.style.setProperty("--reader-line-height", String(line));
+                root.style.setProperty("--reader-pad-x", margin + "px");
+                root.style.setProperty("--reader-dim-opacity", String(((100 - brightness) / 60 * 0.55).toFixed(3)));
             } catch (e) { /* localStorage 不可用时用默认样式 */ }
             try {
                 if (localStorage.getItem("reader3-sidebar-collapsed") === "1") {
@@ -1314,15 +1591,131 @@
   </div>
 </dialog>
 
+<div id="reader-dim-overlay" aria-hidden="true"></div>
 <div id="reader-toast" role="status" aria-live="polite"></div>
+<div id="chapter-edge-hint" aria-hidden="true"></div>
+
+<!-- 手机端底部阅读工具栏（参考微信读书） -->
+<div id="mobile-reader-dock" role="region" aria-label="手机端阅读工具栏" aria-hidden="true">
+  <!-- 进度面板 -->
+  <div class="mrd-sheet" data-sheet="progress">
+    <div class="mrd-prog-head">
+      <span class="mrd-prog-title" id="mrd-prog-title">{{ current_title }}</span>
+      <span class="mrd-prog-pct">本章 <b id="mrd-chapter-pct">0%</b> · 全书 <b id="mrd-book-pct">0%</b></span>
+    </div>
+    <div class="mrd-capsule">
+      <span class="mrd-capsule-fill" id="mrd-prog-fill"></span>
+      <span class="mrd-cap-end txt">1</span>
+      <div class="mrd-cap-track"><span class="mrd-cap-thumb" id="mrd-prog-thumb">{{ chapter_index + 1 }} / {{ book.spine|length }}</span></div>
+      <span class="mrd-cap-end txt">{{ book.spine|length }}</span>
+      <input type="range" id="mrd-prog-range" min="0" max="{{ (book.spine|length - 1) if book.spine|length > 0 else 0 }}" step="1" value="{{ chapter_index }}" aria-label="章节进度">
+    </div>
+    <div class="mrd-prog-row">
+      {% if prev_idx is not none %}
+        <a class="mrd-action-btn" href="/read/{{ book_id }}/{{ prev_idx }}">← 上一章</a>
+      {% else %}
+        <span class="mrd-action-btn disabled">← 上一章</span>
+      {% endif %}
+      {% if next_idx is not none %}
+        <a class="mrd-action-btn primary" href="/read/{{ book_id }}/{{ next_idx }}">下一章 →</a>
+      {% else %}
+        <span class="mrd-action-btn primary disabled">已读完</span>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- 小说模式 / 人物面板 -->
+  <div class="mrd-sheet" data-sheet="novel">
+    <div class="mrd-section-label">AI 伴读</div>
+    <div class="mrd-prog-row" style="margin-top:0">
+      <button type="button" class="mrd-action-btn" id="mrd-novel-toggle" aria-pressed="false">小说模式高亮</button>
+      <button type="button" class="mrd-action-btn" id="mrd-panel-open">打开人物面板</button>
+    </div>
+  </div>
+
+  <!-- 亮度与主题面板（参考截图 3） -->
+  <div class="mrd-sheet" data-sheet="theme">
+    <div class="mrd-bright-head"><span>屏幕明暗</span><span id="mrd-bright-val">100%</span></div>
+    <div class="mrd-capsule">
+      <span class="mrd-capsule-fill" id="mrd-bright-fill"></span>
+      <span class="mrd-cap-end" style="display:inline-flex" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      </span>
+      <div class="mrd-cap-track"><span class="mrd-cap-thumb circle" id="mrd-bright-thumb"></span></div>
+      <input type="range" id="mrd-bright-range" min="40" max="100" step="2" value="100" aria-label="屏幕明暗">
+    </div>
+    <div class="mrd-section-label">颜色</div>
+    <div class="mrd-theme-grid">
+      <button type="button" class="mrd-theme-swatch" data-theme="day" aria-label="日间纯白" title="日间"></button>
+      <button type="button" class="mrd-theme-swatch" data-theme="sepia" aria-label="暖羊皮纸" title="纸张"></button>
+      <button type="button" class="mrd-theme-swatch" data-theme="green" aria-label="护眼豆沙绿" title="护眼"></button>
+      <button type="button" class="mrd-theme-swatch" data-theme="night" aria-label="暗夜模式" title="夜间">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79Z"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- 排版设置面板（参考截图 2） -->
+  <div class="mrd-sheet" data-sheet="type">
+    <div class="mrd-capsule">
+      <span class="mrd-capsule-fill" id="mrd-font-fill"></span>
+      <span class="mrd-cap-end sm">A</span>
+      <div class="mrd-cap-track"><span class="mrd-cap-thumb" id="mrd-font-thumb">18</span></div>
+      <span class="mrd-cap-end lg">A</span>
+      <input type="range" id="mrd-font-range" min="14" max="26" step="1" value="18" aria-label="字号">
+    </div>
+    <div class="mrd-slider-grid">
+      <div class="mrd-capsule">
+        <span class="mrd-capsule-fill" id="mrd-margin-fill"></span>
+        <span class="mrd-cap-end txt">小</span>
+        <div class="mrd-cap-track"><span class="mrd-cap-thumb" id="mrd-margin-thumb">边距</span></div>
+        <span class="mrd-cap-end txt">大</span>
+        <input type="range" id="mrd-margin-range" min="0" max="3" step="1" value="1" aria-label="页边距">
+      </div>
+      <div class="mrd-capsule">
+        <span class="mrd-capsule-fill" id="mrd-line-fill"></span>
+        <span class="mrd-cap-end txt">紧</span>
+        <div class="mrd-cap-track"><span class="mrd-cap-thumb" id="mrd-line-thumb">行距</span></div>
+        <span class="mrd-cap-end txt">松</span>
+        <input type="range" id="mrd-line-range" min="0" max="2" step="1" value="1" aria-label="行距">
+      </div>
+    </div>
+    <div class="mrd-pill-row">
+      <button type="button" class="mrd-pill-btn" id="mrd-font-family-btn"><span id="mrd-font-family-label">衬线体</span><span class="chev">›</span></button>
+      <button type="button" class="mrd-pill-btn" id="mrd-indent-btn"><span id="mrd-indent-label">首行缩进</span></button>
+      <button type="button" class="mrd-pill-btn" id="mrd-pagemode-btn"><span id="mrd-pagemode-label">上下滑动</span><span class="chev">›</span></button>
+    </div>
+  </div>
+
+  <!-- 底部 5-Tab 图标栏 -->
+  <div class="mrd-bar">
+    <button type="button" class="mrd-tab" id="mrd-tab-toc" aria-label="目录" title="目录">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
+    <button type="button" class="mrd-tab" data-tab="progress" aria-label="章节进度" title="进度">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polygon points="10 14 12 8 16 10 14 16 10 14"/></svg>
+    </button>
+    <button type="button" class="mrd-tab" data-tab="novel" id="mrd-tab-novel" aria-label="小说模式" title="人物">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="5"/><path d="M3 12h3M18 12h3"/></svg>
+    </button>
+    <button type="button" class="mrd-tab" data-tab="theme" aria-label="亮度与主题" title="主题">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+    </button>
+    <button type="button" class="mrd-tab" data-tab="type" aria-label="排版设置" title="排版">
+      <span class="mrd-aa" aria-hidden="true">A</span>
+    </button>
+  </div>
+</div>
 
 <script>
-// 阅读设置：主题（日间/纸张/护眼/夜间）、字号、行距，保存在 localStorage
+// 阅读设置：主题（日间/纸张/护眼/夜间）、字号、行距、边距、字体、首行缩进、亮度、翻页方式，保存在 localStorage
 (function () {
   const KEY = "reader3-reading-settings";
   const THEMES = ["day", "sepia", "green", "night"];
   const LINES = [1.6, 1.8, 2.1];
+  const MARGINS = [12, 18, 28, 36];
   const FONT_MIN = 14, FONT_MAX = 26, FONT_DEFAULT = 18;
+  const BRIGHT_MIN = 40, BRIGHT_MAX = 100;
 
   function readSettings() {
     let raw = {};
@@ -1332,22 +1725,104 @@
       font: Math.min(FONT_MAX, Math.max(FONT_MIN, parseInt(raw.font, 10) || FONT_DEFAULT)),
       line: LINES.indexOf(Number(raw.line)) >= 0 ? Number(raw.line) : 1.8,
       pageMode: raw.pageMode === "page" ? "page" : "scroll",
+      margin: MARGINS.indexOf(Number(raw.margin)) >= 0 ? Number(raw.margin) : 18,
+      fontFamily: raw.fontFamily === "sans" ? "sans" : "serif",
+      indent: raw.indent !== false,
+      brightness: Math.min(BRIGHT_MAX, Math.max(BRIGHT_MIN, parseInt(raw.brightness, 10) || 100)),
     };
   }
 
   let settings = readSettings();
   const panel = document.getElementById("reading-settings");
+  const dimOverlay = document.getElementById("reader-dim-overlay");
+
+  function positionCapsule(fillId, thumbId, pct) {
+    const clamped = Math.max(0, Math.min(100, pct));
+    const thumb = document.getElementById(thumbId);
+    const fill = document.getElementById(fillId);
+    if (thumb) {
+      // 在 .mrd-cap-track 内按 left: p%, translateX(-p%) 精准贴合两端，绝不越界或遮挡两端文字
+      thumb.style.left = clamped + "%";
+      thumb.style.transform = "translateX(" + (-clamped) + "%)";
+      if (fill && thumb.parentElement && thumb.parentElement.parentElement) {
+        const capRect = thumb.parentElement.parentElement.getBoundingClientRect();
+        const thRect = thumb.getBoundingClientRect();
+        if (capRect.width > 0 && thRect.width > 0) {
+          const centerX = thRect.left - capRect.left + thRect.width / 2;
+          fill.style.width = Math.max(0, Math.min(100, (centerX / capRect.width) * 100)) + "%";
+          return;
+        }
+      }
+    }
+    if (fill) fill.style.width = clamped + "%";
+  }
+
+  window.reader3RefreshCapsules = function () {
+    positionCapsule("mrd-font-fill", "mrd-font-thumb", ((settings.font - FONT_MIN) / (FONT_MAX - FONT_MIN)) * 100);
+    const marginIdx = Math.max(0, MARGINS.indexOf(settings.margin));
+    positionCapsule("mrd-margin-fill", "mrd-margin-thumb", (marginIdx / (MARGINS.length - 1)) * 100);
+    const lineIdx = Math.max(0, LINES.indexOf(settings.line));
+    positionCapsule("mrd-line-fill", "mrd-line-thumb", (lineIdx / (LINES.length - 1)) * 100);
+    positionCapsule("mrd-bright-fill", "mrd-bright-thumb", ((settings.brightness - BRIGHT_MIN) / (BRIGHT_MAX - BRIGHT_MIN)) * 100);
+  };
 
   function apply() {
     const root = document.documentElement;
     root.setAttribute("data-theme", settings.theme);
     root.setAttribute("data-page-mode", settings.pageMode);
+    root.setAttribute("data-font-family", settings.fontFamily);
+    root.setAttribute("data-indent", settings.indent ? "on" : "off");
     root.style.setProperty("--reader-font-size", settings.font + "px");
     root.style.setProperty("--reader-line-height", String(settings.line));
+    root.style.setProperty("--reader-pad-x", settings.margin + "px");
+    if (dimOverlay) {
+      document.documentElement.style.setProperty("--reader-dim-opacity", String(((100 - settings.brightness) / 60 * 0.55).toFixed(3)));
+    }
+
+    // 同步桌面端面板
     document.querySelectorAll(".rs-theme").forEach(b => b.classList.toggle("active", b.dataset.theme === settings.theme));
     document.querySelectorAll(".rs-line").forEach(b => b.classList.toggle("active", Number(b.dataset.line) === settings.line));
     document.querySelectorAll(".rs-pm").forEach(b => b.classList.toggle("active", b.dataset.pagemode === settings.pageMode));
-    document.getElementById("rs-font-val").textContent = settings.font + "px";
+    const fontValEl = document.getElementById("rs-font-val");
+    if (fontValEl) fontValEl.textContent = settings.font + "px";
+
+    // 同步手机端微信读书风格底部面板
+    document.querySelectorAll(".mrd-theme-swatch").forEach(b => {
+      const active = b.dataset.theme === settings.theme;
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-pressed", active ? "true" : "false");
+    });
+
+    const mFontRange = document.getElementById("mrd-font-range");
+    const mFontThumb = document.getElementById("mrd-font-thumb");
+    if (mFontRange) mFontRange.value = String(settings.font);
+    if (mFontThumb) mFontThumb.textContent = String(settings.font);
+    positionCapsule("mrd-font-fill", "mrd-font-thumb", ((settings.font - FONT_MIN) / (FONT_MAX - FONT_MIN)) * 100);
+
+    const marginIdx = Math.max(0, MARGINS.indexOf(settings.margin));
+    const mMarginRange = document.getElementById("mrd-margin-range");
+    if (mMarginRange) mMarginRange.value = String(marginIdx);
+    positionCapsule("mrd-margin-fill", "mrd-margin-thumb", (marginIdx / (MARGINS.length - 1)) * 100);
+
+    const lineIdx = Math.max(0, LINES.indexOf(settings.line));
+    const mLineRange = document.getElementById("mrd-line-range");
+    if (mLineRange) mLineRange.value = String(lineIdx);
+    positionCapsule("mrd-line-fill", "mrd-line-thumb", (lineIdx / (LINES.length - 1)) * 100);
+
+    const mBrightRange = document.getElementById("mrd-bright-range");
+    const mBrightVal = document.getElementById("mrd-bright-val");
+    if (mBrightRange) mBrightRange.value = String(settings.brightness);
+    if (mBrightVal) mBrightVal.textContent = settings.brightness + "%";
+    positionCapsule("mrd-bright-fill", "mrd-bright-thumb", ((settings.brightness - BRIGHT_MIN) / (BRIGHT_MAX - BRIGHT_MIN)) * 100);
+
+    const ffLabel = document.getElementById("mrd-font-family-label");
+    if (ffLabel) ffLabel.textContent = settings.fontFamily === "sans" ? "黑体" : "衬线体";
+    const indentBtn = document.getElementById("mrd-indent-btn");
+    const indentLabel = document.getElementById("mrd-indent-label");
+    if (indentBtn) indentBtn.classList.toggle("active", settings.indent);
+    if (indentLabel) indentLabel.textContent = settings.indent ? "缩进 · 开" : "缩进 · 关";
+    const pmLabel = document.getElementById("mrd-pagemode-label");
+    if (pmLabel) pmLabel.textContent = settings.pageMode === "page" ? "书籍翻页" : "上下滑动";
   }
 
   function persist() {
@@ -1355,6 +1830,10 @@
       localStorage.setItem(KEY, JSON.stringify(settings));
       localStorage.setItem("reader3-ui-updated-at", String(Date.now()));
     } catch (e) { /* 隐私模式下忽略 */ }
+  }
+
+  function syncLayout(keepRatio) {
+    if (typeof window.reader3SyncPageMode === "function") window.reader3SyncPageMode(keepRatio);
   }
 
   apply();
@@ -1369,8 +1848,7 @@
     btn.addEventListener("click", () => {
       const r = typeof window.reader3GetRatio === "function" ? window.reader3GetRatio() : null;
       settings = Object.assign({}, settings, { line: Number(btn.dataset.line) });
-      apply(); persist();
-      if (typeof window.reader3SyncPageMode === "function") window.reader3SyncPageMode(r);
+      apply(); persist(); syncLayout(r);
     });
   });
   panel.querySelectorAll(".rs-pm").forEach(btn => {
@@ -1379,22 +1857,91 @@
       if (nextMode === settings.pageMode) return;
       const r = typeof window.reader3GetRatio === "function" ? window.reader3GetRatio() : 0;
       settings = Object.assign({}, settings, { pageMode: nextMode });
-      apply(); persist();
-      if (typeof window.reader3SyncPageMode === "function") window.reader3SyncPageMode(r);
+      apply(); persist(); syncLayout(r);
     });
   });
   document.getElementById("rs-font-down").addEventListener("click", () => {
     const r = typeof window.reader3GetRatio === "function" ? window.reader3GetRatio() : null;
     settings = Object.assign({}, settings, { font: Math.max(FONT_MIN, settings.font - 1) });
-    apply(); persist();
-    if (typeof window.reader3SyncPageMode === "function") window.reader3SyncPageMode(r);
+    apply(); persist(); syncLayout(r);
   });
   document.getElementById("rs-font-up").addEventListener("click", () => {
     const r = typeof window.reader3GetRatio === "function" ? window.reader3GetRatio() : null;
     settings = Object.assign({}, settings, { font: Math.min(FONT_MAX, settings.font + 1) });
-    apply(); persist();
-    if (typeof window.reader3SyncPageMode === "function") window.reader3SyncPageMode(r);
+    apply(); persist(); syncLayout(r);
   });
+
+  // 手机端面板控件绑定
+  document.querySelectorAll(".mrd-theme-swatch").forEach(btn => {
+    btn.addEventListener("click", () => {
+      settings = Object.assign({}, settings, { theme: btn.dataset.theme });
+      apply(); persist();
+    });
+  });
+  const mFontRange = document.getElementById("mrd-font-range");
+  if (mFontRange) {
+    mFontRange.addEventListener("input", () => {
+      const nextFont = Math.min(FONT_MAX, Math.max(FONT_MIN, parseInt(mFontRange.value, 10) || FONT_DEFAULT));
+      if (nextFont === settings.font) return;
+      const r = typeof window.reader3GetRatio === "function" ? window.reader3GetRatio() : null;
+      settings = Object.assign({}, settings, { font: nextFont });
+      apply(); persist(); syncLayout(r);
+    });
+  }
+  const mMarginRange = document.getElementById("mrd-margin-range");
+  if (mMarginRange) {
+    mMarginRange.addEventListener("input", () => {
+      const idx = Math.max(0, Math.min(MARGINS.length - 1, parseInt(mMarginRange.value, 10) || 0));
+      const nextMargin = MARGINS[idx];
+      if (nextMargin === settings.margin) return;
+      const r = typeof window.reader3GetRatio === "function" ? window.reader3GetRatio() : null;
+      settings = Object.assign({}, settings, { margin: nextMargin });
+      apply(); persist(); syncLayout(r);
+    });
+  }
+  const mLineRange = document.getElementById("mrd-line-range");
+  if (mLineRange) {
+    mLineRange.addEventListener("input", () => {
+      const idx = Math.max(0, Math.min(LINES.length - 1, parseInt(mLineRange.value, 10) || 0));
+      const nextLine = LINES[idx];
+      if (nextLine === settings.line) return;
+      const r = typeof window.reader3GetRatio === "function" ? window.reader3GetRatio() : null;
+      settings = Object.assign({}, settings, { line: nextLine });
+      apply(); persist(); syncLayout(r);
+    });
+  }
+  const mBrightRange = document.getElementById("mrd-bright-range");
+  if (mBrightRange) {
+    mBrightRange.addEventListener("input", () => {
+      const nextBright = Math.min(BRIGHT_MAX, Math.max(BRIGHT_MIN, parseInt(mBrightRange.value, 10) || 100));
+      settings = Object.assign({}, settings, { brightness: nextBright });
+      apply(); persist();
+    });
+  }
+  const mFontFamBtn = document.getElementById("mrd-font-family-btn");
+  if (mFontFamBtn) {
+    mFontFamBtn.addEventListener("click", () => {
+      const r = typeof window.reader3GetRatio === "function" ? window.reader3GetRatio() : null;
+      settings = Object.assign({}, settings, { fontFamily: settings.fontFamily === "sans" ? "serif" : "sans" });
+      apply(); persist(); syncLayout(r);
+    });
+  }
+  const mIndentBtn = document.getElementById("mrd-indent-btn");
+  if (mIndentBtn) {
+    mIndentBtn.addEventListener("click", () => {
+      const r = typeof window.reader3GetRatio === "function" ? window.reader3GetRatio() : null;
+      settings = Object.assign({}, settings, { indent: !settings.indent });
+      apply(); persist(); syncLayout(r);
+    });
+  }
+  const mPageModeBtn = document.getElementById("mrd-pagemode-btn");
+  if (mPageModeBtn) {
+    mPageModeBtn.addEventListener("click", () => {
+      const r = typeof window.reader3GetRatio === "function" ? window.reader3GetRatio() : 0;
+      settings = Object.assign({}, settings, { pageMode: settings.pageMode === "page" ? "scroll" : "page" });
+      apply(); persist(); syncLayout(r);
+    });
+  }
 
   // ---------- 摸鱼模式：开一个置顶透明小窗，只显示一句 ----------
   const MINI_KEY = "reader3-mini-settings";
@@ -1910,6 +2457,25 @@
     if (qnChapterPctEl) qnChapterPctEl.textContent = chapterPct + "%";
     if (qnBookPctEl) qnBookPctEl.textContent = bookPct + "%";
     if (qnBarFillEl) qnBarFillEl.style.width = bookPct + "%";
+    const mChPct = document.getElementById("mrd-chapter-pct");
+    const mBkPct = document.getElementById("mrd-book-pct");
+    if (mChPct) mChPct.textContent = chapterPct + "%";
+    if (mBkPct) mBkPct.textContent = bookPct + "%";
+    const mProgRange = document.getElementById("mrd-prog-range");
+    const mProgThumb = document.getElementById("mrd-prog-thumb");
+    const mProgFill = document.getElementById("mrd-prog-fill");
+    if (mProgRange && !mProgRange.dataset.dragging) {
+      mProgRange.value = String(CURRENT_CHAPTER);
+      const maxIdx = Math.max(1, TOTAL_CHAPTERS - 1);
+      const pct = TOTAL_CHAPTERS > 1 ? (CURRENT_CHAPTER / maxIdx) * 100 : 100;
+      const clamped = Math.max(0, Math.min(100, pct));
+      if (mProgThumb) {
+        mProgThumb.style.left = clamped + "%";
+        mProgThumb.style.transform = "translateX(" + (-clamped) + "%)";
+        mProgThumb.textContent = (CURRENT_CHAPTER + 1) + " / " + TOTAL_CHAPTERS;
+      }
+      if (mProgFill) mProgFill.style.width = clamped + "%";
+    }
   }
 
   let rafPending = false;
@@ -2125,14 +2691,52 @@
     });
   }
 
-  // ---------- 点击正文弹出快速翻页面板 ----------
+  // ---------- 点击正文弹出快速翻页面板 / 手机端微信读书风格底部工具栏 ----------
   const quickNav = document.getElementById("quick-nav");
+  const mobileDock = document.getElementById("mobile-reader-dock");
   const contentEl = document.querySelector(".book-content");
-  function setQuickNav(open) {
+  let activeMobileSheet = "";
+
+  function isMobileDockMode() {
+    return window.innerWidth <= 720 && !!mobileDock;
+  }
+  function isQuickNavOpen() {
+    if (isMobileDockMode()) return mobileDock.classList.contains("open");
+    return !!quickNav && quickNav.classList.contains("open");
+  }
+  function setMobileSheet(name) {
+    if (!mobileDock) return;
+    activeMobileSheet = name || "";
+    mobileDock.querySelectorAll(".mrd-sheet").forEach(sh => {
+      sh.classList.toggle("active", sh.dataset.sheet === activeMobileSheet);
+    });
+    mobileDock.querySelectorAll(".mrd-tab[data-tab]").forEach(btn => {
+      btn.classList.toggle("active", btn.dataset.tab === activeMobileSheet);
+    });
+    if (typeof window.reader3RefreshCapsules === "function") {
+      requestAnimationFrame(window.reader3RefreshCapsules);
+    }
+  }
+  function setQuickNav(open, sheetName) {
+    const topToggle = document.getElementById("quick-nav-toggle");
+    if (isMobileDockMode()) {
+      if (quickNav) { quickNav.classList.remove("open"); quickNav.setAttribute("aria-hidden", "true"); }
+      mobileDock.classList.toggle("open", open);
+      mobileDock.setAttribute("aria-hidden", open ? "false" : "true");
+      if (open) {
+        if (sheetName !== undefined) setMobileSheet(sheetName);
+        else setMobileSheet("");
+        updateProgress();
+      } else {
+        setMobileSheet("");
+      }
+      if (topToggle) topToggle.setAttribute("aria-expanded", open ? "true" : "false");
+      return;
+    }
+    if (mobileDock) { mobileDock.classList.remove("open"); mobileDock.setAttribute("aria-hidden", "true"); setMobileSheet(""); }
     if (!quickNav) return;
     quickNav.classList.toggle("open", open);
     quickNav.setAttribute("aria-hidden", open ? "false" : "true");
-    const topToggle = document.getElementById("quick-nav-toggle");
     if (topToggle) topToggle.setAttribute("aria-expanded", open ? "true" : "false");
     if (open) updateProgress();
   }
@@ -2140,8 +2744,61 @@
   if (quickNavToggle) {
     quickNavToggle.addEventListener("click", (e) => {
       e.stopPropagation();
-      setQuickNav(!quickNav.classList.contains("open"));
+      if (isMobileDockMode()) {
+        if (mobileDock.classList.contains("open") && activeMobileSheet === "type") {
+          setQuickNav(false);
+        } else {
+          setQuickNav(true, "type");
+        }
+        return;
+      }
+      setQuickNav(!isQuickNavOpen());
     });
+  }
+  if (mobileDock) {
+    const mTocBtn = document.getElementById("mrd-tab-toc");
+    if (mTocBtn) {
+      mTocBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        setQuickNav(false);
+        if (typeof setSidebarOpen === "function") setSidebarOpen(true);
+      });
+    }
+    mobileDock.querySelectorAll(".mrd-tab[data-tab]").forEach(btn => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const target = btn.dataset.tab;
+        setMobileSheet(activeMobileSheet === target ? "" : target);
+        if (target === "progress") updateProgress();
+      });
+    });
+    const mProgRange = document.getElementById("mrd-prog-range");
+    const mProgThumb = document.getElementById("mrd-prog-thumb");
+    const mProgFill = document.getElementById("mrd-prog-fill");
+    if (mProgRange) {
+      const updateDragVisual = () => {
+        const idx = Math.max(0, Math.min(Math.max(0, TOTAL_CHAPTERS - 1), parseInt(mProgRange.value, 10) || 0));
+        const pct = TOTAL_CHAPTERS > 1 ? (idx / (TOTAL_CHAPTERS - 1)) * 100 : 100;
+        const clamped = Math.max(0, Math.min(100, pct));
+        if (mProgThumb) {
+          mProgThumb.style.left = clamped + "%";
+          mProgThumb.style.transform = "translateX(" + (-clamped) + "%)";
+          mProgThumb.textContent = (idx + 1) + " / " + TOTAL_CHAPTERS;
+        }
+        if (mProgFill) mProgFill.style.width = clamped + "%";
+      };
+      mProgRange.addEventListener("input", () => {
+        mProgRange.dataset.dragging = "1";
+        updateDragVisual();
+      });
+      mProgRange.addEventListener("change", () => {
+        delete mProgRange.dataset.dragging;
+        const idx = Math.max(0, Math.min(Math.max(0, TOTAL_CHAPTERS - 1), parseInt(mProgRange.value, 10) || 0));
+        if (idx !== CURRENT_CHAPTER) {
+          location.href = "/read/" + encodeURIComponent(BOOK_ID) + "/" + idx;
+        }
+      });
+    }
   }
 
   // ---------- 章节标题去重与字数 ----------
@@ -2181,11 +2838,11 @@
   if (quickNav && main) {
     main.addEventListener("click", (e) => {
       // 链接、角色名有各自的点击行为；选中文字时不要弹出
-      if (e.target.closest("a, .char-mention, #quick-nav")) return;
+      if (e.target.closest("a, .char-mention, #quick-nav, #mobile-reader-dock")) return;
       const sel = window.getSelection();
       if (sel && !sel.isCollapsed) return;
       if (isPageMode()) {
-        if (quickNav.classList.contains("open")) {
+        if (isQuickNavOpen()) {
           setQuickNav(false);
           return;
         }
@@ -2200,31 +2857,190 @@
         }
         return;
       }
-      setQuickNav(!quickNav.classList.contains("open"));
+      setQuickNav(!isQuickNavOpen());
     });
     document.addEventListener("click", (e) => {
       if (quickNav.contains(e.target)) return;
+      if (mobileDock && mobileDock.contains(e.target)) return;
       if (e.target.closest && e.target.closest("#main")) return;
       setQuickNav(false);
     });
     main.addEventListener("scroll", () => setQuickNav(false), { passive: true });
   }
 
-  // 书籍翻页模式：触屏左右滑动 + 鼠标滚轮翻页
-  let touchStartX = 0, touchStartY = 0;
-  main.addEventListener("touchstart", (e) => {
-    if (!isPageMode() || e.touches.length !== 1) return;
-    touchStartX = e.touches[0].clientX;
-    touchStartY = e.touches[0].clientY;
-  }, { passive: true });
-  main.addEventListener("touchend", (e) => {
-    if (!isPageMode() || e.changedTouches.length !== 1) return;
-    const dx = e.changedTouches[0].clientX - touchStartX;
-    const dy = e.changedTouches[0].clientY - touchStartY;
-    if (Math.abs(dx) > 42 && Math.abs(dx) > Math.abs(dy) * 1.2) {
-      setQuickNav(false);
-      goToPage(dx < 0 ? currentPage + 1 : currentPage - 1);
+  // 触屏翻页与手机端章首/章末滑动切章（兼容滚动模式与书籍翻页模式）
+  const edgeHintEl = document.getElementById("chapter-edge-hint");
+  const EDGE_SWIPE_Y = 56;
+  const EDGE_SWIPE_X = 52;
+  const EDGE_MIN_HINT = 18;
+  let edgeNavLock = false;
+  let swipeState = null;
+
+  function isMobileSwipeEnv() {
+    return window.innerWidth <= 720 ||
+      (window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+  }
+  function hideEdgeHint() {
+    if (!edgeHintEl) return;
+    edgeHintEl.classList.remove("show", "ready", "pos-top", "pos-bottom");
+  }
+  function showEdgeHint(text, pos, ready) {
+    if (!edgeHintEl) return;
+    edgeHintEl.textContent = text;
+    edgeHintEl.classList.toggle("pos-top", pos === "top");
+    edgeHintEl.classList.toggle("pos-bottom", pos !== "top");
+    edgeHintEl.classList.toggle("ready", !!ready);
+    edgeHintEl.classList.add("show");
+  }
+  function goChapter(dir) {
+    if (edgeNavLock) return;
+    if (dir > 0) {
+      if (NEXT_IDX === null || NEXT_IDX === undefined) {
+        toast("已经是最后一章");
+        return;
+      }
+      edgeNavLock = true;
+      location.href = "/read/" + encodeURIComponent(BOOK_ID) + "/" + NEXT_IDX;
+    } else {
+      if (PREV_IDX === null || PREV_IDX === undefined) {
+        toast("已经是第一章");
+        return;
+      }
+      edgeNavLock = true;
+      location.href = "/read/" + encodeURIComponent(BOOK_ID) + "/" + PREV_IDX + "?at=end";
     }
+  }
+  function resolveEdgeSwipe(dx, dy, state) {
+    if (!state) return null;
+    const absX = Math.abs(dx), absY = Math.abs(dy);
+    const pageMode = isPageMode();
+    if (pageMode) {
+      // 翻页模式：任意页支持左右滑翻页/跨章；手机端首页下滑/末页上滑直接切章
+      if (absX > 42 && absX > absY * 1.2) {
+        return { kind: "page", delta: dx < 0 ? 1 : -1, ready: true, hint: "", pos: "bottom" };
+      }
+      if (isMobileSwipeEnv() && absY > EDGE_MIN_HINT && absY > absX * 1.2) {
+        if (dy < 0 && state.startedAtLastPage) {
+          const hasNext = NEXT_IDX !== null && NEXT_IDX !== undefined;
+          const ready = absY >= EDGE_SWIPE_Y;
+          return {
+            kind: "chapter", dir: 1, ready, pos: "bottom",
+            hint: hasNext ? (ready ? "松开进入下一章" : "继续上滑进入下一章") : "已经是最后一章"
+          };
+        }
+        if (dy > 0 && state.startedAtFirstPage) {
+          const hasPrev = PREV_IDX !== null && PREV_IDX !== undefined;
+          const ready = absY >= EDGE_SWIPE_Y;
+          return {
+            kind: "chapter", dir: -1, ready, pos: "top",
+            hint: hasPrev ? (ready ? "松开进入上一章" : "继续下滑进入上一章") : "已经是第一章"
+          };
+        }
+      }
+      return null;
+    }
+
+    // 滚动模式（仅手机端）：到达章首/章末后支持上下滑与左右滑切章
+    if (!isMobileSwipeEnv()) return null;
+    const maxScroll = Math.max(0, main.scrollHeight - main.clientHeight);
+    const nowAtTop = main.scrollTop <= 6;
+    const nowAtBottom = maxScroll <= 2 || main.scrollTop >= maxScroll - 6;
+    const atBottomEdge = state.startedAtBottom && nowAtBottom;
+    const atTopEdge = state.startedAtTop && nowAtTop;
+
+    if (absY > EDGE_MIN_HINT && absY > absX * 1.2) {
+      if (dy < 0 && atBottomEdge) {
+        const hasNext = NEXT_IDX !== null && NEXT_IDX !== undefined;
+        const ready = absY >= EDGE_SWIPE_Y;
+        return {
+          kind: "chapter", dir: 1, ready, pos: "bottom",
+          hint: hasNext ? (ready ? "松开进入下一章" : "继续上滑进入下一章") : "已经是最后一章"
+        };
+      }
+      if (dy > 0 && atTopEdge) {
+        const hasPrev = PREV_IDX !== null && PREV_IDX !== undefined;
+        const ready = absY >= EDGE_SWIPE_Y;
+        return {
+          kind: "chapter", dir: -1, ready, pos: "top",
+          hint: hasPrev ? (ready ? "松开进入上一章" : "继续下滑进入上一章") : "已经是第一章"
+        };
+      }
+    } else if (absX > EDGE_MIN_HINT && absX > absY * 1.25 && (atBottomEdge || atTopEdge)) {
+      // 避开屏幕最边缘的系统返回手势区域
+      if (state.startX < 20 || state.startX > window.innerWidth - 20) return null;
+      const dir = dx < 0 ? 1 : -1;
+      const hasTarget = dir > 0
+        ? (NEXT_IDX !== null && NEXT_IDX !== undefined)
+        : (PREV_IDX !== null && PREV_IDX !== undefined);
+      const ready = absX >= EDGE_SWIPE_X;
+      const pos = atBottomEdge ? "bottom" : "top";
+      const hint = hasTarget
+        ? (ready
+            ? (dir > 0 ? "松开进入下一章" : "松开进入上一章")
+            : (dir > 0 ? "继续左滑进入下一章" : "继续右滑进入上一章"))
+        : (dir > 0 ? "已经是最后一章" : "已经是第一章");
+      return { kind: "chapter", dir, ready, pos, hint };
+    }
+    return null;
+  }
+
+  main.addEventListener("touchstart", (e) => {
+    hideEdgeHint();
+    swipeState = null;
+    if (edgeNavLock || e.touches.length !== 1 || overlayOpen()) return;
+    if (e.target && e.target.closest && e.target.closest(
+      "#sidebar, #companion-panel, #quick-nav, #mobile-reader-dock, #reading-settings, #graph-overlay, #char-popup, #mini-dialog, button, a, input, select, textarea"
+    )) return;
+    const sel = window.getSelection ? String(window.getSelection() || "") : "";
+    if (sel.trim()) return;
+    const maxScroll = Math.max(0, main.scrollHeight - main.clientHeight);
+    swipeState = {
+      startX: e.touches[0].clientX,
+      startY: e.touches[0].clientY,
+      startedAtTop: main.scrollTop <= 6,
+      startedAtBottom: maxScroll <= 2 || main.scrollTop >= maxScroll - 6,
+      startedAtFirstPage: currentPage <= 0,
+      startedAtLastPage: currentPage >= totalPages - 1,
+    };
+  }, { passive: true });
+
+  main.addEventListener("touchmove", (e) => {
+    if (!swipeState || e.touches.length !== 1) return;
+    const dx = e.touches[0].clientX - swipeState.startX;
+    const dy = e.touches[0].clientY - swipeState.startY;
+    const action = resolveEdgeSwipe(dx, dy, swipeState);
+    if (action && action.kind === "chapter" && action.hint) {
+      showEdgeHint(action.hint, action.pos, action.ready && (
+        action.dir > 0
+          ? (NEXT_IDX !== null && NEXT_IDX !== undefined)
+          : (PREV_IDX !== null && PREV_IDX !== undefined)
+      ));
+    } else {
+      hideEdgeHint();
+    }
+  }, { passive: true });
+
+  main.addEventListener("touchend", (e) => {
+    const state = swipeState;
+    swipeState = null;
+    hideEdgeHint();
+    if (!state || edgeNavLock || e.changedTouches.length !== 1) return;
+    const dx = e.changedTouches[0].clientX - state.startX;
+    const dy = e.changedTouches[0].clientY - state.startY;
+    const action = resolveEdgeSwipe(dx, dy, state);
+    if (!action) return;
+    if (action.kind === "page") {
+      setQuickNav(false);
+      goToPage(currentPage + action.delta);
+    } else if (action.kind === "chapter" && action.ready) {
+      setQuickNav(false);
+      goChapter(action.dir);
+    }
+  }, { passive: true });
+
+  main.addEventListener("touchcancel", () => {
+    swipeState = null;
+    hideEdgeHint();
   }, { passive: true });
 
   let wheelCooldown = 0;
@@ -2253,6 +3069,7 @@
   }
   function overlayOpen() {
     return (quickNav && quickNav.classList.contains("open")) ||
+      (mobileDock && mobileDock.classList.contains("open")) ||
       document.body.classList.contains("sidebar-open") ||
       isShown(document.getElementById("graph-overlay")) ||
       isShown(document.getElementById("char-popup"));
@@ -3382,6 +4199,9 @@
   // ---------- 模式切换（小说模式开关 vs 人物面板开关解耦） ----------
   const qnNovelBtn = document.getElementById("qn-novel-toggle");
   const qnPanelBtn = document.getElementById("qn-panel-open");
+  const mrdNovelBtn = document.getElementById("mrd-novel-toggle");
+  const mrdPanelBtn = document.getElementById("mrd-panel-open");
+  const mrdNovelTab = document.getElementById("mrd-tab-novel");
 
   function setPanelOpen(open) {
     if (open) {
@@ -3392,10 +4212,12 @@
       }
       document.body.classList.add("panel-open");
       if (qnPanelBtn) qnPanelBtn.classList.add("active");
+      if (mrdPanelBtn) mrdPanelBtn.classList.add("active");
       if (companionState) renderPanel();
     } else {
       document.body.classList.remove("panel-open");
       if (qnPanelBtn) qnPanelBtn.classList.remove("active");
+      if (mrdPanelBtn) mrdPanelBtn.classList.remove("active");
     }
   }
 
@@ -3404,6 +4226,8 @@
       document.body.classList.add("novel-mode");
       toggle.classList.add("active");
       if (qnNovelBtn) { qnNovelBtn.classList.add("active"); qnNovelBtn.setAttribute("aria-pressed", "true"); }
+      if (mrdNovelBtn) { mrdNovelBtn.classList.add("active"); mrdNovelBtn.setAttribute("aria-pressed", "true"); }
+      if (mrdNovelTab) mrdNovelTab.classList.add("dot-on");
       localStorage.setItem("reader3-novel-mode", "1");
       if (companionState) applyState();
       ensureAnalyzed(CURRENT_CHAPTER);
@@ -3412,6 +4236,8 @@
       document.body.classList.remove("novel-mode");
       toggle.classList.remove("active");
       if (qnNovelBtn) { qnNovelBtn.classList.remove("active"); qnNovelBtn.setAttribute("aria-pressed", "false"); }
+      if (mrdNovelBtn) { mrdNovelBtn.classList.remove("active"); mrdNovelBtn.setAttribute("aria-pressed", "false"); }
+      if (mrdNovelTab) mrdNovelTab.classList.remove("dot-on");
       localStorage.removeItem("reader3-novel-mode");
     }
   }
@@ -3443,6 +4269,26 @@
       if (next) {
         const qn = document.getElementById("quick-nav");
         if (qn) { qn.classList.remove("open"); qn.setAttribute("aria-hidden", "true"); }
+      }
+    });
+  }
+  if (mrdNovelBtn) {
+    mrdNovelBtn.addEventListener("click", () => setNovelMode(!document.body.classList.contains("novel-mode")));
+  }
+  if (mrdPanelBtn) {
+    mrdPanelBtn.addEventListener("click", () => {
+      const next = !document.body.classList.contains("panel-open");
+      setPanelOpen(next);
+      if (next) {
+        const md = document.getElementById("mobile-reader-dock");
+        if (md) {
+          md.classList.remove("open");
+          md.setAttribute("aria-hidden", "true");
+          md.querySelectorAll(".mrd-sheet.active").forEach(sh => sh.classList.remove("active"));
+          md.querySelectorAll(".mrd-tab.active").forEach(btn => btn.classList.remove("active"));
+        }
+        const topToggle = document.getElementById("quick-nav-toggle");
+        if (topToggle) topToggle.setAttribute("aria-expanded", "false");
       }
     });
   }
