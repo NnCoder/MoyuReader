@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.2.2 (2026-12-30)
+
+### 🐛 问题修复
+- 修复 Android 端下载更新包后因 `FileProvider` 根目录不匹配导致闪退、无法拉起系统安装器的问题（先拷贝至 `cacheDir/updates/` 并增加异常捕获与 Toast 提示）
+- 优化 Android 8+「安装未知应用」权限流程：跳转授权后返回应用自动继续拉起安装
+- 补充 `AndroidUpdaterBridge` 的 ProGuard/R8 保留规则，避免 Release 包裁剪 JS 桥接接口
+- `/api/app/check-update` 返回真实运行平台 `platform`，并在下载安装前增加跨平台 URL 与文件头魔数校验（Windows `MZ` / Android `PK\x03\x04`），防止模拟手机 UA 等场景误下载错包并退出应用
+
 ## v0.2.1 (2026-12-30)
 
 ### ✨ 新增与修复

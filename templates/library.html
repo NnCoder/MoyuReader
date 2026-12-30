@@ -2236,8 +2236,11 @@
                 document.getElementById("update-dialog-notes").textContent =
                     d.notes || "包含功能优化与问题修复，建议更新体验。";
                 var goBtn = document.getElementById("update-go-btn");
-                var isAndroid = /Android/i.test(navigator.userAgent || "");
-                var targetUrl = (isAndroid && d.apk_url) ? d.apk_url : (d.windows_url || d.release_url || "");
+                var isAndroid = d.platform ? (d.platform === "android") : /Android/i.test(navigator.userAgent || "");
+                var isWindows = d.platform ? (d.platform === "windows") : !isAndroid;
+                var targetUrl = isAndroid
+                    ? (d.apk_url || d.release_url || "")
+                    : (isWindows ? (d.windows_url || d.release_url || "") : (d.release_url || ""));
                 goBtn.onclick = function () {
                     if (!targetUrl) { location.href = "/settings#update-card"; return; }
                     var inTauri = !!(window.__TAURI_INTERNALS__ || window.__TAURI__ || window.MoyuAndroidUpdater);
@@ -2267,7 +2270,10 @@
                                     goBtn.disabled = false;
                                     goBtn.textContent = "立即安装";
                                     if (window.MoyuAndroidUpdater && window.MoyuAndroidUpdater.installApk) {
-                                        window.MoyuAndroidUpdater.installApk(st.file_path);
+                                        var ok = window.MoyuAndroidUpdater.installApk(st.file_path);
+                                        if (!ok) showToast("未能拉起系统安装器，请重试");
+                                    } else {
+                                        showToast("当前环境不支持自动安装 APK");
                                     }
                                 } else if (st.status === "error") {
                                     clearInterval(timer);

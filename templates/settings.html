@@ -2093,10 +2093,11 @@
         }
 
         function pickPlatformUrl(d) {
-            var isAndroid = /Android/i.test(navigator.userAgent || "");
-            if (isAndroid && d.apk_url) return d.apk_url;
-            if (!isAndroid && d.windows_url) return d.windows_url;
-            return d.apk_url || d.windows_url || d.release_url || "";
+            var isAndroid = d.platform ? (d.platform === "android") : /Android/i.test(navigator.userAgent || "");
+            var isWindows = d.platform ? (d.platform === "windows") : !isAndroid;
+            if (isAndroid) return d.apk_url || d.release_url || "";
+            if (isWindows) return d.windows_url || d.release_url || "";
+            return d.release_url || "";
         }
 
         function startInAppUpdate(url) {
@@ -2142,9 +2143,12 @@
                                     checkBtn.disabled = false;
                                     if (window.MoyuAndroidUpdater && window.MoyuAndroidUpdater.installApk) {
                                         showUpdateMsg("下载完成，正在拉起系统安装…", false);
-                                        window.MoyuAndroidUpdater.installApk(st.file_path);
+                                        var ok = window.MoyuAndroidUpdater.installApk(st.file_path);
+                                        if (!ok) {
+                                            showUpdateMsg("未能拉起系统安装器，请检查安装包或重试。", true);
+                                        }
                                     } else {
-                                        showUpdateMsg("APK 已下载，请点击确认安装。", false);
+                                        showUpdateMsg("APK 已下载，但当前环境不支持自动拉起安装。", true);
                                     }
                                 } else if (st.status === "error") {
                                     clearInterval(pollTimer);

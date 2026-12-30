@@ -712,6 +712,7 @@ fn fetch_latest_release() -> Result<Value, String> {
         let current = current_app_version();
         return Ok(json!({
             "ok": true,
+            "platform": std::env::consts::OS,
             "current_version": current,
             "latest_version": "",
             "has_update": false,
@@ -775,6 +776,7 @@ fn fetch_latest_release() -> Result<Value, String> {
 
     Ok(json!({
         "ok": true,
+        "platform": std::env::consts::OS,
         "current_version": current,
         "latest_version": latest,
         "has_update": has_update,
@@ -841,6 +843,29 @@ fn download_update_blocking(
         set_update_job(&slot, |j| {
             j.status = "error".to_string();
             j.error = "未找到当前平台的安装包下载地址".to_string();
+        });
+        return;
+    }
+
+    // 防止前端 UA 模拟（如桌面端 DevTools 手机模式）传入错误平台的安装包地址。
+    let url_path_lower = url
+        .split(['?', '#'])
+        .next()
+        .unwrap_or(&url)
+        .to_ascii_lowercase();
+    if cfg!(target_os = "windows") && url_path_lower.ends_with(".apk") {
+        set_update_job(&slot, |j| {
+            j.status = "error".to_string();
+            j.error = "当前为 Windows 客户端，无法安装 Android APK 安装包".to_string();
+        });
+        return;
+    }
+    if cfg!(target_os = "android")
+        && (url_path_lower.ends_with(".exe") || url_path_lower.ends_with(".msi"))
+    {
+        set_update_job(&slot, |j| {
+            j.status = "error".to_string();
+            j.error = "当前为 Android 客户端，无法安装 Windows 安装包".to_string();
         });
         return;
     }
@@ -944,6 +969,41 @@ fn download_update_blocking(
             set_update_job(&slot, |j| {
                 j.status = "error".to_string();
                 j.error = format!("保存安装包失败：{e} / {e2}");
+            });
+            return;
+        }
+    }
+
+    // 校验安装包文件头，避免误把错误页或跨平台包当作可执行安装包拉起后退出应用。
+    let header = std::fs::File::open(&dest_path)
+        .ok()
+        .and_then(|mut f| {
+            let mut magic = [0u8; 4];
+            f.read(&mut magic).ok().map(|n| (magic, n))
+        });
+    #[cfg(target_os = "windows")]
+    {
+        let valid_pe = matches!(header, Some((m, n)) if n >= 2 && m[0] == b'M' && m[1] == b'Z');
+        if !valid_pe {
+            let _ = std::fs::remove_file(&dest_path);
+            set_update_job(&slot, |j| {
+                j.status = "error".to_string();
+                j.error = "下载的文件不是有效的 Windows 安装包，已取消安装".to_string();
+            });
+            return;
+        }
+    }
+    #[cfg(target_os = "android")]
+    {
+        let valid_apk = matches!(
+            header,
+            Some((m, n)) if n == 4 && m == [b'P', b'K', 0x03, 0x04]
+        );
+        if !valid_apk {
+            let _ = std::fs::remove_file(&dest_path);
+            set_update_job(&slot, |j| {
+                j.status = "error".to_string();
+                j.error = "下载的文件不是有效的 APK 安装包，已取消安装".to_string();
             });
             return;
         }

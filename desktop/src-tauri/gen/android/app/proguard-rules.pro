@@ -12,6 +12,14 @@
 #   public *;
 #}
 
+# Keep JS bridge exposed to WebView for in-app Android APK updates
+-keep class com.cxt13.reader3.AndroidUpdaterBridge {
+    @android.webkit.JavascriptInterface <methods>;
+}
+-keepclassmembers class com.cxt13.reader3.AndroidUpdaterBridge {
+    public *;
+}
+
 # Uncomment this to preserve the line number information for
 # debugging stack traces.
 #-keepattributes SourceFile,LineNumberTable
