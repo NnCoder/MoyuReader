@@ -565,7 +565,7 @@
                 <label for="sync-provider">同步协议</label>
                 <select id="sync-provider">
                     <option value="s3">S3 兼容存储（AWS S3 / Cloudflare R2 / MinIO / 阿里云 OSS / 腾讯云 COS）</option>
-                    <option value="webdav">WebDAV（即将支持）</option>
+                    <option value="webdav">WebDAV（网盘 / 坚果云 / Nextcloud / NAS）</option>
                 </select>
 
                 <div class="option-row" style="margin-top: 14px;">
@@ -621,10 +621,18 @@
                     </div>
                 </div>
 
-                <div id="sync-panel-webdav" hidden style="margin-top: 14px;">
-                    <div class="note">
-                        WebDAV 协议适配器已在服务端接口层预留，将在后续版本中开放配置。当前请先选择「S3 兼容存储」。
-                    </div>
+                <div id="sync-panel-webdav" hidden>
+                    <label for="wd-endpoint">WebDAV 服务地址</label>
+                    <input type="url" id="wd-endpoint" spellcheck="false" placeholder="https://dav.cstcloud.cn/... 或 https://dav.jianguoyun.com/dav/">
+
+                    <label for="wd-username">用户名 / 账号</label>
+                    <input type="text" id="wd-username" spellcheck="false" placeholder="WebDAV 用户名">
+
+                    <label for="wd-password">密码 / 应用密码</label>
+                    <input type="password" id="wd-password" spellcheck="false" autocomplete="new-password" placeholder="留空表示保持当前密码不变">
+
+                    <label for="wd-prefix">存储路径前缀</label>
+                    <input type="text" id="wd-prefix" spellcheck="false" placeholder="moyureader/">
                 </div>
 
                 <div class="actions">
@@ -923,6 +931,10 @@
         var akEl = document.getElementById("s3-ak");
         var skEl = document.getElementById("s3-sk");
         var psEl = document.getElementById("s3-path-style");
+        var wdEpEl = document.getElementById("wd-endpoint");
+        var wdUserEl = document.getElementById("wd-username");
+        var wdPassEl = document.getElementById("wd-password");
+        var wdPfxEl = document.getElementById("wd-prefix");
         var dotEl = document.getElementById("sync-status-dot");
         var statusEl = document.getElementById("sync-status-text");
         var msgEl = document.getElementById("sync-message");
@@ -963,9 +975,18 @@
             skEl.value = "";
             skEl.placeholder = s3.secret_configured ? ("已保存（" + (s3.secret_masked || "****") + "），留空不修改") : "Secret Access Key";
             psEl.value = s3.path_style !== false ? "on" : "off";
+            var wd = st.webdav || {};
+            if (wdEpEl) wdEpEl.value = wd.endpoint || "";
+            if (wdUserEl) wdUserEl.value = wd.username || "";
+            if (wdPassEl) {
+                wdPassEl.value = "";
+                wdPassEl.placeholder = wd.password_configured ? ("已保存（" + (wd.password_masked || "****") + "），留空不修改") : "WebDAV 密码 / 应用密码";
+            }
+            if (wdPfxEl) wdPfxEl.value = wd.prefix || "moyureader/";
             dotEl.classList.toggle("ok", !!st.configured);
             if (st.configured) {
-                statusEl.textContent = "已配置 " + String(st.provider || "s3").toUpperCase() + "：Bucket " + (s3.bucket || "") + (st.auto_sync ? " · 自动同步已开启" : "");
+                var targetDesc = st.provider === "webdav" ? (wd.endpoint || "WebDAV") : ("Bucket " + (s3.bucket || ""));
+                statusEl.textContent = "已配置 " + String(st.provider || "s3").toUpperCase() + "：" + targetDesc + (st.auto_sync ? " · 自动同步已开启" : "");
             } else {
                 statusEl.textContent = "未完成同步配置。请填写参数并点击保存。";
             }
@@ -1066,9 +1087,15 @@
                     prefix: pfxEl.value.trim(),
                     access_key: akEl.value.trim(),
                     path_style: psEl.value === "on"
+                },
+                webdav: {
+                    endpoint: wdEpEl ? wdEpEl.value.trim() : "",
+                    username: wdUserEl ? wdUserEl.value.trim() : "",
+                    prefix: wdPfxEl ? wdPfxEl.value.trim() : "moyureader/"
                 }
             };
             if (skEl.value.trim()) payload.s3.secret_key = skEl.value.trim();
+            if (wdPassEl && wdPassEl.value.trim()) payload.webdav.password = wdPassEl.value.trim();
             return fetch("/api/settings/sync", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },

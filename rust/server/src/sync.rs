@@ -29,6 +29,7 @@ use crate::book::books_dir;
 use crate::companion;
 use crate::s3_client::{S3Backend, SyncBackend};
 use crate::settings;
+use crate::webdav_client::WebDavBackend;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct PositionEntry {
@@ -170,7 +171,12 @@ fn build_backend(root: &Path) -> Result<(Box<dyn SyncBackend>, String), String> 
             let prefix = backend.prefix();
             Ok((Box::new(backend), prefix))
         }
-        other => Err(format!("同步协议「{other}」暂未实现，请先选择 S3")),
+        "webdav" => {
+            let backend = WebDavBackend::new(cfg.webdav)?;
+            let prefix = backend.prefix();
+            Ok((Box::new(backend), prefix))
+        }
+        other => Err(format!("同步协议「{other}」暂未实现")),
     }
 }
 

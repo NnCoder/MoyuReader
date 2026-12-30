@@ -256,6 +256,7 @@ pub fn update_ai_settings(
 // ---------- 数据同步设置（多协议架构：当前支持 S3，预留 WebDAV 等） ----------
 
 use crate::s3_client::S3Config;
+use crate::webdav_client::WebDavConfig;
 
 #[derive(Debug, Clone)]
 pub struct SyncSettings {
@@ -263,6 +264,7 @@ pub struct SyncSettings {
     pub auto_sync: bool,
     pub lan_access: bool,
     pub s3: S3Config,
+    pub webdav: WebDavConfig,
 }
 
 #[derive(Serialize)]
@@ -278,12 +280,22 @@ pub struct S3Status {
 }
 
 #[derive(Serialize)]
+pub struct WebDavStatus {
+    pub endpoint: String,
+    pub username: String,
+    pub password_masked: String,
+    pub password_configured: bool,
+    pub prefix: String,
+}
+
+#[derive(Serialize)]
 pub struct SyncStatus {
     pub provider: String,
     pub configured: bool,
     pub auto_sync: bool,
     pub lan_access: bool,
     pub s3: S3Status,
+    pub webdav: WebDavStatus,
 }
 
 pub fn lan_access_enabled(root: &Path) -> bool {
@@ -323,6 +335,15 @@ pub fn get_sync_settings(root: &Path) -> SyncSettings {
         .and_then(|v| v.get("path_style"))
         .and_then(Value::as_bool)
         .unwrap_or(true);
+    let webdav = sync.and_then(|v| v.get("webdav"));
+    let wd_str = |k: &str, def: &str| -> String {
+        webdav
+            .and_then(|v| v.get(k))
+            .and_then(Value::as_str)
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| def.to_string())
+    };
     SyncSettings {
         provider: if provider.is_empty() { "s3".to_string() } else { provider },
         auto_sync,
@@ -336,6 +357,12 @@ pub fn get_sync_settings(root: &Path) -> SyncSettings {
             secret_key: s3_str("secret_key", ""),
             path_style,
         },
+        webdav: WebDavConfig {
+            endpoint: wd_str("endpoint", "").trim_end_matches('/').to_string(),
+            username: wd_str("username", ""),
+            password: wd_str("password", ""),
+            prefix: wd_str("prefix", "moyureader/"),
+        },
     }
 }
 
@@ -345,8 +372,12 @@ pub fn sync_status(root: &Path) -> SyncStatus {
         && !cfg.s3.bucket.is_empty()
         && !cfg.s3.access_key.is_empty()
         && !cfg.s3.secret_key.is_empty();
+    let webdav_ok = !cfg.webdav.endpoint.is_empty()
+        && !cfg.webdav.username.is_empty()
+        && !cfg.webdav.password.is_empty();
     let configured = match cfg.provider.as_str() {
         "s3" => s3_ok,
+        "webdav" => webdav_ok,
         _ => false,
     };
     SyncStatus {
@@ -363,6 +394,13 @@ pub fn sync_status(root: &Path) -> SyncStatus {
             secret_masked: mask_key(&cfg.s3.secret_key),
             secret_configured: !cfg.s3.secret_key.is_empty(),
             path_style: cfg.s3.path_style,
+        },
+        webdav: WebDavStatus {
+            endpoint: cfg.webdav.endpoint,
+            username: cfg.webdav.username,
+            password_masked: mask_key(&cfg.webdav.password),
+            password_configured: !cfg.webdav.password.is_empty(),
+            prefix: cfg.webdav.prefix,
         },
     }
 }
@@ -445,6 +483,52 @@ pub fn update_sync_settings(root: &Path, payload: &Value) -> Result<SyncStatus, 
         sync_obj.insert("s3".to_string(), Value::Object(s3_obj));
     }
 
+    if let Some(wd_in) = payload.get("webdav").and_then(Value::as_object) {
+        let mut wd_obj = sync_obj
+            .get("webdav")
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+
+        for (field, label, max_len) in [
+            ("endpoint", "WebDAV 地址", 500),
+            ("username", "WebDAV 用户名", 256),
+            ("prefix", "WebDAV 路径前缀", 200),
+        ] {
+            if let Some(v) = wd_in.get(field).filter(|v| !v.is_null()) {
+                let mut text = clean_text(v, label, max_len)?;
+                if field == "endpoint" {
+                    text = text.trim_end_matches('/').to_string();
+                    if !text.is_empty()
+                        && !text.starts_with("http://")
+                        && !text.starts_with("https://")
+                    {
+                        return Err("WebDAV 地址必须以 http:// 或 https:// 开头".to_string());
+                    }
+                }
+                if text.is_empty() {
+                    wd_obj.remove(field);
+                } else {
+                    wd_obj.insert(field.to_string(), Value::String(text));
+                }
+            }
+        }
+
+        if let Some(v) = wd_in.get("password").filter(|v| !v.is_null()) {
+            let pwd = clean_text(v, "WebDAV 密码", 512)?;
+            if pwd.contains('\r') || pwd.contains('\n') {
+                return Err("WebDAV 密码不能包含换行".to_string());
+            }
+            if pwd.is_empty() {
+                wd_obj.remove("password");
+            } else {
+                wd_obj.insert("password".to_string(), Value::String(pwd));
+            }
+        }
+
+        sync_obj.insert("webdav".to_string(), Value::Object(wd_obj));
+    }
+
     root_map.insert("sync".to_string(), Value::Object(sync_obj));
     write_settings(root, &data)?;
     Ok(sync_status(root))
@@ -472,6 +556,12 @@ pub fn export_config_bundle(root: &Path, include_ai: bool) -> Value {
                 "access_key": sync.s3.access_key,
                 "secret_key": sync.s3.secret_key,
                 "path_style": sync.s3.path_style,
+            },
+            "webdav": {
+                "endpoint": sync.webdav.endpoint,
+                "username": sync.webdav.username,
+                "password": sync.webdav.password,
+                "prefix": sync.webdav.prefix,
             }
         }),
     );

@@ -26,6 +26,7 @@ mod store;
 mod sync;
 mod text;
 mod txt_import;
+mod webdav_client;
 mod zlibrary;
 
 use std::collections::HashMap;

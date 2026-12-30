@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.2.1 (2026-12-30)
+
+### ✨ 新增与修复
+- 新增 WebDAV 同步协议支持（支持网盘、坚果云、Nextcloud、NAS 等）
+- 修复 S3 `ListObjects v1` 回退兼容、HTTP/1.1 `Host` 签名与科技云网盘 `User-Agent` 校验问题
+- 优化 WebDAV 目录探测逻辑（存在即跳过 `MKCOL`）
+
 ## v0.2.0 (2026-12-29)
 
 ### ✨ 新增功能
