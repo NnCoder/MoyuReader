@@ -1427,7 +1427,7 @@
                 // If there was an anchor, we could try to scroll to it,
                 // but simple page loads often lose anchor position without extra JS.
                 // Let's just go to the page.
-                window.location.href = url;
+                window.location.replace(url);
             } else {
                 console.log("Could not find index for", filename);
             }
@@ -2392,6 +2392,11 @@
     updateProgress();
   }
 
+  function replaceChapterUrl(url) {
+    // 章节之间切换使用 replace，避免历史栈堆积，确保手机端滑动后退直接返回书库
+    location.replace(url);
+  }
+
   function goToPage(p) {
     if (!isPageMode()) return;
     if (p < 0) {
@@ -2399,7 +2404,7 @@
         toast("已经是第一章");
         return;
       }
-      location.href = "/read/" + encodeURIComponent(BOOK_ID) + "/" + PREV_IDX + "?at=end";
+      replaceChapterUrl("/read/" + encodeURIComponent(BOOK_ID) + "/" + PREV_IDX + "?at=end");
       return;
     }
     if (p >= totalPages) {
@@ -2407,7 +2412,7 @@
         toast("已经是最后一章");
         return;
       }
-      location.href = "/read/" + encodeURIComponent(BOOK_ID) + "/" + NEXT_IDX;
+      replaceChapterUrl("/read/" + encodeURIComponent(BOOK_ID) + "/" + NEXT_IDX);
       return;
     }
     currentPage = p;
@@ -2795,7 +2800,7 @@
         delete mProgRange.dataset.dragging;
         const idx = Math.max(0, Math.min(Math.max(0, TOTAL_CHAPTERS - 1), parseInt(mProgRange.value, 10) || 0));
         if (idx !== CURRENT_CHAPTER) {
-          location.href = "/read/" + encodeURIComponent(BOOK_ID) + "/" + idx;
+          replaceChapterUrl("/read/" + encodeURIComponent(BOOK_ID) + "/" + idx);
         }
       });
     }
@@ -2868,6 +2873,23 @@
     main.addEventListener("scroll", () => setQuickNav(false), { passive: true });
   }
 
+  // 拦截同书籍内的章节链接（目录、上下章按钮等），使用 replace 避免浏览器历史记录堆积各章节
+  const bookReadPrefix = "/read/" + encodeURIComponent(BOOK_ID) + "/";
+  document.addEventListener("click", (e) => {
+    if (e.defaultPrevented || e.button !== 0) return;
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
+    if (!a || a.target === "_blank" || a.hasAttribute("download")) return;
+    try {
+      const targetUrl = new URL(a.getAttribute("href"), location.href);
+      if (targetUrl.origin !== location.origin) return;
+      if (!targetUrl.pathname.startsWith(bookReadPrefix)) return;
+      if (targetUrl.pathname.includes("/images/") || targetUrl.pathname.endsWith("/cover")) return;
+      e.preventDefault();
+      replaceChapterUrl(targetUrl.href);
+    } catch (err) { /* 非法链接走默认行为 */ }
+  });
+
   // 触屏翻页与手机端章首/章末滑动切章（兼容滚动模式与书籍翻页模式）
   const edgeHintEl = document.getElementById("chapter-edge-hint");
   const EDGE_SWIPE_Y = 56;
@@ -2900,14 +2922,14 @@
         return;
       }
       edgeNavLock = true;
-      location.href = "/read/" + encodeURIComponent(BOOK_ID) + "/" + NEXT_IDX;
+      replaceChapterUrl("/read/" + encodeURIComponent(BOOK_ID) + "/" + NEXT_IDX);
     } else {
       if (PREV_IDX === null || PREV_IDX === undefined) {
         toast("已经是第一章");
         return;
       }
       edgeNavLock = true;
-      location.href = "/read/" + encodeURIComponent(BOOK_ID) + "/" + PREV_IDX + "?at=end";
+      replaceChapterUrl("/read/" + encodeURIComponent(BOOK_ID) + "/" + PREV_IDX + "?at=end");
     }
   }
   function resolveEdgeSwipe(dx, dy, state) {
@@ -2915,8 +2937,9 @@
     const absX = Math.abs(dx), absY = Math.abs(dy);
     const pageMode = isPageMode();
     if (pageMode) {
-      // 翻页模式：任意页支持左右滑翻页/跨章；手机端首页下滑/末页上滑直接切章
+      // 翻页模式：任意页支持左右滑翻页/跨章（避开屏幕边缘系统返回手势）；手机端首页下滑/末页上滑直接切章
       if (absX > 42 && absX > absY * 1.2) {
+        if (state.startX < 36 || state.startX > window.innerWidth - 36) return null;
         return { kind: "page", delta: dx < 0 ? 1 : -1, ready: true, hint: "", pos: "bottom" };
       }
       if (isMobileSwipeEnv() && absY > EDGE_MIN_HINT && absY > absX * 1.2) {
@@ -2967,7 +2990,7 @@
       }
     } else if (absX > EDGE_MIN_HINT && absX > absY * 1.25 && (atBottomEdge || atTopEdge)) {
       // 避开屏幕最边缘的系统返回手势区域
-      if (state.startX < 20 || state.startX > window.innerWidth - 20) return null;
+      if (state.startX < 36 || state.startX > window.innerWidth - 36) return null;
       const dir = dx < 0 ? 1 : -1;
       const hasTarget = dir > 0
         ? (NEXT_IDX !== null && NEXT_IDX !== undefined)
@@ -3094,7 +3117,7 @@
         toast(e.key === "ArrowLeft" ? "已经是第一章" : "已经是最后一章");
         return;
       }
-      location.href = "/read/" + encodeURIComponent(BOOK_ID) + "/" + target;
+      replaceChapterUrl("/read/" + encodeURIComponent(BOOK_ID) + "/" + target);
       return;
     }
     if (isPageMode() && (e.key === "PageDown" || e.key === "PageUp" || e.key === " ")) {

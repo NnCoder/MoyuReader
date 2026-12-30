@@ -14,6 +14,7 @@
 - 补充 `AndroidUpdaterBridge` 的 ProGuard/R8 保留规则，避免 Release 包裁剪 JS 桥接接口
 - `/api/app/check-update` 返回真实运行平台 `platform`，并在下载安装前增加跨平台 URL 与文件头魔数校验（Windows `MZ` / Android `PK\x03\x04`），防止模拟手机 UA 等场景误下载错包并退出应用
 - 修复手机端滚动模式下固定顶栏遮住章节卷名与标题顶部的问题
+- 修复手机端阅读时侧滑后退逐章返回而非直接回到书库的问题（切章统一使用 `location.replace` 并拦截同书章节链接，避免历史栈堆积；左右滑切章避开边缘 `36px` 系统返回手势区）
 
 ## v0.2.0 (2026-12-29)
 
